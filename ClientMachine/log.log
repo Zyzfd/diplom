@@ -2265,3 +2265,39 @@ INFO:root:pc_response:
 INFO:aiohttp.access:192.168.0.25 [28/May/2024:19:19:23 +0300] "GET /command?cmd=calc HTTP/1.1" 200 166 "-" "Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/115.0"
 INFO:root:machine_data: {'name': 'MainPc', 'ip': '192.168.0.16', 'mac': '80-38-FB-7D-4D-C6', 'os': 'Windows 11 Pro '}
 INFO:aiohttp.access:192.168.0.25 [28/May/2024:19:19:45 +0300] "GET /health HTTP/1.1" 200 258 "-" "Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/115.0"
+INFO:root:register: 200
+INFO:root:machine_data: {'name': 'MainPc', 'ip': '192.168.0.16', 'mac': '80-38-FB-7D-4D-C6', 'os': 'Windows 11 Pro '}
+INFO:aiohttp.access:192.168.0.16 [30/May/2024:12:03:49 +0300] "GET /health HTTP/1.1" 200 264 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 YaBrowser/24.4.0.0 Safari/537.36"
+INFO:root:server_cmd: dir
+INFO:root:pc_response:  Том в устройстве C имеет метку Windows-SSD
+ Серийный номер тома: 947E-CC9F
+
+ Содержимое папки C:\
+
+30.03.2024  22:45    <DIR>          $WINDOWS.~BT
+28.05.2024  19:41    <DIR>          CourseWork_LazyDev
+02.05.2023  19:44    <DIR>          data
+02.12.2021  06:13    <DIR>          Drivers
+11.01.2023  16:18            12 288 DumpStack.log
+07.04.2024  08:37    <DIR>          ESD
+10.04.2024  23:47    <DIR>          MyGames
+07.05.2022  08:24    <DIR>          PerfLogs
+29.05.2024  22:14    <DIR>          Program Files
+27.05.2024  16:24    <DIR>          Program Files (x86)
+26.04.2024  14:11    <DIR>          Riot Games
+27.05.2024  17:30    <DIR>          temp
+20.05.2024  18:50    <DIR>          test_VM
+24.02.2024  16:05    <DIR>          Users
+19.05.2024  15:11    <DIR>          Windows
+               1 файлов         12 288 байт
+              14 папок  41 002 471 424 байт свободно
+
+INFO:aiohttp.access:192.168.0.16 [30/May/2024:12:04:09 +0300] "GET /command?cmd=dir HTTP/1.1" 200 1174 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 YaBrowser/24.4.0.0 Safari/537.36"
+INFO:root:server_cmd: cd
+INFO:root:pc_response: C:\
+
+INFO:aiohttp.access:192.168.0.16 [30/May/2024:12:04:18 +0300] "GET /command?cmd=cd HTTP/1.1" 200 178 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 YaBrowser/24.4.0.0 Safari/537.36"
+INFO:root:server_cmd: cd
+INFO:root:pc_response: C:\
+
+INFO:aiohttp.access:192.168.0.16 [30/May/2024:12:04:18 +0300] "GET /command?cmd=cd HTTP/1.1" 200 178 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 YaBrowser/24.4.0.0 Safari/537.36"
