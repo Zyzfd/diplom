@@ -1,16 +1,22 @@
-# This is a sample Python script.
+import asyncio
+import json
+import os
 
-# Press Shift+F10 to execute it or replace it with your code.
-# Press Double Shift to search everywhere for classes, files, tool windows, actions, and settings.
+from BusinessLogic.BusinessLogic import BusinessLogic
+from Connection.ApiBackConnection import ApiBackConnection
+from Connection.Configuration.AbstractConfigure import AbstractConfigure
+from Connection.Configuration.JsonConfigure import JsonConfigure
+from Forms.MyApplication import MyApp
+from Models.Decoders.Decoder import Decoder
+from Models.Decoders.PcDataDecoder import PcDataDecoder
 
-
-def print_hi(name):
-    # Use a breakpoint in the code line below to debug your script.
-    print(f'Hi, {name}')  # Press Ctrl+F8 to toggle the breakpoint.
-
-
-# Press the green button in the gutter to run the script.
 if __name__ == '__main__':
-    print_hi('PyCharm')
-
-# See PyCharm help at https://www.jetbrains.com/help/pycharm/
+    conf = None
+    if os.path.isfile(f"{AbstractConfigure.address}.json"):
+        conf = JsonConfigure()
+    if conf is None:
+        print("Don't find configuration file")
+        exit()
+    api = ApiBackConnection(conf)
+    bl = BusinessLogic(api, conf)
+    app = MyApp(bl).run()
