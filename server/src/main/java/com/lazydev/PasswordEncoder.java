@@ -7,9 +7,12 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
+import org.springframework.beans.factory.annotation.Value;
+
 public class PasswordEncoder {
   private static final String ALGORITHM = "AES";
-  private static final String SECRETKEY = "Uw9xxtLxgpDtFqDH";
+  @Value("${SECRET_KEY}")
+  private static String SECRETKEY;
 
   public static String encrypt(String plainText) {
     try {
