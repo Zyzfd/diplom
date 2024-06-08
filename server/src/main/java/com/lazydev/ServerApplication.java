@@ -1,4 +1,4 @@
-package com.lazydev.server;
+package com.lazydev;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
