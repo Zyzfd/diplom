@@ -1,17 +1,23 @@
 package com.lazydev.user.controller;
 
+import java.util.List;
+
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.lazydev.user.model.User;
+import com.lazydev.user.model.UserDto;
+import com.lazydev.user.model.UserLoginDto;
 import com.lazydev.user.service.UserService;
 
 import jakarta.validation.Valid;
 
-@RestController
 @RequestMapping("/user")
+@RestController
 public class UserController {
   private final UserService userService;
 
@@ -19,8 +25,23 @@ public class UserController {
     this.userService = userService;
   }
 
-  @PostMapping("/createUser")
-  public User getUsers(@RequestBody @Valid User user) {
-    return userService.createUser(user.getLogin(), user.getPassword(), user.getEmail());
+  @GetMapping("/")
+  public List<User> getUsers() {
+    return userService.getAllUsers();
+  }
+
+  @GetMapping("/login")
+  public String userLogin(@RequestBody @Valid UserLoginDto login) {
+    return userService.findByLoginPassword(login.getLogin(), login.getPassword());
+  }
+
+  @PostMapping("/create")
+  public User createUser(@RequestBody @Valid UserDto user) {
+    return userService.createUser(user.getLogin(), user.getPassword(), user.getEmail(), user.getAnotherPassword());
+  }
+
+  @PutMapping("/update")
+  public User updateUser(@RequestBody @Valid UserDto user ) {
+    return userService.editUser(user.getLogin(),user.getPassword(), user.getEmail(), user.getAnotherPassword());
   }
 }
