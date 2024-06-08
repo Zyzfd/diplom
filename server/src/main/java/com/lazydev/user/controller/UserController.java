@@ -4,11 +4,13 @@ import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.lazydev.user.model.User;
+import com.lazydev.user.model.UserDto;
 import com.lazydev.user.model.UserLoginDto;
 import com.lazydev.user.service.UserService;
 
@@ -33,8 +35,13 @@ public class UserController {
     return userService.findByLoginPassword(login.getLogin(), login.getPassword());
   }
 
-  @PostMapping("/createUser")
-  public User createUser(@RequestBody @Valid User user) {
-    return userService.createUser(user.getLogin(), user.getPassword(), user.getEmail());
+  @PostMapping("/create")
+  public User createUser(@RequestBody @Valid UserDto user) {
+    return userService.createUser(user.getLogin(), user.getPassword(), user.getEmail(), user.getAnotherPassword());
+  }
+
+  @PutMapping("/update")
+  public User updateUser(@RequestBody @Valid UserDto user ) {
+    return userService.editUser(user.getLogin(),user.getPassword(), user.getEmail(), user.getAnotherPassword());
   }
 }
