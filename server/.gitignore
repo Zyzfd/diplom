@@ -31,3 +31,9 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Neovim ###
+.classpath
+.factorypath
+.project
+.postgres-data
