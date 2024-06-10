@@ -14,8 +14,6 @@ build-only-MR:
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --no-push
-  only:
-    - merge_requests
 
 build:
   stage: build
@@ -29,8 +27,6 @@ build:
       --context "${CI_PROJECT_DIR}"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
-  only:
-    - main
 
 deploy:
   stage: deploy
@@ -50,6 +46,4 @@ deploy:
     - docker compose pull
     - docker compose down --timeout=60 --remove-orphans
     - docker compose up --build --detach
-  only:
-    - main
   when: manual
