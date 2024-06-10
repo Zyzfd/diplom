@@ -16,6 +16,7 @@ services:
     build:
       args:
         JAR_FILE: target/server-0.0.1-SNAPSHOT.jar
+    image: registry.zyzf.space/root/pibd-22_kalyshev_subd:server-latest
     environment:
       SECRET_KEY: Uw9xxtLxgpDtFqDH
       DB_URL: jdbc:postgresql://postgres:5432/lazydev
