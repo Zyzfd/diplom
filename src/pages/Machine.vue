@@ -24,9 +24,10 @@ export default {
                 .catch(error => {
                     console.log(error);
                 });
+            console.log(this.computer);
         },
         onOffMetod(computer){
-                computer.status = !computer.status;
+                computer.status = false;
                 axios.put(this.URL + `computers/${computer.id}`, computer)
                     .then(() =>{
                         const index = this.computers.findIndex((s) => s.id === computer.id);
@@ -35,6 +36,7 @@ export default {
                         }
                         this.getComputer();
                     })
+                console.log("Выключен " + computer);
             },
     }
 }
@@ -48,7 +50,7 @@ export default {
     <div class="d-flex justify-content-left">
     <h1 v-if="computer.status == true">Статус: {{ "Включен&nbsp;" }}</h1>
     <h1 v-else>Статус: {{ "Выключен&nbsp;" }}</h1>
-    <button class="btn btn-success mx-1" @click="onOffMetod(computer);">вкл/выкл</button>
+    <button class="btn btn-danger mx-1" :disabled="!computer.status" @click="offMetod(computer);">Выкл</button>
     </div>
     <h1>mac-адрес: {{ computer.mac }}</h1>
     <h1>ОС: {{ computer.os }}</h1>

@@ -30,6 +30,7 @@ export default {
             const TYPE_REGIST = "regist";
             const statistic = new Statistic(TYPE_REGIST);
             this.itog = await statistic.formStatistic(this.date1, this.date2);
+            console.log(this.itog);
         },
         updateDate1(value) {
             this.date1 = value;
@@ -38,6 +39,21 @@ export default {
         updateDate2(value) {
             this.date2 = value;
             this.formStat();
+        },
+        printChart() {
+            this.$nextTick(() => {
+                const chartComponent = this.$refs.chartComponent;
+                if (chartComponent && chartComponent.$el && chartComponent.$el.getContext) {
+                    const canvas = chartComponent.$el;
+                    const image = canvas.toDataURL('image/png');
+                    const windowPrint = window.open('', '_blank');
+                    windowPrint.document.write('<img src="' + image + '" onload="window.print();window.close()" />');
+                    windowPrint.focus();
+                    console.log('Диаграмма получена');
+                } else {
+                    console.log('Не удалось получить элемент canvas');
+                }
+            });
         }
     },
     
@@ -53,7 +69,11 @@ export default {
             <h1>Выберите дату окончания сбора статистики&nbsp;</h1>
             <DatePicker class="mx-1 mt-3" v-model="date2" @update:modelValue="updateDate2"></DatePicker>
         </div>
-        <table class="table">
+        <div class="d-flex justify-content-center my-2">
+            <button class="btn btn-primary mx-1" v-print="{id: 'statTable'}">Печатать таблицу</button>
+            <button class="btn btn-danger mx-1"  @click="printChart">Печатать диаграмму</button>
+        </div>
+        <table id="statTable" class="table">
             <thead>
             <tr>
                 <th>Даты</th>
@@ -68,7 +88,7 @@ export default {
             </tbody>
         </table>
         <div class="d-flex justify-content-center my-2">
-            <Chart v-if="chartDataArray.length > 0" :chart-data-array="chartDataArray" />
+                <Chart ref="chartComponent" v-if="chartDataArray.length > 0" :chart-data-array="chartDataArray" />
         </div>
     </div>
 </template>

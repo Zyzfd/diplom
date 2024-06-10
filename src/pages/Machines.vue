@@ -31,9 +31,11 @@ import Computer from "../models/Computer";
                     .catch(error => {
                         console.log(error);
                     });
+                console.log(this.computers);
+                console.log(this.currentComputers);
             },
-            onOffMetod(computer){
-                computer.status = !computer.status;
+            offMetod(computer){
+                computer.status = false;
                 axios.put(this.URL + `computers/${computer.id}`, computer)
                     .then(() =>{
                         const index = this.computers.findIndex((s) => s.id === computer.id);
@@ -42,6 +44,7 @@ import Computer from "../models/Computer";
                         }
                         this.getComputers();
                     })
+                console.log("Выключен " + computer);
             },
             filtrs(){
                 if(this.filtr == "включенные"){
@@ -137,7 +140,7 @@ import Computer from "../models/Computer";
                 <td v-else>{{ "Выключен" }}</td>
                 <td>{{ cmp.date }}</td>
                 <td class="d-flex justify-content-evenly">
-                    <button class="btn btn-success" @click="onOffMetod(cmp);">вкл/выкл</button>
+                    <button class="btn btn-danger" :disabled="!cmp.status" @click="offMetod(cmp);">Выкл</button>
                     <router-link :to="`/machine/${cmp.id}`" class="nav-link"><button class="btn btn-info">инфо</button></router-link>
                 </td>
             </tr>
