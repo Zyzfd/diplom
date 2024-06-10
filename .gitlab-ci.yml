@@ -4,8 +4,6 @@ stages:
 
 build-only-MR:
   stage: build
-  tags:
-    - docker
   image:
     name: gcr.io/kaniko-project/executor:v1.9.2-debug
     entrypoint: [""]
@@ -17,8 +15,6 @@ build-only-MR:
 
 build:
   stage: build
-  tags:
-    - docker
   image:
     name: gcr.io/kaniko-project/executor:v1.9.2-debug
     entrypoint: [""]
@@ -31,8 +27,6 @@ build:
 deploy:
   stage: deploy
   image: docker:25-git
-  tags:
-    - gitlab-org-docker
   variables:
     DOCKER_HOST: "ssh://${SERVER_USER}@${SERVER_HOST}"
   before_script:
