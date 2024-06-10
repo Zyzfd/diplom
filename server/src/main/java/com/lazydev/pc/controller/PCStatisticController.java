@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.lazydev.pc.model.PC;
@@ -26,12 +27,14 @@ public class PCStatisticController {
   }
 
   @GetMapping("/register")
-  public List<PC> getRegisterStatistic(Date dateFrom, Date dateTo) {
+  public List<PC> getRegisterStatistic(@RequestParam Date dateFrom,
+      @RequestParam Date dateTo) {
     return pcService.getRegisterStatistic(dateFrom, dateTo);
   }
 
   @GetMapping("/alive")
-  public List<PCAlivenessDto> getAlivenessStatistic(Date dateFrom, Date dateTo) {
+  public List<PCAlivenessDto> getAlivenessStatistic(@RequestParam Date dateFrom,
+      @RequestParam Date dateTo) {
     return pcService.getAlivenessStatistic(dateFrom, dateTo);
   }
 }

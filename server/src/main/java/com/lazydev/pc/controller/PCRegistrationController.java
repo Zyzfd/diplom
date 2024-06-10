@@ -1,11 +1,14 @@
 package com.lazydev.pc.controller;
 
-import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.service.PCService;
+
+import jakarta.validation.Valid;
 
 @RequestMapping("/registration")
 @RestController
@@ -16,8 +19,8 @@ public class PCRegistrationController {
     this.pcService = pcService;
   }
 
-  @GetMapping("/")
-  public void register(PC pc) {
+  @PostMapping("/")
+  public void register(@RequestBody @Valid PC pc) {
     pcService.register(pc);
   }
 }
