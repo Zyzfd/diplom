@@ -94,6 +94,14 @@ public class PC {
     this.alive = alive;
   }
 
+  public Date getRegistrationDate() {
+    return registrationDate;
+  }
+
+  public void setRegistrationDate(Date registrationDate) {
+    this.registrationDate = registrationDate;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o)
@@ -106,11 +114,12 @@ public class PC {
         Objects.equals(ip, pc.ip) &&
         Objects.equals(mac, pc.mac) &&
         Objects.equals(os, pc.os) &&
-        Objects.equals(alive, pc.alive);
+        Objects.equals(alive, pc.alive) &&
+        Objects.equals(registrationDate, pc.registrationDate);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, name, ip, mac, os, alive);
+    return Objects.hash(id, name, ip, mac, os, alive, registrationDate);
   }
 }
