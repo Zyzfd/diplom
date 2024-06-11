@@ -5,7 +5,7 @@ stages:
 build-only-MR:
   stage: build
   image:
-    name: gcr.io/kaniko-project/executor:v1.9.2-debug
+    name: gcr.io/kaniko-project/executor
     entrypoint: [""]
   script:
     - /kaniko/executor
@@ -18,13 +18,16 @@ build-only-MR:
 build:
   stage: build
   image:
-    name: gcr.io/kaniko-project/executor:v1.9.2-debug
+    name: gcr.io/kaniko-project/executor
     entrypoint: [""]
   script:
     - /kaniko/executor
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
+  rules:
+    - if: $GITLAB_USER_ID != "1"
+      when: never
 
 deploy:
   image: docker
@@ -41,4 +44,10 @@ deploy:
       -p 9876:8080 --restart unless-stopped
       --env-file $ENV
       $CI_REGISTRY_IMAGE:server-latest
+  only:
+    - main
   when: manual
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^deploy-.*$/
+      when: on_success
+      allow_failure: false
