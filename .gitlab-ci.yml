@@ -27,13 +27,18 @@ build:
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
 
 deploy:
-  image: alpine:latest
+  image: docker
   stage: deploy
   before_script:
-    - apk update && apk upgrade && apk add openssh-client
-    - eval $(ssh-agent -s)
-    - chmod 600 $SSH_PRIVATE_KEY
-    - chmod og= $SSH_PRIVATE_KEY
+    - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
+    - export DOCKER_HOST=tcp://192.168.0.107:2375
+    - docker stop $CI_PROJECT_NAME || true
+    - docker rm $CI_PROJECT_NAME || true
+    - docker rmi $CI_REGISTRY_IMAGE:latest-server
+    - docker pull $CI_REGISTRY_IMAGE:latest-server
   script:
-    - ssh -i $SSH_PRIVATE_KEY -o StrictHostKeyChecking=no $SERVER_USER@$SERVER_HOST "cd $SERVER_FOLDER && docker compose down && docker compose pull && docker compose up -d"
+    - docker run --name $CI_PROJECT_NAME -d
+      -p 9876:8080 --restart unless-stopped
+      --env-file $ENV
+      $CI_REGISTRY_IMAGE:latest-server
   when: manual
