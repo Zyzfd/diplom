@@ -44,10 +44,10 @@ deploy:
       -p 9876:8080 --restart unless-stopped
       --env-file $ENV
       $CI_REGISTRY_IMAGE:server-latest
-  only:
-    - main
-  when: manual
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^deploy-.*$/
       when: on_success
+      allow_failure: false
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual
       allow_failure: false
