@@ -11,6 +11,6 @@ import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCRegistration;
 
 public interface PCRegistrationRepository extends JpaRepository<PCRegistration, Long> {
-  @Query(value = "SELECT \"pcs\".* FROM \"pc_registrations\" WHERE \"DATE_TIME\" >= :dateFrom and \"DATE_TIME\" <= :dateTo JOIN \"pcs\" and ALIVE = true ON \"pcs\".ID = \"pc_registrations\".\"PC_ID\" ", nativeQuery = true)
+  @Query(value = "SELECT pcs.* FROM pc_registrations JOIN pcs ON pcs.id = pc_registrations.pc WHERE date_time >= :dateFrom AND date_time <= :dateTo AND pcs.alive = true ORDER BY name", nativeQuery = true)
   public List<PC> findPCsByAliveDate(@Param("dateFrom") Date dateFrom, @Param("dateTo") Date dateTo);
 }

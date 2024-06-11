@@ -1,8 +1,9 @@
 package com.lazydev.pc.controller;
 
-import java.sql.Date;
+import java.util.Date;
 import java.util.List;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -27,14 +28,14 @@ public class PCStatisticController {
   }
 
   @GetMapping("/register")
-  public List<PC> getRegisterStatistic(@RequestParam Date dateFrom,
-      @RequestParam Date dateTo) {
+  public List<PC> getRegisterStatistic(@RequestParam @DateTimeFormat(pattern = "dd-MM-yyyy") Date dateFrom,
+      @RequestParam @DateTimeFormat(pattern = "dd-MM-yyyy") Date dateTo) {
     return pcService.getRegisterStatistic(dateFrom, dateTo);
   }
 
   @GetMapping("/alive")
-  public List<PCAlivenessDto> getAlivenessStatistic(@RequestParam Date dateFrom,
-      @RequestParam Date dateTo) {
+  public List<PCAlivenessDto> getAlivenessStatistic(@RequestParam @DateTimeFormat(pattern = "dd-MM-yyyy") Date dateFrom,
+      @RequestParam @DateTimeFormat(pattern = "dd-MM-yyyy") Date dateTo) {
     return pcService.getAlivenessStatistic(dateFrom, dateTo);
   }
 }

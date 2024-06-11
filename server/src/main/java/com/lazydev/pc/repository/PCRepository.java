@@ -13,9 +13,9 @@ import com.lazydev.pc.model.PC;
 public interface PCRepository extends JpaRepository<PC, Long> {
   public Optional<PC> findOneByMacIgnoreCase(String mac);
 
-  @Query(value = "SELECT * FROM \"pcs\" WHERE AVALIBLE = true ORDER BY NAME", nativeQuery = true)
+  @Query(value = "SELECT * FROM pcs WHERE alive = true ORDER BY name", nativeQuery = true)
   public List<PC> findAvaliblePCs();
 
-  @Query(value = "SELECT * FROM \"pcs\" WHERE \"REGISTRATION_DATE\" >= :dateFrom AND \"REGISTRATION_DATE\" <= :dateTo ORDER BY NAME", nativeQuery = true)
+  @Query(value = "SELECT * FROM pcs WHERE registration_date >= :dateFrom AND registration_date <= :dateTo ORDER BY name", nativeQuery = true)
   public List<PC> findPCByRegisterDate(@Param("dateFrom") Date dateFrom, @Param("dateTo") Date dateTo);
 }

@@ -13,7 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
 @Entity
 @Table(name = "pc_registrations")
@@ -25,10 +25,10 @@ public class PCRegistration {
   @JoinColumn(name = "pc", nullable = false)
   private PC pc;
   @Column(nullable = false, length = 64)
-  @NotBlank
+  @NotNull
   private LocalDateTime dateTime;
   @Column(nullable = false, length = 64)
-  @NotBlank
+  @NotNull
   private Boolean alive;
 
   public PCRegistration() {
