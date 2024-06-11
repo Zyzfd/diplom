@@ -34,7 +34,7 @@ deploy:
     - export DOCKER_HOST=tcp://192.168.0.107:2375
     - docker stop $CI_PROJECT_NAME || true
     - docker rm $CI_PROJECT_NAME || true
-    - docker rmi $CI_REGISTRY_IMAGE:latest-server
+    - docker rmi $CI_REGISTRY_IMAGE:latest-server || true
     - docker pull $CI_REGISTRY_IMAGE:latest-server
   script:
     - docker run --name $CI_PROJECT_NAME -d
