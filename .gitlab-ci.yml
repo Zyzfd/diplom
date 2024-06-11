@@ -26,8 +26,9 @@ build:
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
   rules:
-    - if: $GITLAB_USER_ID != "1"
-      when: never
+    - if: $GITLAB_USER_ID == "1"
+      when: on_success
+      allow_failure: false
 
 deploy:
   image: docker
