@@ -54,6 +54,7 @@ public class PCService {
 
   @Transactional
   public PC createPC(PC pc) {
+    pc.setRegistrationDate(new Date());
     validatorUtil.validate(pc);
     return pcRepository.save(pc);
   }

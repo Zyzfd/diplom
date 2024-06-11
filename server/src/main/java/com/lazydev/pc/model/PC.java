@@ -10,6 +10,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 @Entity
@@ -18,7 +19,7 @@ public class PC {
   @Id
   @GeneratedValue(strategy = GenerationType.AUTO)
   private Long id;
-  @Column(nullable = false, unique = true, length = 64)
+  @Column(nullable = false, length = 64)
   @NotBlank
   @Size(min = 1, max = 64)
   private String name;
@@ -29,14 +30,14 @@ public class PC {
   @Column(nullable = false, length = 64)
   @NotBlank
   private String mac;
-  @Column(nullable = false, length = 64)
+  @Column(nullable = false, unique = true, length = 64)
   @NotBlank
   private String os;
   @Column(nullable = false)
-  @NotBlank
+  @NotNull
   private Boolean alive;
   @Column(nullable = false)
-  @NotBlank
+  @NotNull
   private Date registrationDate;
 
   public PC() {
