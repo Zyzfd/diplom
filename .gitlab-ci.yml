@@ -67,5 +67,6 @@ deploy:
       when: on_success
       allow_failure: false
     - if: $CI_COMMIT_BRANCH == "main"
-      when: manual
+      when: on_success
       allow_failure: false
+    - when: manual
