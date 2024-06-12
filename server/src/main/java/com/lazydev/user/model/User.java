@@ -3,28 +3,42 @@ package com.lazydev.user.model;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
 import java.util.Objects;
 
 @Entity
 @Table(name = "users")
+@NoArgsConstructor
+@AllArgsConstructor
 public class User {
   @Id
   @GeneratedValue(strategy = GenerationType.AUTO)
+  @Getter
   private Long id;
+
   @Column(nullable = false, unique = true, length = 64)
   @NotBlank
   @Size(min = 3, max = 64)
+  @Getter
+  @Setter
   private String login;
+
   @Column(nullable = false, length = 64)
   @NotBlank
   @Size(min = 6, max = 64)
+  @Getter
+  @Setter
   private String password;
+
   @Column(nullable = false, length = 64)
   @NotBlank
+  @Getter
+  @Setter
   private String email;
-
-  public User() {
-  }
 
   public User(String login, String password) {
     this(login, password, "");
@@ -33,34 +47,6 @@ public class User {
   public User(String login, String password, String email) {
     this.login = login;
     this.password = password;
-    this.email = email;
-  }
-
-  public Long getId() {
-    return id;
-  }
-
-  public String getLogin() {
-    return login;
-  }
-
-  public void setLogin(String login) {
-    this.login = login;
-  }
-
-  public String getPassword() {
-    return password;
-  }
-
-  public void setPassword(String password) {
-    this.password = password;
-  }
-
-  public String getEmail() {
-    return email;
-  }
-
-  public void setEmail(String email) {
     this.email = email;
   }
 

@@ -14,57 +14,42 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Entity
+@NoArgsConstructor
+@AllArgsConstructor
 @Table(name = "pc_registrations")
 public class PCRegistration {
   @Id
   @GeneratedValue(strategy = GenerationType.AUTO)
+  @Getter
   private Long id;
+
   @ManyToOne(cascade = { CascadeType.MERGE }, fetch = FetchType.EAGER)
   @JoinColumn(name = "pc", nullable = false)
+  @Getter
+  @Setter
   private PC pc;
-  @Column(nullable = false, length = 64)
-  @NotNull
-  private LocalDateTime dateTime;
-  @Column(nullable = false, length = 64)
-  @NotNull
-  private Boolean alive;
 
-  public PCRegistration() {
-  }
+  @Column(nullable = false, length = 64)
+  @NotNull
+  @Getter
+  @Setter
+  private LocalDateTime dateTime;
+
+  @Column(nullable = false, length = 64)
+  @NotNull
+  @Getter
+  @Setter
+  private Boolean alive;
 
   public PCRegistration(PC pc, LocalDateTime dateTime, Boolean alive) {
     this.pc = pc;
     this.dateTime = dateTime;
-    this.alive = alive;
-  }
-
-  public Long getId() {
-    return id;
-  }
-
-  public PC getPc() {
-    return pc;
-  }
-
-  public void setPc(PC pc) {
-    this.pc = pc;
-  }
-
-  public LocalDateTime getDateTime() {
-    return dateTime;
-  }
-
-  public void setDateTime(LocalDateTime dateTime) {
-    this.dateTime = dateTime;
-  }
-
-  public Boolean getAlive() {
-    return alive;
-  }
-
-  public void setAlive(Boolean alive) {
     this.alive = alive;
   }
 

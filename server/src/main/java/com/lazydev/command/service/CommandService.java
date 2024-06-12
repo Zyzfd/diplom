@@ -8,7 +8,6 @@ import com.lazydev.os.OS;
 import com.lazydev.os.OSFactory;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.service.PCService;
-import com.lazydev.util.validation.ValidatorUtil;
 
 import jakarta.transaction.Transactional;
 
@@ -18,7 +17,6 @@ public class CommandService {
   private final RestTemplate restTemplate;
 
   public CommandService(PCService pcService,
-      ValidatorUtil validatorUtil,
       RestTemplateBuilder restTemplateBuilder) {
     this.pcService = pcService;
     this.restTemplate = restTemplateBuilder.build();

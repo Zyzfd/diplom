@@ -13,14 +13,13 @@ import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCAlivenessDto;
 import com.lazydev.pc.service.PCService;
 
+import lombok.RequiredArgsConstructor;
+
 @RequestMapping("/statistic")
+@RequiredArgsConstructor
 @RestController
 public class PCStatisticController {
   private final PCService pcService;
-
-  public PCStatisticController(PCService pcService) {
-    this.pcService = pcService;
-  }
 
   @GetMapping("/")
   public List<PC> getAllPCs() {

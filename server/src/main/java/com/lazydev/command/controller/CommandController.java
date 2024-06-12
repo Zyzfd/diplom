@@ -7,14 +7,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.lazydev.command.service.CommandService;
 
+import lombok.RequiredArgsConstructor;
+
 @RequestMapping("/command")
 @RestController
+@RequiredArgsConstructor
 public class CommandController {
   private final CommandService commandService;
-
-  public CommandController(CommandService commandService) {
-    this.commandService = commandService;
-  }
 
   @GetMapping("/")
   public String getCommand(@RequestParam String command, @RequestParam Long pcId, @RequestParam Long userId) {

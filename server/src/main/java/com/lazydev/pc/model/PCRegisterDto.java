@@ -1,24 +1,24 @@
 package com.lazydev.pc.model;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@NoArgsConstructor
+@AllArgsConstructor
 public class PCRegisterDto {
+  @Getter
   private Long id;
+  @Getter
   private String name;
+  @Getter
   private String ip;
+  @Getter
   private String mac;
+  @Getter
   private String os;
+  @Getter
   private Boolean alive;
-
-  public PCRegisterDto() {
-  }
-
-  public PCRegisterDto(Long id, String name, String ip, String mac, String os, Boolean alive) {
-    this.id = id;
-    this.name = name;
-    this.ip = ip;
-    this.mac = mac;
-    this.os = os;
-    this.alive = alive;
-  }
 
   public PCRegisterDto(PC pc) {
     this.id = pc.getId();
@@ -27,29 +27,5 @@ public class PCRegisterDto {
     this.mac = pc.getMac();
     this.os = pc.getOs();
     this.alive = pc.getAlive();
-  }
-
-  public Long getId() {
-    return id;
-  }
-
-  public String getName() {
-    return name;
-  }
-
-  public String getIp() {
-    return ip;
-  }
-
-  public String getMac() {
-    return mac;
-  }
-
-  public String getOs() {
-    return os;
-  }
-
-  public Boolean getAlive() {
-    return alive;
   }
 }

@@ -17,20 +17,14 @@ import com.lazydev.pc.repository.PCRepository;
 import com.lazydev.util.validation.ValidatorUtil;
 
 import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor
 public class PCService {
   private final PCRepository pcRepository;
   private final PCRegistrationRepository pcRegistrationRepository;
   private final ValidatorUtil validatorUtil;
-
-  public PCService(PCRepository pcRepository,
-      PCRegistrationRepository pcRegistrationRepository,
-      ValidatorUtil validatorUtil) {
-    this.pcRepository = pcRepository;
-    this.pcRegistrationRepository = pcRegistrationRepository;
-    this.validatorUtil = validatorUtil;
-  }
 
   @Transactional
   public List<PC> findAllPCs() {

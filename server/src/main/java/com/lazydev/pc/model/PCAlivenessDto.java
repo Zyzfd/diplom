@@ -2,30 +2,29 @@ package com.lazydev.pc.model;
 
 import java.util.Date;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@NoArgsConstructor
+@AllArgsConstructor
 public class PCAlivenessDto {
+  @Getter
   private Long id;
+  @Getter
   private String name;
+  @Getter
   private String ip;
+  @Getter
   private String mac;
+  @Getter
   private String os;
+  @Getter
   private Boolean alive;
+  @Getter
   private Date registrationDate;
+  @Getter
   private int aliveTime;
-
-  public PCAlivenessDto() {
-  }
-
-  public PCAlivenessDto(Long id, String name, String ip, String mac, String os, Boolean alive, Date registrationDate,
-      int aliveTime) {
-    this.id = id;
-    this.name = name;
-    this.ip = ip;
-    this.mac = mac;
-    this.os = os;
-    this.alive = alive;
-    this.registrationDate = registrationDate;
-    this.aliveTime = aliveTime;
-  }
 
   public PCAlivenessDto(PC pc) {
     this.id = pc.getId();
@@ -36,37 +35,5 @@ public class PCAlivenessDto {
     this.alive = pc.getAlive();
     this.registrationDate = pc.getRegistrationDate();
     this.aliveTime = 0;
-  }
-
-  public Long getId() {
-    return id;
-  }
-
-  public String getName() {
-    return name;
-  }
-
-  public String getIp() {
-    return ip;
-  }
-
-  public String getMac() {
-    return mac;
-  }
-
-  public String getOs() {
-    return os;
-  }
-
-  public Boolean getAlive() {
-    return alive;
-  }
-
-  public Date getRegistrationDate() {
-    return registrationDate;
-  }
-
-  public int getAliveTime() {
-    return aliveTime;
   }
 }

@@ -16,17 +16,13 @@ import com.lazydev.util.validation.ValidatorUtil;
 
 import jakarta.transaction.Transactional;
 import jakarta.validation.ValidationException;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor
 public class UserService {
   private final UserRepository userRepository;
   private final ValidatorUtil validatorUtil;
-
-  public UserService(UserRepository userRepository,
-      ValidatorUtil validatorUtil) {
-    this.userRepository = userRepository;
-    this.validatorUtil = validatorUtil;
-  }
 
   @Transactional
   public List<User> getAllUsers() {
