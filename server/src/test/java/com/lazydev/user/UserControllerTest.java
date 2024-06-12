@@ -116,7 +116,7 @@ class UserControllerTest {
   @SneakyThrows
   void updateUser() {
     requestCreateUser();
-    var result = mvc.perform(put("http://localhost:8080/user/updat")
+    var result = mvc.perform(put("http://localhost:8080/user/update")
         .contentType(MediaType.APPLICATION_JSON)
         .accept(MediaType.APPLICATION_JSON)
         .content(

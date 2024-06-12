@@ -1,6 +1,7 @@
 stages:
-  - build
   - test
+  - build
+  - buildImage
   - deploy
 
 build-only-MR:
@@ -17,7 +18,7 @@ build-only-MR:
     - merge_requests
 
 build:
-  stage: build
+  stage: buildImage
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
