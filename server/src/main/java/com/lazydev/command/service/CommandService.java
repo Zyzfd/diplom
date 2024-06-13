@@ -31,7 +31,7 @@ public class CommandService {
   public String operateCommand(String command, Long pcId, Long userId) {
     final PC pc = pcService.findById(pcId);
     OSFactory factory = new OSFactory();
-    OS os = factory.getOS(pc.getOs());
+    OS os = factory.getOS(pc.getOs().toLowerCase());
     switch (command) {
       case "update":
         command = os.updateCommand();

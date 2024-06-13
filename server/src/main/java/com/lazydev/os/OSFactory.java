@@ -7,15 +7,12 @@ public class OSFactory {
 
   public OS getOS(String type) {
     OS toReturn = null;
-    switch (type) {
-      case "Debian":
-        toReturn = new DebianLinux();
-        break;
-      case "Calculate":
-        toReturn = new CalculateLinux();
-        break;
-      default:
-        throw new IllegalArgumentException("Wrong OS type:" + type);
+    if (type.contains("debian")) {
+      toReturn = new DebianLinux();
+    } else if (type.contains("calculate")) {
+      toReturn = new CalculateLinux();
+    } else {
+      throw new IllegalArgumentException("Wrong OS type:" + type);
     }
     return toReturn;
   }
