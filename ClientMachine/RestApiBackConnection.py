@@ -1,6 +1,5 @@
 import asyncio
 import json
-import subprocess
 from aiohttp import ClientSession, web
 from AbstractBackConnection import AbstractBackConnection
 import logging
@@ -17,8 +16,13 @@ class RestApi(AbstractBackConnection):
             self.address_connection = conf.ParseIp()
         else:
             # добавь https вместо http после тестов!!!
-            self.address_connection = f"https://{conf.ParseIp()}"
+            self.address_connection = f"http://{conf.ParseIp()}"
 
+        mid = self.address_connection.split("/")
+        if len(mid) > 3:
+            mid[2] += f":{conf.ParsePort()}"
+            self.address_connection = "/".join(mid)
+        print(self.address_connection)
         self.machine_data = pc
         print("start LazyDev")
         asyncio.run(self.main())
@@ -48,14 +52,14 @@ class RestApi(AbstractBackConnection):
             result = self.machine_data.run_command(cmd)
         logging.info(f"pc_response: {result}")
         response = {'result': result}
-        return web.Response(text=json.dumps(response, ensure_ascii=False))
+        return web.json_response(text=json.dumps(response, ensure_ascii=False))
 
     async def health_check(self, request):
         result = self.machine_data.getData()
         logging.info(f"machine_data: {result}")
         response = {'result': result}
         print(response)
-        return web.Response(text=json.dumps(response, ensure_ascii=False))
+        return web.json_response(text=json.dumps(response, ensure_ascii=False))
 
     async def register(self):
 
@@ -66,9 +70,9 @@ class RestApi(AbstractBackConnection):
             # headers={'User-Agent': 'MyApp/1.0', 'Accept': 'application/json'}
             # передаем url или ip и данные о машине
             # + добавляем порт, но это потом
-            async with await session.post(self.address_connection, data=data) as response:
+            async with await session.post(self.address_connection, data=json.dumps(data)) as response:
                 # тут был await
-                content = response.status
+                content = f"response: {await response.text()} status: {response.status}"
                 # логируем
                 logging.info(f"register: {content}")
                 print(data)
