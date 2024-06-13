@@ -1,6 +1,5 @@
 import subprocess
 import platform
-import os
 from IAnalysis import IAnalysis
 
 
