@@ -41,13 +41,13 @@ public class PC {
   @Setter
   private String ip;
 
-  @Column(nullable = false, length = 64)
+  @Column(nullable = false, unique = true, length = 64)
   @NotBlank
   @Getter
   @Setter
   private String mac;
 
-  @Column(nullable = false, unique = true, length = 64)
+  @Column(nullable = false, length = 64)
   @NotBlank
   @Getter
   @Setter

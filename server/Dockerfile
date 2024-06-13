@@ -2,10 +2,10 @@ FROM maven:3-eclipse-temurin-21-alpine as build
 RUN mkdir -p /home/app
 WORKDIR /home/app
 
-ADD pom.xml /home/app
-ADD src /home/app/src
-ADD mvnw /home/app/mvnw
-ADD .mvn /home/app/.mvn
+COPY pom.xml /home/app
+COPY src /home/app/src
+COPY mvnw /home/app/mvnw
+COPY .mvn /home/app/.mvn
 
 ARG DB_URL=jdbc:postgresql://109.197.199.134:5432/lazydev
 ARG DB_USER=postgres

@@ -3,6 +3,7 @@ package com.lazydev.pc.service;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -91,7 +92,13 @@ public class PCService {
 
   @Transactional
   public void register(PC pc) {
-    PC currentPc = pcRepository.findOneByMacIgnoreCase(pc.getMac()).orElse(createPC(pc));
+    PC currentPc;
+    Optional<PC> currentPcOpt = pcRepository.findOneByMacIgnoreCase(pc.getMac());
+    if (currentPcOpt.isEmpty()) {
+      currentPc = createPC(pc);
+    } else {
+      currentPc = currentPcOpt.get();
+    }
     PCRegistration pcRegistration = new PCRegistration(currentPc, LocalDateTime.now(), true);
     validatorUtil.validate(pcRegistration);
     pcRegistrationRepository.save(pcRegistration);

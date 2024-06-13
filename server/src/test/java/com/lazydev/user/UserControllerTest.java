@@ -64,7 +64,6 @@ class UserControllerTest {
   @Test
   @SneakyThrows
   void createUser() {
-    System.out.println(userRepository.findAll());
     MvcResult result = requestCreateUser();
     User user = userRepository.findOneByLoginIgnoreCase("login").orElseThrow(() -> new LoginNotFoundException("login"));
 
