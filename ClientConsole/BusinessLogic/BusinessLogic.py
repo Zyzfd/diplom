@@ -66,7 +66,7 @@ class BusinessLogic(IBusinessLogic):
     def auth(self, login, password):
         try:
             user = asyncio.run(self.api.auth(login, password))
-            code = f"{random.randint(0, 9)}-{random.randint(0, 9)}-{random.randint(0, 9)}-{random.randint(0, 9)}"
+            code = f"{random.randint(0, 9)}{random.randint(0, 9)}{random.randint(0, 9)}{random.randint(0, 9)}"
             mess = MIMEText(f"code to enter in LazyDev console: {code}", 'html')
             mess['From'] = self.conf.ParseEmail()
             mess['To'] = user.getEmail()
@@ -139,7 +139,7 @@ class BusinessLogic(IBusinessLogic):
     def sort_by_name(self, sort=False):
         try:
             pcs = asyncio.run(self.api.getMachines())
-            result = sorted(pcs, key=lambda pc: pc.getName(), reverse=sort)
+            result = sorted(pcs, key=lambda pc: pc.getName().lower(), reverse=sort)
             return result
         except Exception as e:
             raise Exception(e)

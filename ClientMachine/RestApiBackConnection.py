@@ -52,14 +52,14 @@ class RestApi(AbstractBackConnection):
             result = self.machine_data.run_command(cmd)
         logging.info(f"pc_response: {result}")
         response = {'result': result}
-        return web.Response(text=json.dumps(response, ensure_ascii=False))
+        return web.json_response(text=json.dumps(response, ensure_ascii=False))
 
     async def health_check(self, request):
         result = self.machine_data.getData()
         logging.info(f"machine_data: {result}")
         response = {'result': result}
         print(response)
-        return web.Response(text=json.dumps(response, ensure_ascii=False))
+        return web.json_response(text=json.dumps(response, ensure_ascii=False))
 
     async def register(self):
 

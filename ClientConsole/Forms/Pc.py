@@ -1,35 +1,67 @@
 import npyscreen
 
+from Forms.InputBox import InputBox
+from Forms.ResponseBox import ResponseBox
 
-class Pc(npyscreen.ActionForm):
+
+class Pc(npyscreen.FormBaseNewWithMenus):
     def create(self):
-        self.value = None
-        self.wgLastName = self.add(npyscreen.TitleText, name="Last Name:", )
-        self.wgOtherNames = self.add(npyscreen.TitleText, name="Other Names:")
-        self.wgEmail = self.add(npyscreen.TitleText, name="Email:")
+        y, x = self.useable_space()
+        self.id = None
+        self.Response = self.add(ResponseBox, name="Response", max_height= y//2, value="" )
+        self.Input = self.add(InputBox, footer="input", max_height= y//4 )
+        self.buttonCmd = self.add(npyscreen.ButtonPress, name="cmd", when_pressed_function=self.cmd)
+        self.buttonClear = self.add(npyscreen.ButtonPress, name="clear", when_pressed_function=self.clear)
+        self.menu = self.add_menu("Main menu", shortcut='m')
+        self.menu.addItem("turn off", self.turn_off, 't')
+        self.menu.addItem("update", self.update, 'u')
+        self.menu.addItem("programs", self.programs, 'p')
+        self.menu.addItem("exit", self.exit, '^c')
 
-    def beforeEditing(self):
-        if self.value:
-            pass
-            # self.name = "Record id : %s" % record[0]
-            # self.record_id          = record[0]
-            # self.wgLastName.value   = record[1]
-            # self.wgOtherNames.value = record[2]
-            # self.wgEmail.value      = record[3]
-        else:
-            pass
-            # self.name = "New Record"
-            # self.record_id          = ''
-            # self.wgLastName.value   = ''
-            # self.wgOtherNames.value = ''
-            # self.wgEmail.value      = ''
+    def cmd(self):
+        try:
+            self.Response.values += [f"cmd: {self.Input.value}"]
+            self.Response.values += [f"response: "]
+            mid = self.parentApp.bl.runCommand(self.id,self.Input.value,self.parentApp.user.getId())
+            self.Response.values += mid.splitlines()
+            self.Response.display()
+        except Exception as e:
+            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
-    def on_ok(self):
-        if self.record_id:  # We are editing an existing record
-            pass
-        else:  # We are adding a new record.
-            pass
-        self.parentApp.switchFormPrevious()
+    def clear(self):
+        self.Input.value = ""
+        self.Response.values = []
+        self.Response.display()
+        self.Input.display()
+    def exit(self):
+        self.parentApp.change_form('List')
 
-    def on_cancel(self):
-        self.parentApp.switchFormPrevious()
+    def turn_off(self):
+        try:
+            self.parentApp.bl.runTurnOff(self.id)
+            self.exit()
+        except Exception as e:
+            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+
+
+    def update(self):
+        try:
+            self.Response.values += ["cmd: update"]
+            self.Response.values += [f"response: "]
+            mid = self.parentApp.bl.runUpdate(self.id)
+            self.Response.values += mid.splitlines()
+            self.Response.display()
+        except Exception as e:
+            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+
+
+    def programs(self):
+        try:
+            self.Response.values += ["cmd: programms"]
+            self.Response.values += [f"response:"]
+            mid = self.parentApp.bl.getProgramsForMachine(self.id)
+            self.Response.values += mid.splitlines()
+            self.Response.display()
+        except Exception as e:
+            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+

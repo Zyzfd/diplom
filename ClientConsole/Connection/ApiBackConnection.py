@@ -45,23 +45,23 @@ class ApiBackConnection(IBackConnect):
         try:
             async with ClientSession() as session:
                 async with await session.get(f"{self.address}/programs", params={"id": id}) as response:
-                    content = await response.text()
-                    return content
+                    content = await response.json()
+                    return content['result']
         except Exception as e:
             raise Exception(f"We have error: {e}")
     async def runUpdate(self, id):
         try:
             async with ClientSession() as session:
                 async with await session.get(f"{self.address}/update", params={"id": id}) as response:
-                    content = await response.text()
-                    return content
+                    content = await response.json()
+                    return content['result']
         except Exception as e:
             raise Exception(f"We have error: {e}")
     async def runTurnOff(self, id):
         try:
             async with ClientSession() as session:
                 async with await session.get(f"{self.address}/turnOff", params={"id": id}) as response:
-                    content = await response.text()
+                    content = await response.json()
                     return content
         except Exception as e:
             raise Exception(f"We have error: {e}")
@@ -70,8 +70,8 @@ class ApiBackConnection(IBackConnect):
             async with ClientSession() as session:
                 async with await session.get(f"{self.address}/command",
                                              params={"id": id, "cmd": cmd, "user": user}) as response:
-                    content = await response.text()
-                    return content
+                    content = await response.json()
+                    return content['result']
         except Exception as e:
             raise Exception(f"We have error: {e}")
     async def auth(self, login, password):

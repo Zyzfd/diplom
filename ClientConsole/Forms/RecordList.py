@@ -7,5 +7,5 @@ class RecordList(npyscreen.MultiLineAction):
         return "Name: %s - OC: %s - date: %s - Status: %s" % (vl.getName(), vl.getOs(), vl.getDateRegistration(), vl.getStatus())
 
     def actionHighlighted(self, act_on_this, keypress):
-        self.parent.parentApp.getForm('Pc').value = act_on_this.getId()
+        self.parent.parentApp.getForm('Pc').id = act_on_this.getId()
         self.parent.parentApp.switchForm('Pc')
