@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: "postgres:latest"
+    environment:
+      POSTGRES_DB: lazydev
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./.postgres-data:/var/lib/postgresql/data
+    networks:
+      - default
+    restart: always
+  app:
+    image: registry.zyzf.space/root/remote-administration:server-latest
+    environment:
+      SECRET_KEY: Uw9xxtLxgpDtFqDH
+      DB_URL: jdbc:postgresql://postgres:5432/lazydev
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+    ports:
+      - 8080:8080
+    depends_on:
+      - postgres
+    networks:
+      - default
+    restart: always
+
+networks:
+  default:
+    driver: bridge

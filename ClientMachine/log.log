@@ -2265,39 +2265,57 @@ INFO:root:pc_response:
 INFO:aiohttp.access:192.168.0.25 [28/May/2024:19:19:23 +0300] "GET /command?cmd=calc HTTP/1.1" 200 166 "-" "Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/115.0"
 INFO:root:machine_data: {'name': 'MainPc', 'ip': '192.168.0.16', 'mac': '80-38-FB-7D-4D-C6', 'os': 'Windows 11 Pro '}
 INFO:aiohttp.access:192.168.0.25 [28/May/2024:19:19:45 +0300] "GET /health HTTP/1.1" 200 258 "-" "Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/115.0"
-INFO:root:register: 200
-INFO:root:machine_data: {'name': 'MainPc', 'ip': '192.168.0.16', 'mac': '80-38-FB-7D-4D-C6', 'os': 'Windows 11 Pro '}
-INFO:aiohttp.access:192.168.0.16 [30/May/2024:12:03:49 +0300] "GET /health HTTP/1.1" 200 264 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 YaBrowser/24.4.0.0 Safari/537.36"
-INFO:root:server_cmd: dir
-INFO:root:pc_response:  Том в устройстве C имеет метку Windows-SSD
- Серийный номер тома: 947E-CC9F
+INFO:root:register: 405
+INFO:root:register: 405
+INFO:root:register: 405
+INFO:root:register: 405
+INFO:root:register: response: <coroutine object ClientResponse.text at 0x000001EAF97B6CE0> status: 405
+INFO:root:register: response: 405: Method Not Allowed status: 405
+INFO:root:register: response: 405: Method Not Allowed status: 405
+INFO:root:register: response: 500 Internal Server Error
 
- Содержимое папки C:\
+Server got itself in trouble status: 500
+INFO:root:register: response: OK status: 200
+INFO:root:register: response: 500 Internal Server Error
 
-30.03.2024  22:45    <DIR>          $WINDOWS.~BT
-28.05.2024  19:41    <DIR>          CourseWork_LazyDev
-02.05.2023  19:44    <DIR>          data
-02.12.2021  06:13    <DIR>          Drivers
-11.01.2023  16:18            12 288 DumpStack.log
-07.04.2024  08:37    <DIR>          ESD
-10.04.2024  23:47    <DIR>          MyGames
-07.05.2022  08:24    <DIR>          PerfLogs
-29.05.2024  22:14    <DIR>          Program Files
-27.05.2024  16:24    <DIR>          Program Files (x86)
-26.04.2024  14:11    <DIR>          Riot Games
-27.05.2024  17:30    <DIR>          temp
-20.05.2024  18:50    <DIR>          test_VM
-24.02.2024  16:05    <DIR>          Users
-19.05.2024  15:11    <DIR>          Windows
-               1 файлов         12 288 байт
-              14 папок  41 002 471 424 байт свободно
+Server got itself in trouble status: 500
+INFO:root:register: response: 500 Internal Server Error
 
-INFO:aiohttp.access:192.168.0.16 [30/May/2024:12:04:09 +0300] "GET /command?cmd=dir HTTP/1.1" 200 1174 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 YaBrowser/24.4.0.0 Safari/537.36"
+Server got itself in trouble status: 500
+INFO:root:register: response: OK status: 200
+INFO:root:register: response: OK status: 200
+INFO:root:register: response: Machine was register status: 200
+INFO:root:register: response: Machine was register status: 200
+INFO:root:register: response: Machine was register status: 200
+INFO:root:register: response: Machine was register status: 200
+INFO:root:register: response: Machine was register status: 200
+INFO:root:register: response: Machine was register status: 200
+INFO:root:register: response: Machine was register status: 200
+INFO:root:register: response: Machine was register status: 200
+INFO:root:register: response: Machine was register status: 200
 INFO:root:server_cmd: cd
 INFO:root:pc_response: C:\
 
-INFO:aiohttp.access:192.168.0.16 [30/May/2024:12:04:18 +0300] "GET /command?cmd=cd HTTP/1.1" 200 178 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 YaBrowser/24.4.0.0 Safari/537.36"
+INFO:aiohttp.access:192.168.0.16 [05/Jun/2024:12:16:35 +0300] "GET /command?cmd=cd HTTP/1.1" 200 172 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 YaBrowser/24.4.0.0 Safari/537.36"
+INFO:aiohttp.access:192.168.0.16 [05/Jun/2024:12:16:36 +0300] "GET /favicon.ico HTTP/1.1" 404 173 "http://192.168.0.16:8080/command?cmd=cd" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 YaBrowser/24.4.0.0 Safari/537.36"
+INFO:root:register: response: Machine was register status: 200
+INFO:root:register: response: Machine was register status: 200
+INFO:root:server_cmd: calc
+INFO:root:pc_response: 
+INFO:aiohttp.access:192.168.0.16 [05/Jun/2024:12:19:31 +0300] "GET /command?cmd=calc HTTP/1.1" 200 166 "-" "Python/3.11 aiohttp/3.9.5"
+INFO:root:server_cmd: calc
+INFO:root:pc_response: 
+INFO:aiohttp.access:192.168.0.16 [05/Jun/2024:12:20:54 +0300] "GET /command?cmd=calc HTTP/1.1" 200 166 "-" "Python/3.11 aiohttp/3.9.5"
+INFO:root:server_cmd: cd Users
+INFO:root:pc_response: 
+INFO:aiohttp.access:192.168.0.16 [05/Jun/2024:12:20:56 +0300] "GET /command?cmd=cd+Users&user=1 HTTP/1.1" 200 166 "-" "Python/3.11 aiohttp/3.9.5"
+INFO:root:server_cmd: cd
+INFO:root:pc_response: C:\Users
+INFO:aiohttp.access:192.168.0.16 [05/Jun/2024:12:20:58 +0300] "GET /command?cmd=cd&user=1 HTTP/1.1" 200 175 "-" "Python/3.11 aiohttp/3.9.5"
+INFO:root:server_cmd: cd
+INFO:root:pc_response: C:\
+INFO:aiohttp.access:192.168.0.16 [05/Jun/2024:12:21:00 +0300] "GET /command?cmd=cd&user=2 HTTP/1.1" 200 170 "-" "Python/3.11 aiohttp/3.9.5"
 INFO:root:server_cmd: cd
 INFO:root:pc_response: C:\
 
-INFO:aiohttp.access:192.168.0.16 [30/May/2024:12:04:18 +0300] "GET /command?cmd=cd HTTP/1.1" 200 178 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 YaBrowser/24.4.0.0 Safari/537.36"
+INFO:aiohttp.access:192.168.0.16 [05/Jun/2024:12:21:03 +0300] "GET /command?cmd=cd HTTP/1.1" 200 172 "-" "Python/3.11 aiohttp/3.9.5"
