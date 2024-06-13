@@ -2,6 +2,7 @@
 import 'axios';
 import axios from "axios";
 import Computer from "../models/Computer";
+import DatePicker from 'vue3-datepicker';
 
     export default {
         created() {
@@ -15,8 +16,13 @@ import Computer from "../models/Computer";
                 URL: "http://localhost:8079/",
                 filtr: "не применен",
                 sortMode: "имени",
-                searchText: ""
+                searchText: "",
+                date1: new Date(),
+                date2: new Date()
             }
+        },
+        components: {
+            DatePicker
         },
         methods: {
             getComputers(){
@@ -67,6 +73,15 @@ import Computer from "../models/Computer";
                     this.currentComputers = this.computers;
                 }
             },
+            filtrsDate(){
+                this.currentComputers = [];
+                for(var computer of this.computers){
+                    let date = new Date(computer.date);
+                    if((date >= this.date1) && (date <= this.date2)){
+                        this.currentComputers.push(computer);
+                    }
+                }
+            },
             sorting(){
                 if(this.sortMode == "имени"){
                     this.currentComputers.sort((a, b) => a.name.localeCompare(b.name))
@@ -98,11 +113,20 @@ import Computer from "../models/Computer";
         <h1 class="text-center text-danger mb-4">Компьютеры</h1>
         <div class="d-flex justify-content-center my-2">
             <h2>Фильтр по статусу:&nbsp;</h2>
-            <select class="mx-1" v-model="filtr" @change="filtrs()">
+            <select class="mx-1" v-model="filtr">
                 <option>не применен</option>
                 <option>включенные</option>
                 <option>выключенные</option>
             </select>
+            <button class="btn btn-success mx-1" @click="filtrs();">Фильтровать</button>
+        </div>
+        <div class="d-flex justify-content-center my-2">
+            <h2>Фильтр по дате: от&nbsp;</h2>
+            <DatePicker class="mx-1 mt-2" v-model="date1"></DatePicker>
+            <h2>&nbspдо&nbsp;</h2>
+            <DatePicker class="mx-1 mt-2" v-model="date2"></DatePicker>
+            <button class="btn btn-success mx-1" @click="filtrsDate();">Фильтровать</button>
+            <button class="btn btn-secondary mx-1" @click="getComputers();">Сброс фильтров</button>
         </div>
         <div class="d-flex justify-content-center my-2">
             <h2>Сортировка по:&nbsp;</h2>
@@ -120,7 +144,7 @@ import Computer from "../models/Computer";
             <button class="btn btn-secondary mx-1" @click="getComputers();">Очистить</button>
         </div>
         <div class="d-flex justify-content-center my-2">
-        <button class="btn btn-success mx-1" v-print="{id: 'compTable'}">Вывести на печать</button>
+            <button class="btn btn-success mx-1" v-print="{id: 'compTable'}">Вывести на печать</button>
         </div>
         <table id="compTable" class="table">
             <thead>
