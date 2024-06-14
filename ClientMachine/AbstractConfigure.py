@@ -6,9 +6,6 @@ class AbstractConfigure:
     def ParseIp(self):
         pass
 
-    def ParsePortServer(self):
-        pass
-
     def ParsePort(self):
         pass
 

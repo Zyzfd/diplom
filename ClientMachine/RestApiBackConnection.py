@@ -20,12 +20,7 @@ class RestApi(AbstractBackConnection):
             self.address_connection = conf.ParseIp()
         else:
             # добавь https вместо http после тестов!!!
-            self.address_connection = f"http://{conf.ParseIp()}"
-
-        mid = self.address_connection.split("/")
-        if len(mid) > 3:
-            mid[2] += f":{self.conf.ParsePortServer()}"
-            self.address_connection = "/".join(mid)
+            self.address_connection = f"https://{conf.ParseIp()}"
         print(self.address_connection)
         self.machine_data = pc
         print("start LazyDev")
