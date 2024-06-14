@@ -55,11 +55,11 @@ public class UserService {
   }
 
   @Transactional
-  public String findByLoginPassword(String login, String password) {
+  public User findByLoginPassword(String login, String password) {
     User user = userRepository.findOneByLoginIgnoreCase(login)
         .orElseThrow(() -> new LoginNotFoundException(login));
     if (Objects.equals(PasswordEncoder.decrypt(user.getPassword()), password)) {
-      return user.getEmail();
+      return user;
     } else {
       throw new LoginPasswordFailedException(login, password);
     }

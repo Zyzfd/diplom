@@ -29,7 +29,7 @@ public class UserController {
   }
 
   @GetMapping("/login")
-  public String userLogin(@RequestBody @Valid UserLoginDto login) {
+  public User userLogin(@RequestBody @Valid UserLoginDto login) {
     return userService.findByLoginPassword(login.getLogin(), login.getPassword());
   }
 
