@@ -16,11 +16,7 @@ class RestApi(AbstractBackConnection):
     def __init__(self, conf, pc):
         super().__init__()
         self.conf =  conf
-        if "https" in conf.ParseIp():
-            self.address_connection = conf.ParseIp()
-        else:
-            # добавь https вместо http после тестов!!!
-            self.address_connection = f"https://{conf.ParseIp()}"
+        self.address_connection = conf.ParseIp()
         print(self.address_connection)
         self.machine_data = pc
         print("start LazyDev")
