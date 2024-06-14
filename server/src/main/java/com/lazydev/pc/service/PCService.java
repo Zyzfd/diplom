@@ -81,7 +81,7 @@ public class PCService {
 
   @Transactional
   public List<PC> getRegisterStatistic(Date dateFrom, Date dateTo) {
-    return pcRegistrationRepository.findPCsByAliveDate(dateFrom, dateTo);
+    return pcRepository.findPCsByRegisterDate(dateFrom, dateTo);
   }
 
   // TODO realise aliveness statistic

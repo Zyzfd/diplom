@@ -19,5 +19,5 @@ public interface PCRepository extends JpaRepository<PC, Long> {
   public List<PC> findAvaliblePCs();
 
   @Query(value = "SELECT * FROM pcs WHERE registration_date >= :dateFrom AND registration_date <= :dateTo ORDER BY name", nativeQuery = true)
-  public List<PC> findPCByRegisterDate(@Param("dateFrom") Date dateFrom, @Param("dateTo") Date dateTo);
+  public List<PC> findPCsByRegisterDate(@Param("dateFrom") Date dateFrom, @Param("dateTo") Date dateTo);
 }
