@@ -16,8 +16,8 @@ public class CommandController {
   private final CommandService commandService;
 
   @GetMapping("/")
-  public String getCommand(@RequestParam String command, @RequestParam Long pcId, @RequestParam Long userId) {
-    return commandService.operateCommand(command, pcId, userId);
+  public String getCommand(@RequestParam String command, @RequestParam Long pcId) {
+    return commandService.operateCommand(command, pcId);
   }
 
   @GetMapping("/custom")

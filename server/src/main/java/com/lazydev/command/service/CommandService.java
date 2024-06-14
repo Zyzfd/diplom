@@ -28,7 +28,7 @@ public class CommandService {
   }
 
   @Transactional
-  public String operateCommand(String command, Long pcId, Long userId) {
+  public String operateCommand(String command, Long pcId) {
     final PC pc = pcService.findById(pcId);
     OSFactory factory = new OSFactory();
     OS os = factory.getOS(pc.getOs().toLowerCase());
@@ -45,7 +45,8 @@ public class CommandService {
       default:
         throw new IllegalArgumentException("Wrong command type:" + command);
     }
-    return sendCommnd(command, pc.getIp(), userId);
+    String url = "http://" + pc.getIp() + "/command?cmd=" + command;
+    return this.restTemplate.getForObject(url, String.class);
   }
 
   @Transactional
