@@ -17,6 +17,11 @@ class JsonConfigure(AbstractConfigure):
             data = json.load(json_file)
             return data["ip/url"]
 
+    def ParsePortServer(self):
+        with open(self.address, "r") as json_file:
+            data = json.load(json_file)
+            return data["port_server"]
+
     def ParsePort(self):
         with open(self.address, "r") as json_file:
             data = json.load(json_file)

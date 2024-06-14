@@ -4,7 +4,10 @@ from aiohttp import ClientSession, web
 from AbstractBackConnection import AbstractBackConnection
 import logging
 
-logging.basicConfig(level=logging.INFO, filename="log.log")
+logging.basicConfig(level=logging.INFO,
+                    filename="log.log",
+                    format='%(asctime)s - %(levelname)s - %(message)s',
+                    )
 
 
 class RestApi(AbstractBackConnection):
@@ -12,6 +15,7 @@ class RestApi(AbstractBackConnection):
 
     def __init__(self, conf, pc):
         super().__init__()
+        self.conf =  conf
         if "https" in conf.ParseIp():
             self.address_connection = conf.ParseIp()
         else:
@@ -20,7 +24,7 @@ class RestApi(AbstractBackConnection):
 
         mid = self.address_connection.split("/")
         if len(mid) > 3:
-            mid[2] += f":{conf.ParsePort()}"
+            mid[2] += f":{self.conf.ParsePortServer()}"
             self.address_connection = "/".join(mid)
         print(self.address_connection)
         self.machine_data = pc
@@ -64,18 +68,21 @@ class RestApi(AbstractBackConnection):
     async def register(self):
 
         # Сбор данных о пк
-        data = self.machine_data.getData()
-        # Создание сессии
-        async with ClientSession() as session:
-            # headers={'User-Agent': 'MyApp/1.0', 'Accept': 'application/json'}
-            # передаем url или ip и данные о машине
-            # + добавляем порт, но это потом
-            async with await session.post(self.address_connection, data=json.dumps(data)) as response:
-                # тут был await
-                content = f"response: {await response.text()} status: {response.status}"
-                # логируем
-                logging.info(f"register: {content}")
-                print(data)
+        try:
+            data = self.machine_data.getData()
+            # Создание сессии
+            async with ClientSession() as session:
+                # headers={'User-Agent': 'MyApp/1.0', 'Accept': 'application/json'}
+                # передаем url или ip и данные о машине
+                # + добавляем порт, но это потом
+                async with await session.post(self.address_connection, data=json.dumps(data)) as response:
+                    # тут был await
+                    content = f"response: {await response.text()} status: {response.status}"
+                    # логируем
+                    logging.info(f"register: {content}")
+                    print(data)
+        except Exception as e:
+            logging.error(f"error registration on server: {e}")
 
     async def start(self):
         app = web.Application()
@@ -83,7 +90,7 @@ class RestApi(AbstractBackConnection):
         app.add_routes([web.get('/health', self.health_check)])
         runner = web.AppRunner(app)
         await runner.setup()
-        site = web.TCPSite(runner, self.machine_data.getIp(), 8080)
+        site = web.TCPSite(runner, self.machine_data.getIp(), int(self.conf.ParsePort()))
         await site.start()
 
         while True:

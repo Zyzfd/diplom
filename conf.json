@@ -1,6 +1,7 @@
 {
     "name":"MainPc",
-    "ip/url":"localhost/rgmc",
-    "port":"8080",
+    "ip/url":"8.8.8.8",
+    "port_server":"8080",
+    "port" : "443",
     "adapter":"Беспроводная сеть"
 }
