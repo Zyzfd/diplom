@@ -20,7 +20,7 @@ class RecordListDisplay(npyscreen.FormBaseNewWithMenus):
         self.menu.addItem("refresh", self.load_data, 'u')
         self.menu.addItem("Statics life", self.life, '1')
         self.menu.addItem("Statics count", self.count, '2')
-        self.menu.addItem("exit", self.exit)
+        self.menu.addItem("exit", self.exit, 'q')
         self.dateStart = None
         self.dateEnd = None
         self.state_oses = []

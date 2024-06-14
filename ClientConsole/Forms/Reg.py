@@ -8,11 +8,13 @@ class Reg(npyscreen.ActionPopup):
         self.myEmail = self.add(npyscreen.TitleText, name='email')
 
     def on_ok(self):
-       try:
-            self.parentApp.bl.register(self.myLogin.value, self.myPassword.value, self.myEmail.value)
-            self.parentApp.setNextForm('MAIN')
-       except Exception as e:
-           npyscreen.notify_confirm(f"Ooops, try again {e}", title="Warning", wrap=True, wide=False, editw=1)
+        try:
+            user, code = self.parentApp.bl.register(self.myLogin.value, self.myPassword.value, self.myEmail.value)
+            self.parentApp.code = code
+            self.parentApp.user = user
+            self.parentApp.setNextForm('CodeCheck')
+        except Exception as e:
+            npyscreen.notify_confirm(f"Ooops, try again {e}", title="Warning", wrap=True, wide=False, editw=1)
 
     def on_cancel(self):
         self.myLogin.value, self.myPassword.value, self.myEmail.value = "", "", ""

@@ -21,8 +21,14 @@ class StatCount(npyscreen.ActionForm):
                 self.grid.values.append(mid)
             self.grid.display()
         except Exception as e:
-            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+            self.grid.values = []
+            raise Exception(e)
+
 
     def on_ok(self):
+        self.parentApp.getForm('FileChoose').pcs = self.pcs
+        self.parentApp.switchForm('FileChoose')
+
+    def on_cancel(self):
         self.grid.values = []
         self.parentApp.change_form('List')

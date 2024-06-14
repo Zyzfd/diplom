@@ -6,6 +6,7 @@ from Forms.DateInputForStatCount import DateInputForStatCount
 from Forms.DateInputForStatLife import DateInputForStatLife
 from Forms.EmailCheck import EmailCheck
 from Forms.EnterInConsole import EnterForm
+from Forms.FileChoose import FileChoose
 from Forms.OsInput import OsInput
 from Forms.Pc import Pc
 from Forms.RecordListDisplay import RecordListDisplay
@@ -37,6 +38,7 @@ class MyApp(npyscreen.NPSAppManaged):
         self.addFormClass("DateInputForLife", DateInputForStatLife)
         self.addForm("StatCount", StatCount)
         self.addFormClass("DateInputForCount", DateInputForStatCount)
+        self.addForm("FileChoose", FileChoose)
 
     def change_form(self, name):
         self.switchForm(name)

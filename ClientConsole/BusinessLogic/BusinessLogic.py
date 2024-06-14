@@ -77,14 +77,23 @@ class BusinessLogic(IBusinessLogic):
             raise Exception(e)
 
     def register(self, login, password, email):
-        new_user = None
         try:
+            new_user = None
             if len(login) == 0 or len(password) == 0:
                 raise Exception("Invalide login or password")
             if re.search(r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$', email):
                 new_user = asyncio.run(self.api.register(login, password, email))
             else:
                 raise Exception("Invalide email")
+            if new_user is None:
+                raise Exception("user with that login already exist")
+            code = f"{random.randint(0, 9)}{random.randint(0, 9)}{random.randint(0, 9)}{random.randint(0, 9)}"
+            mess = MIMEText(f"code to enter in LazyDev console: {code}", 'html')
+            mess['From'] = self.conf.ParseEmail()
+            mess['To'] = new_user.getEmail()
+            mess['Subject'] = "LazyDev"
+            self.smtpObj.sendmail(self.conf.ParseEmail(), new_user.getEmail(), mess.as_string())
+            return new_user, code
         except Exception as e:
             raise Exception(e)
 
@@ -97,6 +106,7 @@ class BusinessLogic(IBusinessLogic):
             raise Exception("Error: Invalide format date. PS: date have format year-month-day")
         except Exception as e:
             raise Exception(e)
+
     def getStaticsCoutReg(self, start):
         try:
             pcs = asyncio.run(self.api.getMachines())
@@ -110,6 +120,7 @@ class BusinessLogic(IBusinessLogic):
             raise Exception("Error: Invalide format date. PS: date have format year-month-day")
         except Exception as e:
             raise Exception(e)
+
     def filter_by_date(self, start, end):
         try:
             pcs = asyncio.run(self.api.getMachines())
