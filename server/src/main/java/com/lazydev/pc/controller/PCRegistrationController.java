@@ -20,6 +20,6 @@ public class PCRegistrationController {
 
   @PostMapping("/")
   public void register(@RequestBody @Valid PCRegisterDto pc) {
-    pcService.register(new PC(pc.getName(), pc.getIp(), pc.getMac(), pc.getOs(), pc.getAlive()));
+    pcService.register(new PC(pc.getName(), pc.getIp(), pc.getMac(), pc.getOs(), true));
   }
 }

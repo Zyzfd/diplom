@@ -17,8 +17,6 @@ public class PCRegisterDto {
   private String mac;
   @Getter
   private String os;
-  @Getter
-  private Boolean alive;
 
   public PCRegisterDto(PC pc) {
     this.id = pc.getId();
@@ -26,6 +24,5 @@ public class PCRegisterDto {
     this.ip = pc.getIp();
     this.mac = pc.getMac();
     this.os = pc.getOs();
-    this.alive = pc.getAlive();
   }
 }
