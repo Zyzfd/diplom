@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,6 +25,12 @@ public class PCStatisticController {
   @GetMapping("/")
   public List<PC> getAllPCs() {
     return pcService.findAllPCs();
+  }
+
+  @GetMapping("/{id}")
+  @DateTimeFormat(pattern = "dd-MM-yyyy")
+  public PC getPc(@PathVariable Long id) {
+    return pcService.findById(id);
   }
 
   @GetMapping("/register")

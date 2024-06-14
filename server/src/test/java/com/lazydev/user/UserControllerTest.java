@@ -106,7 +106,7 @@ class UserControllerTest {
         .orElseThrow(() -> new LoginNotFoundException("login"));
 
     assertThat(result.getResponse().getContentAsString())
-        .isEqualTo(user.getEmail());
+        .isEqualTo(new ObjectMapper().writeValueAsString(user));
 
     userRepository.deleteAll();
   }
