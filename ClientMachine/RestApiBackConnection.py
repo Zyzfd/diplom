@@ -66,7 +66,7 @@ class RestApi(AbstractBackConnection):
                 # headers={'User-Agent': 'MyApp/1.0', 'Accept': 'application/json'}
                 # передаем url или ip и данные о машине
                 # + добавляем порт, но это потом
-                async with await session.post(self.address_connection, data=json.dumps(data)) as response:
+                async with await session.post(self.address_connection + "/registration/", data=json.dumps(data)) as response:
                     # тут был await
                     content = f"response: {await response.text()} status: {response.status}"
                     # логируем
