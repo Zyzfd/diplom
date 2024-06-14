@@ -1,0 +1,7 @@
+{
+  "name": "MainPc",
+  "ip/url": "localhost",
+  "port": "9876",
+  "server_port": "8080",
+  "adapter": "eth0"
+}
