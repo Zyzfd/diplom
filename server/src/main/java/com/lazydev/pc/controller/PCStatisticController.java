@@ -28,8 +28,9 @@ public class PCStatisticController {
   }
 
   @GetMapping("/{id}")
-  public PC getPc(@PathVariable Long pcId) {
-    return pcService.findById(pcId);
+  @DateTimeFormat(pattern = "dd-MM-yyyy")
+  public PC getPc(@PathVariable Long id) {
+    return pcService.findById(id);
   }
 
   @GetMapping("/register")
