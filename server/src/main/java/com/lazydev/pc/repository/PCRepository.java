@@ -7,9 +7,11 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
 
 import com.lazydev.pc.model.PC;
 
+@Repository
 public interface PCRepository extends JpaRepository<PC, Long> {
   public Optional<PC> findOneByMacIgnoreCase(String mac);
 

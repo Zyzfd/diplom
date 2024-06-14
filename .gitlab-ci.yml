@@ -1,5 +1,7 @@
 stages:
+  - test
   - build
+  - buildImage
   - deploy
 
 build-only-MR:
@@ -16,7 +18,7 @@ build-only-MR:
     - merge_requests
 
 build:
-  stage: build
+  stage: buildImage
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
@@ -25,6 +27,23 @@ build:
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
+  rules:
+    - if: $GITLAB_USER_ID == "1"
+      when: on_success
+      allow_failure: false
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+
+tests:
+  stage: test
+  image:
+    name: gcr.io/kaniko-project/executor:v1.14.0-debug
+    entrypoint: [""]
+  script:
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}/server"
+      --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
+      --no-push
   rules:
     - if: $GITLAB_USER_ID == "1"
       when: on_success
@@ -44,9 +63,10 @@ deploy:
     - docker run --name $CI_PROJECT_NAME -d -p 9876:8080 --restart unless-stopped --env-file $ENV
       $CI_REGISTRY_IMAGE:server-latest
   rules:
-    - if: $CI_COMMIT_MESSAGE =~ /^deploy-.*$/
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*$/
       when: on_success
       allow_failure: false
     - if: $CI_COMMIT_BRANCH == "main"
-      when: manual
+      when: on_success
       allow_failure: false
+    - when: manual

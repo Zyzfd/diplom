@@ -10,15 +10,13 @@ import com.lazydev.pc.model.PCRegisterDto;
 import com.lazydev.pc.service.PCService;
 
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 
 @RequestMapping("/registration")
+@RequiredArgsConstructor
 @RestController
 public class PCRegistrationController {
   private final PCService pcService;
-
-  public PCRegistrationController(PCService pcService) {
-    this.pcService = pcService;
-  }
 
   @PostMapping("/")
   public void register(@RequestBody @Valid PCRegisterDto pc) {

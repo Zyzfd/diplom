@@ -10,12 +10,20 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.lazydev.pc.repository.MacNotFoundException;
+import com.lazydev.pc.repository.PCNotFoundException;
+import com.lazydev.user.repository.LoginNotFoundException;
+import com.lazydev.user.repository.LoginPasswordFailedException;
 import com.lazydev.util.validation.ValidationException;
 
 @ControllerAdvice(annotations = RestController.class)
 public class AdviceController {
   @ExceptionHandler({
-      ValidationException.class
+      ValidationException.class,
+      PCNotFoundException.class,
+      MacNotFoundException.class,
+      LoginNotFoundException.class,
+      LoginPasswordFailedException.class
   })
   public ResponseEntity<Object> handleException(Throwable e) {
     return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);

@@ -1,22 +1,14 @@
 package com.lazydev.user.model;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@AllArgsConstructor
+@NoArgsConstructor
 public class UserLoginDto {
+  @Getter
   private String login;
+  @Getter
   private String password;
-
-  public UserLoginDto() {
-  }
-
-  public UserLoginDto(String login, String password) {
-    this.login = login;
-    this.password = password;
-  }
-
-  public String getLogin() {
-    return this.login;
-  }
-
-  public String getPassword() {
-    return this.password;
-  }
 }

@@ -1,0 +1,117 @@
+package com.lazydev.pc;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+
+import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCRegistration;
+import com.lazydev.pc.repository.MacNotFoundException;
+import com.lazydev.pc.repository.PCRegistrationRepository;
+import com.lazydev.pc.repository.PCRepository;
+
+import lombok.SneakyThrows;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+
+@Testcontainers
+@SpringBootTest
+@AutoConfigureMockMvc
+class UserControllerTest {
+
+  @Autowired
+  private MockMvc mvc;
+
+  @Autowired
+  private PCRepository pcRepository;
+
+  @Autowired
+  private PCRegistrationRepository pcRegistrationRepository;
+
+  @Container
+  private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
+      DockerImageName.parse("postgres:16-alpine"));
+
+  @DynamicPropertySource
+  static void configureProperties(DynamicPropertyRegistry registry) {
+    registry.add("spring.datasource.url", postgres::getJdbcUrl);
+    registry.add("spring.datasource.username", postgres::getUsername);
+    registry.add("spring.datasource.password", postgres::getPassword);
+    registry.add("spring.jpa.generate-ddl", () -> true);
+  }
+
+  String pcJson = "{\"name\": \"name\", \"ip\": \"192.168.0.1\", \"mac\": \"00:00:00:00:00:00\", \"os\": \"Debian\", \"alive\": true}";
+
+  @SneakyThrows
+  MvcResult requestRegisterPc() {
+    return mvc.perform(post("http://localhost:8080/registration/")
+        .contentType(MediaType.APPLICATION_JSON)
+        .accept(MediaType.APPLICATION_JSON)
+        .content(pcJson))
+        .andExpect(status().is2xxSuccessful())
+        .andReturn();
+  }
+
+  @Test
+  @SneakyThrows
+  void createPcByRegister() {
+    requestRegisterPc();
+    PC pc = pcRepository.findOneByMacIgnoreCase("00:00:00:00:00:00")
+        .orElseThrow(() -> new MacNotFoundException("00:00:00:00:00:00"));
+
+    assertThat(pc)
+        .isEqualTo(
+            new PC(pc.getId(), "name", "192.168.0.1", "00:00:00:00:00:00", "Debian", true, pc.getRegistrationDate()));
+
+    List<PCRegistration> pcRegistrations = pcRegistrationRepository.findByPc(pc);
+
+    assertThat(pcRegistrations)
+        .hasSize(1)
+        .extracting(PCRegistration::getPc)
+        .containsExactly(pc);
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
+  }
+
+  @Test
+  @SneakyThrows
+  void newRegistrationExistentPc() {
+    requestRegisterPc();
+    requestRegisterPc();
+
+    List<PC> pcs = pcRepository.findAll();
+
+    PC pc = pcRepository.findOneByMacIgnoreCase("00:00:00:00:00:00")
+        .orElseThrow(() -> new MacNotFoundException("00:00:00:00:00:00"));
+
+    assertThat(pcs)
+        .hasSize(1)
+        .extracting(PC::getMac)
+        .containsExactly("00:00:00:00:00:00");
+
+    List<PCRegistration> pcRegistrations = pcRegistrationRepository.findByPc(pc);
+
+    assertThat(pcRegistrations)
+        .hasSize(2)
+        .extracting(PCRegistration::getPc)
+        .containsExactlyInAnyOrder(pc, pc);
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
+  }
+}

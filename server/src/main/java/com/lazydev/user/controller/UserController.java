@@ -15,15 +15,13 @@ import com.lazydev.user.model.UserLoginDto;
 import com.lazydev.user.service.UserService;
 
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 
 @RequestMapping("/user")
 @RestController
+@RequiredArgsConstructor
 public class UserController {
   private final UserService userService;
-
-  public UserController(UserService userService) {
-    this.userService = userService;
-  }
 
   @GetMapping("/")
   public List<User> getUsers() {

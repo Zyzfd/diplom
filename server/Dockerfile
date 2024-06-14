@@ -1,11 +1,11 @@
-
 FROM maven:3-eclipse-temurin-21-alpine as build
 RUN mkdir -p /home/app
 WORKDIR /home/app
-ADD pom.xml /home/app
-ADD src /home/app/src
-ADD mvnw /home/app/mvnw
-ADD .mvn /home/app/.mvn
+
+COPY pom.xml /home/app
+COPY src /home/app/src
+COPY mvnw /home/app/mvnw
+COPY .mvn /home/app/.mvn
 
 ARG DB_URL=jdbc:postgresql://109.197.199.134:5432/lazydev
 ARG DB_USER=postgres
@@ -14,11 +14,16 @@ ARG DB_PASSWORD=gAiCyfGGv5TywE
 ENV DB_URL=${DB_URL}
 ENV DB_USER=${DB_USER}
 ENV DB_PASSWORD=${DB_PASSWORD}
-RUN echo $DB_URL && ./mvnw clean package
+
+RUN ./mvnw clean:clean compiler:compile resources:testResources compiler:testCompile jar:jar spring-boot:repackage
+
+
 
 FROM amazoncorretto:21-alpine
 WORKDIR /app
+
 COPY --from=build /home/app/target/server-0.0.1-SNAPSHOT.jar app.jar
+
 ARG DB_URL=jdbc:postgresql://109.197.199.134:5432/lazydev
 ARG DB_USER=postgres
 ARG DB_PASSWORD=gAiCyfGGv5TywE
@@ -26,4 +31,5 @@ ARG DB_PASSWORD=gAiCyfGGv5TywE
 ENV DB_URL=${DB_URL}
 ENV DB_USER=${DB_USER}
 ENV DB_PASSWORD=${DB_PASSWORD}
+
 ENTRYPOINT ["java","-jar","/app/app.jar"]

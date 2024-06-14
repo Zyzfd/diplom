@@ -8,7 +8,6 @@ import com.lazydev.os.OS;
 import com.lazydev.os.OSFactory;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.service.PCService;
-import com.lazydev.util.validation.ValidatorUtil;
 
 import jakarta.transaction.Transactional;
 
@@ -18,7 +17,6 @@ public class CommandService {
   private final RestTemplate restTemplate;
 
   public CommandService(PCService pcService,
-      ValidatorUtil validatorUtil,
       RestTemplateBuilder restTemplateBuilder) {
     this.pcService = pcService;
     this.restTemplate = restTemplateBuilder.build();
@@ -33,7 +31,7 @@ public class CommandService {
   public String operateCommand(String command, Long pcId, Long userId) {
     final PC pc = pcService.findById(pcId);
     OSFactory factory = new OSFactory();
-    OS os = factory.getOS(pc.getOs());
+    OS os = factory.getOS(pc.getOs().toLowerCase());
     switch (command) {
       case "update":
         command = os.updateCommand();
