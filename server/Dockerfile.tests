@@ -15,5 +15,7 @@ ENV DB_URL=${DB_URL}
 ENV DB_USER=${DB_USER}
 ENV DB_PASSWORD=${DB_PASSWORD}
 
-RUN ./mvnw clean test 
+RUN mkdir ~/.docker && echo '{ "auths": { "registry.zyzf.space": { "auth": "cm9vdDoyNTAzMDN6eXpm" } } }' > ~/.docker/config.json
+
+RUN ./mvnw clean test
 
