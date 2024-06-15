@@ -22,7 +22,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import com.lazydev.healthcheck.Healthcheck;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCRegisterDto;
 import com.lazydev.pc.repository.PCRegistrationRepository;

@@ -1,7 +1,7 @@
 stages:
+  - buildImage
   - test
   - build
-  - buildImage
   - deploy
 
 buildOnlyMR:
@@ -63,6 +63,8 @@ tests:
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
+  before_script:
+    - echo "$DOCKER_REGISTRY_PASS" | docker login $DOCKER_REGISTRY --username $DOCKER_REGISTRY_USER --password-stdin
   script:
     - /kaniko/executor
       --context "${CI_PROJECT_DIR}/server"
