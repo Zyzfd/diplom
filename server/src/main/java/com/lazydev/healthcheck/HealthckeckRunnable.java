@@ -1,0 +1,56 @@
+package com.lazydev.healthcheck;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.ClientHttpRequestFactory;
+import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestTemplate;
+
+import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCRegisterDto;
+import com.lazydev.pc.service.PCService;
+
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
+public class HealthckeckRunnable implements Runnable {
+  private final PC pc;
+  private final PCService pcService;
+
+  public void run() {
+    final String uri = "http://" + pc.getIp() + ":9876/health";
+    RestTemplate restTemplate = new RestTemplate(getClientHttpRequestFactory());
+
+    try {
+      ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(uri, PCRegisterDto.class);
+
+      if (responseEntity.getStatusCode().is2xxSuccessful()) {
+        PCRegisterDto pcRegisterDto = responseEntity.getBody();
+        pcService.register(pcRegisterDto);
+      } else {
+        System.err.println("Unexpected HTTP status: " + responseEntity.getStatusCode());
+        pcService.unregister(pc.getId());
+      }
+    } catch (HttpClientErrorException e) {
+      // Handle HTTP client errors (4xx status codes)
+      if (e.getStatusCode().is4xxClientError()) {
+        System.err.println("Client error: " + e.getStatusCode() + " - " + e.getStatusText());
+        System.err.println("Response Body: " + e.getResponseBodyAsString());
+      } else {
+        System.err.println("Unexpected HTTP status: " + e.getStatusCode());
+      }
+      pcService.unregister(pc.getId());
+    } catch (Exception e) {
+      // Handle other exceptions
+      System.err.println("An error occurred: " + e.getMessage());
+      pcService.unregister(pc.getId());
+    }
+  }
+
+  private ClientHttpRequestFactory getClientHttpRequestFactory() {
+    int timeout = 5000;
+    HttpComponentsClientHttpRequestFactory clientHttpRequestFactory = new HttpComponentsClientHttpRequestFactory();
+    clientHttpRequestFactory.setConnectTimeout(timeout);
+    return clientHttpRequestFactory;
+  }
+}

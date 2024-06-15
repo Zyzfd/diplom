@@ -1,0 +1,28 @@
+package com.lazydev.healthcheck;
+
+import java.util.List;
+
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import com.lazydev.pc.model.PC;
+import com.lazydev.pc.service.PCService;
+
+import lombok.RequiredArgsConstructor;
+
+@Component
+@RequiredArgsConstructor
+public class Healthcheck {
+  private final PCService pcService;
+
+  @Scheduled(fixedRate = 60000)
+  public void doHealthchecks() {
+    List<PC> pcs = pcService.findAllPCs();
+
+    pcs.forEach(pc -> {
+      HealthckeckRunnable healthckeckRunnable = new HealthckeckRunnable(pc, pcService);
+      Thread thread = new Thread(healthckeckRunnable);
+      thread.start();
+    });
+  }
+}
