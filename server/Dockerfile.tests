@@ -16,8 +16,8 @@ ENV DB_USER=${DB_USER}
 ENV DB_PASSWORD=${DB_PASSWORD}
 
 ARG DOCKER_AUTH_CONFIG
+ENV DOCKER_AUTH_CONFIG=${DOCKER_AUTH_CONFIG}
 
-RUN mkdir ~/.docker && echo '${DOCKER_AUTH_CONFIG}' > ~/.docker/config.json
-
+RUN mkdir ~/.docker && echo "${DOCKER_AUTH_CONFIG}" > ~/.docker/config.json
 RUN ./mvnw clean test
 
