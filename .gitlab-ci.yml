@@ -15,12 +15,6 @@ buildTestImageClientMachine:
       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:machine-test-latest"
   rules:
-    - if: $GITLAB_USER_ID == "1"
-      when: on_success
-      allow_failure: false
-    - if: $GITLAB_USER_ID == "49"
-      when: on_success
-      allow_failure: false
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
 
@@ -35,12 +29,6 @@ buildImageClientMachine:
       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:machine-latest"
   rules:
-    - if: $GITLAB_USER_ID == "1"
-      when: on_success
-      allow_failure: false
-    - if: $GITLAB_USER_ID == "49"
-      when: on_success
-      allow_failure: false
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
 
@@ -55,9 +43,6 @@ buildImageServer:
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
   rules:
-    - if: $GITLAB_USER_ID == "1"
-      when: on_success
-      allow_failure: false
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
 
@@ -72,10 +57,6 @@ tests:
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
       --build-arg "DOCKER_AUTH_CONFIG=$DOCKER_AUTH_CONFIG"
       --no-push
-  rules:
-    - if: $GITLAB_USER_ID == "1"
-      when: on_success
-      allow_failure: false
 
 deploy:
   image: docker
@@ -97,4 +78,3 @@ deploy:
     - if: $CI_COMMIT_BRANCH == "main"
       when: on_success
       allow_failure: false
-    - when: manual
