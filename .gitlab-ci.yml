@@ -4,23 +4,6 @@ stages:
   - buildImages
   - deploy
 
-buildOnlyMR:
-  stage: build
-  image:
-    name: gcr.io/kaniko-project/executor:v1.14.0-debug
-    entrypoint: [""]
-  script:
-    - /kaniko/executor
-      --context "${CI_PROJECT_DIR}/server"
-      --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
-      --no-push
-    - /kaniko/executor
-      --context "${CI_PROJECT_DIR}/ClientMachine"
-      --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
-      --no-push
-  only:
-    - merge_requests
-
 buildTestImageClientMachine:
   stage: buildTestImages
   image:
