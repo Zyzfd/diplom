@@ -1,0 +1,6 @@
+{
+  "name": "MainPc",
+  "ip/url": "http://localhost:8080",
+  "port_machine": "9876",
+  "adapter": "enp42s0"
+}

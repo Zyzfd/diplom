@@ -4,7 +4,7 @@ stages:
   - buildImage
   - deploy
 
-build-only-MR:
+buildOnlyMR:
   stage: build
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
@@ -14,10 +14,34 @@ build-only-MR:
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --no-push
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}/ClientMachine"
+      --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
+      --no-push
   only:
     - merge_requests
 
-build:
+buildImageClientMachine:
+  stage: buildImage
+  image:
+    name: gcr.io/kaniko-project/executor:v1.14.0-debug
+    entrypoint: [""]
+  script:
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}/ClientMachine"
+      --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}:machine-latest"
+  rules:
+    - if: $GITLAB_USER_ID == "1"
+      when: on_success
+      allow_failure: false
+    - if: $GITLAB_USER_ID == "49"
+      when: on_success
+      allow_failure: false
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+
+buildImageServer:
   stage: buildImage
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug

@@ -1,5 +1,8 @@
 package com.lazydev.command.service;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
+
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
@@ -23,7 +26,7 @@ public class CommandService {
   }
 
   private String sendCommnd(String command, String host, Long userId) {
-    String url = "http://" + host + "/command?cmd=" + command + "&user=" + userId;
+    String url = "http://" + host + ":9876/command?cmd=" + command + "&user=" + userId;
     return this.restTemplate.getForObject(url, String.class);
   }
 
@@ -45,8 +48,9 @@ public class CommandService {
       default:
         throw new IllegalArgumentException("Wrong command type:" + command);
     }
-    String url = "http://" + pc.getIp() + "/command?cmd=" + command;
-    return this.restTemplate.getForObject(url, String.class);
+    String url = "http://" + pc.getIp() + ":9876/command?cmd={command}";
+    System.out.println(url);
+    return this.restTemplate.getForObject(url, String.class, command);
   }
 
   @Transactional
