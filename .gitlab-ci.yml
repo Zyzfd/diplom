@@ -17,6 +17,7 @@ buildTestImageClientMachine:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
+    - when: always
 
 buildImageClientMachine:
   stage: buildImages
@@ -31,6 +32,7 @@ buildImageClientMachine:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
+    - when: always
 
 buildImageServer:
   stage: buildImages
@@ -45,6 +47,7 @@ buildImageServer:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
+    - when: always
 
 tests:
   stage: test
@@ -57,6 +60,8 @@ tests:
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
       --build-arg "DOCKER_AUTH_CONFIG=$DOCKER_AUTH_CONFIG"
       --no-push
+  rules:
+    - when: always
 
 deploy:
   image: docker
