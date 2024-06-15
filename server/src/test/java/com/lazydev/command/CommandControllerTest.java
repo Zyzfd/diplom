@@ -55,7 +55,8 @@ class CommandControllerTest {
 
   @Container
   private static final GenericContainer<?> clientMachine = new GenericContainer<>(
-      DockerImageName.parse("registry.zyzf.space/root/remote-administration:machine-latest")).withExposedPorts(9876)
+      DockerImageName.parse("registry.zyzf.space/root/remote-administration:machine-test-latest"))
+      .withExposedPorts(9876)
       .withAccessToHost(true).waitingFor(Wait.forHealthcheck());
 
   @DynamicPropertySource

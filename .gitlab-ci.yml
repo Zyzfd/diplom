@@ -1,7 +1,7 @@
 stages:
-  - buildImage
+  - buildTestImages
   - test
-  - build
+  - buildImages
   - deploy
 
 buildOnlyMR:
@@ -21,8 +21,28 @@ buildOnlyMR:
   only:
     - merge_requests
 
+buildTestImageClientMachine:
+  stage: buildTestImages
+  image:
+    name: gcr.io/kaniko-project/executor:v1.14.0-debug
+    entrypoint: [""]
+  script:
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}/ClientMachine"
+      --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}:machine-test-latest"
+  rules:
+    - if: $GITLAB_USER_ID == "1"
+      when: on_success
+      allow_failure: false
+    - if: $GITLAB_USER_ID == "49"
+      when: on_success
+      allow_failure: false
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+
 buildImageClientMachine:
-  stage: buildImage
+  stage: buildImages
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
@@ -42,7 +62,7 @@ buildImageClientMachine:
       when: never
 
 buildImageServer:
-  stage: buildImage
+  stage: buildImages
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
@@ -67,6 +87,7 @@ tests:
     - /kaniko/executor
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
+      --build-arg "DOCKER_AUTH_CONFIG=$DOCKER_AUTH_CONFIG"
       --no-push
   rules:
     - if: $GITLAB_USER_ID == "1"
