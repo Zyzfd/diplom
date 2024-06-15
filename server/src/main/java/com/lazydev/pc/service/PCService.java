@@ -10,6 +10,7 @@ import org.springframework.util.StringUtils;
 
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCAlivenessDto;
+import com.lazydev.pc.model.PCRegisterDto;
 import com.lazydev.pc.model.PCRegistration;
 import com.lazydev.pc.repository.MacNotFoundException;
 import com.lazydev.pc.repository.PCNotFoundException;
@@ -91,15 +92,27 @@ public class PCService {
   }
 
   @Transactional
-  public void register(PC pc) {
+  public void register(PCRegisterDto pcRegisterDto) {
     PC currentPc;
-    Optional<PC> currentPcOpt = pcRepository.findOneByMacIgnoreCase(pc.getMac());
+    Optional<PC> currentPcOpt = pcRepository.findOneByMacIgnoreCase(pcRegisterDto.getMac());
     if (currentPcOpt.isEmpty()) {
-      currentPc = createPC(pc);
+      currentPc = createPC(
+          new PC(pcRegisterDto.getName(), pcRegisterDto.getIp(), pcRegisterDto.getMac(), pcRegisterDto.getOs(), true));
     } else {
       currentPc = currentPcOpt.get();
+      updatePC(new PC(currentPc.getId(), pcRegisterDto.getName(), pcRegisterDto.getIp(), pcRegisterDto.getMac(),
+          pcRegisterDto.getOs(), true, currentPc.getRegistrationDate()));
     }
     PCRegistration pcRegistration = new PCRegistration(currentPc, LocalDateTime.now(), true);
+    validatorUtil.validate(pcRegistration);
+    pcRegistrationRepository.save(pcRegistration);
+  }
+
+  @Transactional
+  public void unregister(Long pcId) {
+    setPCAliveness(pcId, false);
+    PC pc = findById(pcId);
+    PCRegistration pcRegistration = new PCRegistration(pc, LocalDateTime.now(), false);
     validatorUtil.validate(pcRegistration);
     pcRegistrationRepository.save(pcRegistration);
   }

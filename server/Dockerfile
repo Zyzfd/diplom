@@ -17,8 +17,6 @@ ENV DB_PASSWORD=${DB_PASSWORD}
 
 RUN ./mvnw clean:clean compiler:compile resources:testResources compiler:testCompile jar:jar spring-boot:repackage
 
-
-
 FROM amazoncorretto:21-alpine
 WORKDIR /app
 
@@ -28,8 +26,9 @@ ARG DB_URL=jdbc:postgresql://109.197.199.134:5432/lazydev
 ARG DB_USER=postgres
 ARG DB_PASSWORD=gAiCyfGGv5TywE
 
-ENV DB_URL=${DB_URL}
-ENV DB_USER=${DB_USER}
-ENV DB_PASSWORD=${DB_PASSWORD}
-
-ENTRYPOINT ["java","-jar","/app/app.jar"]
+CMD java -jar /app/app.jar --spring.datasource.username=$DB_USER \
+  --spring.datasource.password=$DB_PASSWORD \
+  --spring.datasource.url=$DB_URL \
+  --spring.jpa.hibernate.ddl-auto=update \
+  --spring.application.name=server \
+  --spring.jpa.properties.hibernate.jdbc.lob.non_contextual_creation=true

@@ -4,10 +4,11 @@ from aiohttp import ClientSession, web
 from AbstractBackConnection import AbstractBackConnection
 import logging
 
-logging.basicConfig(level=logging.INFO,
-                    filename="log.log",
-                    format='%(asctime)s - %(levelname)s - %(message)s',
-                    )
+logging.basicConfig(
+    level=logging.INFO,
+    filename="log.log",
+    format="%(asctime)s - %(levelname)s - %(message)s",
+)
 
 
 class RestApi(AbstractBackConnection):
@@ -15,7 +16,7 @@ class RestApi(AbstractBackConnection):
 
     def __init__(self, conf, pc):
         super().__init__()
-        self.conf =  conf
+        self.conf = conf
         self.address_connection = conf.ParseIp()
         print(self.address_connection)
         self.machine_data = pc
@@ -23,11 +24,11 @@ class RestApi(AbstractBackConnection):
         asyncio.run(self.main())
 
     async def execute(self, request):
-        cmd = request.rel_url.query['cmd']
+        cmd = request.rel_url.query["cmd"]
         path = ""
         user = ""
-        if 'user' in request.rel_url.query:
-            user = request.rel_url.query['user']
+        if "user" in request.rel_url.query:
+            user = request.rel_url.query["user"]
             if self.__users_path.get(user) is None:
                 self.__users_path[user] = self.machine_data.getStartPath()
                 path = self.machine_data.getStartPath()
@@ -46,13 +47,13 @@ class RestApi(AbstractBackConnection):
         else:
             result = self.machine_data.run_command(cmd)
         logging.info(f"pc_response: {result}")
-        response = {'result': result}
+        response = {"result": result}
         return web.json_response(text=json.dumps(response, ensure_ascii=False))
 
     async def health_check(self, request):
         result = self.machine_data.getData()
         logging.info(f"machine_data: {result}")
-        response = {'result': result}
+        response = result
         print(response)
         return web.json_response(text=json.dumps(response, ensure_ascii=False))
 
@@ -66,9 +67,15 @@ class RestApi(AbstractBackConnection):
                 # headers={'User-Agent': 'MyApp/1.0', 'Accept': 'application/json'}
                 # передаем url или ip и данные о машине
                 # + добавляем порт, но это потом
-                async with await session.post(self.address_connection + "/registration/", data=json.dumps(data)) as response:
+                async with await session.post(
+                    self.address_connection + "/registration/",
+                    data=json.dumps(data),
+                    headers={"content-type": "application/json"},
+                ) as response:
                     # тут был await
-                    content = f"response: {await response.text()} status: {response.status}"
+                    content = (
+                        f"response: {await response.text()} status: {response.status}"
+                    )
                     # логируем
                     logging.info(f"register: {content}")
                     print(data)
@@ -77,11 +84,11 @@ class RestApi(AbstractBackConnection):
 
     async def start(self):
         app = web.Application()
-        app.add_routes([web.get('/command', self.execute)])
-        app.add_routes([web.get('/health', self.health_check)])
+        app.add_routes([web.get("/command", self.execute)])
+        app.add_routes([web.get("/health", self.health_check)])
         runner = web.AppRunner(app)
         await runner.setup()
-        site = web.TCPSite(runner, self.machine_data.getIp(), int(self.conf.ParsePort()))
+        site = web.TCPSite(runner, None, int(self.conf.ParsePort()))
         await site.start()
 
         while True:

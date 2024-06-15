@@ -31,7 +31,7 @@ import java.util.List;
 @Testcontainers
 @SpringBootTest
 @AutoConfigureMockMvc
-class UserControllerTest {
+class PCRegistrationControllerTest {
 
   @Autowired
   private MockMvc mvc;

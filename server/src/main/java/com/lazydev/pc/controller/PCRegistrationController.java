@@ -5,7 +5,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCRegisterDto;
 import com.lazydev.pc.service.PCService;
 
@@ -20,6 +19,6 @@ public class PCRegistrationController {
 
   @PostMapping("/")
   public void register(@RequestBody @Valid PCRegisterDto pc) {
-    pcService.register(new PC(pc.getName(), pc.getIp(), pc.getMac(), pc.getOs(), true));
+    pcService.register(pc);
   }
 }

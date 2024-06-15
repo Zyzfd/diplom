@@ -8,7 +8,7 @@ from JsonConfigure import JsonConfigure
 from WinPc import WinPc
 import os
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     conf = AbstractConfigure()
     checkOS = CommandShellAnalysis()
 
@@ -25,6 +25,8 @@ if __name__ == '__main__':
     elif checkOS.SetPlatform() == "Mint":
         pc = MintPc(conf)
     elif checkOS.SetPlatform() == "Debian":
+        pc = DebianPc(conf)
+    elif checkOS.SetPlatform() == "Arch":
         pc = DebianPc(conf)
     if pc is None:
         print("Unknown OS")

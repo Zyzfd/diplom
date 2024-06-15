@@ -3,32 +3,61 @@ package com.lazydev.command;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.client.RestTemplate;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+
+import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCRegisterDto;
+import com.lazydev.pc.repository.PCRegistrationRepository;
+import com.lazydev.pc.repository.PCRepository;
+import com.lazydev.pc.service.PCService;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import lombok.SneakyThrows;
 
 @Testcontainers
 @SpringBootTest
 @AutoConfigureMockMvc
-class UserControllerTest {
+class CommandControllerTest {
 
   @Autowired
   private MockMvc mvc;
 
+  @Autowired
+  private PCRepository pcRepository;
+
+  @Autowired
+  private PCRegistrationRepository pcRegistrationRepository;
+
+  @Autowired
+  private PCService pcService;
+
   @Container
   private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
       DockerImageName.parse("postgres:16-alpine"));
+
+  @Container
+  private static final GenericContainer<?> clientMachine = new GenericContainer<>(
+      DockerImageName.parse("registry.zyzf.space/root/remote-administration:machine-test-latest"))
+      .withExposedPorts(9876)
+      .withAccessToHost(true).waitingFor(Wait.forHealthcheck());
 
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
@@ -46,22 +75,98 @@ class UserControllerTest {
   }
 
   @Test
+  @SneakyThrows
   void updateCommandTest() {
+    RestTemplate restTemplate = new RestTemplate();
+    ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(
+        "http://" + clientMachine.getHost() + ":" + clientMachine.getMappedPort(9876) + "/health", PCRegisterDto.class);
 
+    pcService.register(responseEntity.getBody());
+
+    List<PC> pcs = pcRepository.findAll();
+    System.out.println(pcs);
+    assertThat(pcs)
+        .hasSize(1)
+        .extracting(PC::getName)
+        .containsExactly("MainPc");
+
+    MvcResult result = request(
+        "http://localhost:8080/command/?command=update&pcId=" + pcs.get(0).getId());
+    assertThat(result.getResponse().getContentAsString()).isNotBlank();
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
   }
 
   @Test
+  @SneakyThrows
   void poweroffCommandTest() {
+    RestTemplate restTemplate = new RestTemplate();
+    ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(
+        "http://" + clientMachine.getHost() + ":" + clientMachine.getMappedPort(9876) + "/health", PCRegisterDto.class);
 
+    pcService.register(responseEntity.getBody());
+
+    List<PC> pcs = pcRepository.findAll();
+    System.out.println(pcs);
+    assertThat(pcs)
+        .hasSize(1)
+        .extracting(PC::getName)
+        .containsExactly("MainPc");
+
+    MvcResult result = request(
+        "http://localhost:8080/command/?command=poweroff&pcId=" + pcs.get(0).getId());
+    assertThat(result.getResponse().getContentAsString()).isNotBlank();
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
   }
-  
+
   @Test
+  @SneakyThrows
   void getApplicationsCommandTest() {
+    RestTemplate restTemplate = new RestTemplate();
+    ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(
+        "http://" + clientMachine.getHost() + ":" + clientMachine.getMappedPort(9876) + "/health", PCRegisterDto.class);
 
+    pcService.register(responseEntity.getBody());
+
+    List<PC> pcs = pcRepository.findAll();
+    System.out.println(pcs);
+    assertThat(pcs)
+        .hasSize(1)
+        .extracting(PC::getName)
+        .containsExactly("MainPc");
+
+    MvcResult result = request(
+        "http://localhost:8080/command/?command=getApplications&pcId=" + pcs.get(0).getId());
+    assertThat(result.getResponse().getContentAsString()).isNotBlank();
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
   }
 
   @Test
+  @SneakyThrows
   void customCommandTest() {
+    RestTemplate restTemplate = new RestTemplate();
+    ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(
+        "http://" + clientMachine.getHost() + ":" + clientMachine.getMappedPort(9876) + "/health", PCRegisterDto.class);
 
+    pcService.register(responseEntity.getBody());
+
+    List<PC> pcs = pcRepository.findAll();
+    System.out.println(pcs);
+    assertThat(pcs)
+        .hasSize(1)
+        .extracting(PC::getName)
+        .containsExactly("MainPc");
+
+    MvcResult result = request(
+        "http://localhost:8080/command/custom?command=ls&pcId=" + pcs.get(0).getId() + "&userId=1");
+    assertThat(result.getResponse().getContentAsString()).isNotBlank();
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
   }
 }
