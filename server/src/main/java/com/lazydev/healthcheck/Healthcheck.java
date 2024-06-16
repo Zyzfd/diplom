@@ -9,9 +9,11 @@ import com.lazydev.pc.model.PC;
 import com.lazydev.pc.service.PCService;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 
 @Component
 @RequiredArgsConstructor
+@Log4j2
 public class Healthcheck {
   private final PCService pcService;
 
@@ -22,6 +24,7 @@ public class Healthcheck {
     pcs.forEach(pc -> {
       HealthckeckRunnable healthckeckRunnable = new HealthckeckRunnable(pc, pcService);
       Thread thread = new Thread(healthckeckRunnable);
+      log.debug("Send healthcheck for PC: {}", pc);
       thread.start();
     });
   }

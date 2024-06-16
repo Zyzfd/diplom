@@ -84,7 +84,6 @@ class CommandControllerTest {
     pcService.register(responseEntity.getBody());
 
     List<PC> pcs = pcRepository.findAll();
-    System.out.println(pcs);
     assertThat(pcs)
         .hasSize(1)
         .extracting(PC::getName)
@@ -108,7 +107,6 @@ class CommandControllerTest {
     pcService.register(responseEntity.getBody());
 
     List<PC> pcs = pcRepository.findAll();
-    System.out.println(pcs);
     assertThat(pcs)
         .hasSize(1)
         .extracting(PC::getName)
@@ -132,7 +130,6 @@ class CommandControllerTest {
     pcService.register(responseEntity.getBody());
 
     List<PC> pcs = pcRepository.findAll();
-    System.out.println(pcs);
     assertThat(pcs)
         .hasSize(1)
         .extracting(PC::getName)
@@ -156,7 +153,6 @@ class CommandControllerTest {
     pcService.register(responseEntity.getBody());
 
     List<PC> pcs = pcRepository.findAll();
-    System.out.println(pcs);
     assertThat(pcs)
         .hasSize(1)
         .extracting(PC::getName)
