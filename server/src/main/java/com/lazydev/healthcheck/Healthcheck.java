@@ -15,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 public class Healthcheck {
   private final PCService pcService;
 
-  @Scheduled(fixedRate = 60000)
+  @Scheduled(fixedRate = 900000)
   public void doHealthchecks() {
     List<PC> pcs = pcService.findAllPCs();
 

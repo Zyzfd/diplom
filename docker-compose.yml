@@ -14,13 +14,12 @@ services:
     restart: always
   server:
     build:
-      # dockerfile: server/Dockerfile
       context: server
       args:
         DB_URL: jdbc:postgresql://postgres:5432/lazydev
         DB_USER: postgres
         DB_PASSWORD: postgres
-    # image: registry.zyzf.space/root/remote-administration:server-latest
+    image: registry.zyzf.space/root/remote-administration:server-latest
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/lazydev
       DB_USER: postgres
@@ -36,13 +35,11 @@ services:
     build:
       context: ClientMachine
     image: registry.zyzf.space/root/remote-administration:machine-latest
-    # ports:
-    #   - 9876:9876
+    ports:
+      - 9876:9876
     networks:
       - default
     restart: always
-    depends_on:
-      - server
 
 networks:
   default:

@@ -3,6 +3,8 @@ package com.lazydev.pc.model;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -39,6 +41,7 @@ public class PCRegistration {
   @NotNull
   @Getter
   @Setter
+  @JsonFormat(pattern = "dd-MM-yyyy")
   private LocalDateTime dateTime;
 
   @Column(nullable = false, length = 64)

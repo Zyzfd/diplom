@@ -16,5 +16,8 @@ public interface PCRegistrationRepository extends JpaRepository<PCRegistration, 
   @Query(value = "SELECT pcs.* FROM pc_registrations JOIN pcs ON pcs.id = pc_registrations.pc WHERE date_time >= :dateFrom AND date_time <= :dateTo AND pcs.alive = true ORDER BY name", nativeQuery = true)
   public List<PC> findPCsByAliveDate(@Param("dateFrom") Date dateFrom, @Param("dateTo") Date dateTo);
 
+  @Query(value = "SELECT * FROM pc_registrations WHERE date_time >= :dateFrom AND date_time <= :dateTo ORDER BY id", nativeQuery = true)
+  public List<PCRegistration> findPCRegistrationsByDate(@Param("dateFrom") Date dateFrom, @Param("dateTo") Date dateTo);
+
   public List<PCRegistration> findByPc(PC pc);
 }

@@ -37,3 +37,6 @@ build/
 .factorypath
 .project
 .postgres-data
+
+log.log
+__pychache__
