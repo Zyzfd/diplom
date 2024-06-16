@@ -131,5 +131,4 @@ class UserControllerTest {
 
     userRepository.deleteAll();
   }
-
 }

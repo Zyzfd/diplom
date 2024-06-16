@@ -16,30 +16,36 @@ import com.lazydev.user.service.UserService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 
 @RequestMapping("/user")
 @RestController
 @RequiredArgsConstructor
+@Log4j2
 public class UserController {
   private final UserService userService;
 
   @GetMapping("/")
   public List<User> getUsers() {
+    log.debug("Return all users");
     return userService.getAllUsers();
   }
 
   @GetMapping("/login")
   public User userLogin(@RequestBody @Valid UserLoginDto login) {
+    log.debug("Login user login: {}", login);
     return userService.findByLoginPassword(login.getLogin(), login.getPassword());
   }
 
   @PostMapping("/create")
   public User createUser(@RequestBody @Valid UserDto user) {
+    log.debug("Create user: {}", user);
     return userService.createUser(user.getLogin(), user.getPassword(), user.getEmail(), user.getAnotherPassword());
   }
 
   @PutMapping("/update")
   public User updateUser(@RequestBody @Valid UserDto user) {
+    log.debug("Update user: {}", user);
     return userService.editUser(user.getLogin(), user.getPassword(), user.getEmail(), user.getAnotherPassword());
   }
 }

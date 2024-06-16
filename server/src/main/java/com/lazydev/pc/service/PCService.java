@@ -1,6 +1,9 @@
 package com.lazydev.pc.service;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +30,8 @@ public class PCService {
   private final PCRepository pcRepository;
   private final PCRegistrationRepository pcRegistrationRepository;
   private final ValidatorUtil validatorUtil;
+
+  static volatile Boolean findingAlive = true;
 
   @Transactional
   public List<PC> findAllPCs() {
@@ -85,10 +90,49 @@ public class PCService {
     return pcRepository.findPCsByRegisterDate(dateFrom, dateTo);
   }
 
-  // TODO realise aliveness statistic
   @Transactional
   public List<PCAlivenessDto> getAlivenessStatistic(Date dateFrom, Date dateTo) {
-    return pcRegistrationRepository.findPCsByAliveDate(dateFrom, dateTo).stream().map(PCAlivenessDto::new).toList();
+    List<PC> pcs = findAllPCs();
+    List<PCRegistration> pcRegistrations = pcRegistrationRepository.findPCRegistrationsByDate(dateFrom, dateTo);
+    List<PCAlivenessDto> pcAlivenessDtos = new ArrayList<PCAlivenessDto>();
+
+    pcs.forEach(pc -> {
+      findingAlive = true;
+      List<PCRegistration> firstRegister = new ArrayList<PCRegistration>();
+      List<PCRegistration> lastRegister = new ArrayList<PCRegistration>();
+
+      pcRegistrations.forEach(pcRegistration -> {
+        if (pc.getId() == pcRegistration.getPc().getId()) {
+          if (findingAlive) {
+            if (pcRegistration.getAlive()) {
+              firstRegister.add(pcRegistration);
+              findingAlive = false;
+            }
+          } else {
+            if (!pcRegistration.getAlive()) {
+              lastRegister.add(pcRegistration);
+              findingAlive = true;
+            }
+          }
+        }
+      });
+
+      PCAlivenessDto pcAlivenessDto = new PCAlivenessDto(pc);
+      for (int i = 0; i < firstRegister.size(); i++) {
+        Instant firstTime = firstRegister.get(i).getDateTime().atZone(ZoneId.systemDefault()).toInstant();
+        Instant lastTime;
+        if (i < lastRegister.size()) {
+          lastTime = lastRegister.get(i).getDateTime().atZone(ZoneId.systemDefault()).toInstant();
+        } else {
+          lastTime = LocalDateTime.now().atZone(ZoneId.systemDefault()).toInstant();
+        }
+        pcAlivenessDto.setAliveTime(
+            pcAlivenessDto.getAliveTime() + ((lastTime.getEpochSecond() - firstTime.getEpochSecond()) / 60));
+      }
+      pcAlivenessDtos.add(pcAlivenessDto);
+    });
+
+    return pcAlivenessDtos;
   }
 
   @Transactional
