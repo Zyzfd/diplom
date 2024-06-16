@@ -1,4 +1,4 @@
-FROM debian:latest
+FROM debian:stable
 
 WORKDIR /app
 
@@ -14,4 +14,5 @@ HEALTHCHECK --interval=3s --timeout=3s \
   CMD curl -f http://localhost:9876/health || exit 1
 
 EXPOSE 9876
-CMD ["python3", "/app/main.py"]
+ENTRYPOINT ["python3"]
+CMD ["-u", "/app/main.py"]
