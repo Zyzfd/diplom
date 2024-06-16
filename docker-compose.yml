@@ -24,6 +24,8 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/lazydev
       DB_USER: postgres
       DB_PASSWORD: postgres
+    volumes:
+      - ./server.log:/tmp/application.log
     ports:
       - 8080:8080
     depends_on:

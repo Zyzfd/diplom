@@ -8,8 +8,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -71,29 +69,9 @@ class StatisticControllerTest {
         .andReturn();
   }
 
-  void restartClientMachine() {
-    System.out.println("Restarting Client Machine");
-    clientMachine.stop();
-    clientMachine.start();
-  }
-
-  // @AfterAll
-  // void clean() {
-  // pcRegistrationRepository.deleteAll();
-  // pcRepository.deleteAll();
-  // }
-
   @Test
   @SneakyThrows
   void registerStatisticTest() {
-    // restartClientMachine();
-    List<PC> pcs = pcRepository.findAll();
-    while (pcs.isEmpty()) {
-      Thread.sleep(1000);
-      pcs = pcRepository.findAll();
-      System.out.println(pcs);
-    }
-
     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
     MvcResult result = request(
@@ -101,64 +79,49 @@ class StatisticControllerTest {
             + LocalDate.now().format(formatter));
 
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
   }
 
-  // @Test
-  // @SneakyThrows
-  // void aliveStatisticTest() {
-  // restartClientMachine();
-  //
-  // List<PC> pcs = pcRepository.findAll();
-  // while (pcs.isEmpty()) {
-  // Thread.sleep(1000);
-  // pcs = pcRepository.findAll();
-  // System.out.println(pcs);
-  // }
-  //
-  // DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
-  //
-  // MvcResult result = request(
-  // "http://localhost:8080/statistic/alive?dateFrom=" +
-  // LocalDate.now().format(formatter) + "&dateTo="
-  // + LocalDate.now().format(formatter));
-  //
-  // assertThat(result.getResponse().getContentAsString()).isNotBlank();
-  // }
-  //
-  // @Test
-  // @SneakyThrows
-  // void getAllPCsTest() {
-  // restartClientMachine();
-  //
-  // List<PC> pcs = pcRepository.findAll();
-  // while (pcs.isEmpty()) {
-  // Thread.sleep(1000);
-  // pcs = pcRepository.findAll();
-  // System.out.println(pcs);
-  // }
-  //
-  // MvcResult result = request("http://localhost:8080/statistic/");
-  //
-  // assertThat(result.getResponse().getContentAsString())
-  // .isEqualTo(new ObjectMapper().writeValueAsString(pcs));
-  // }
-  //
-  // @Test
-  // @SneakyThrows
-  // void getPCByIdTest() {
-  // restartClientMachine();
-  //
-  // List<PC> pcs = pcRepository.findAll();
-  // while (pcs.isEmpty()) {
-  // Thread.sleep(1000);
-  // pcs = pcRepository.findAll();
-  // System.out.println(pcs);
-  // }
-  //
-  // PC pc = pcs.getLast();
-  // MvcResult result = request("http://localhost:8080/statistic/" + pc.getId());
-  //
-  // assertThat(result.getResponse().getContentAsString())
-  // .isEqualTo(new ObjectMapper().writeValueAsString(pc));
-  // }
+  @Test
+  @SneakyThrows
+  void aliveStatisticTest() {
+    DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+
+    MvcResult result = request(
+        "http://localhost:8080/statistic/alive?dateFrom=" + LocalDate.now().format(formatter) + "&dateTo="
+            + LocalDate.now().format(formatter));
+
+    assertThat(result.getResponse().getContentAsString()).isNotBlank();
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
+  }
+
+  @Test
+  @SneakyThrows
+  void getAllPCsTest() {
+    List<PC> pcs = pcRepository.findAll();
+    MvcResult result = request("http://localhost:8080/statistic/");
+
+    assertThat(result.getResponse().getContentAsString())
+        .isEqualTo(new ObjectMapper().writeValueAsString(pcs));
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
+  }
+
+  @Test
+  @SneakyThrows
+  void getPCByIdTest() {
+    List<PC> pcs = pcRepository.findAll();
+    MvcResult result = request("http://localhost:8080/statistic/");
+
+    assertThat(result.getResponse().getContentAsString())
+        .isEqualTo(new ObjectMapper().writeValueAsString(pcs));
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
+  }
 }
