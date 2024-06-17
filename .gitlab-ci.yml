@@ -23,6 +23,8 @@ buildTestImageClientMachine:
 
 buildImageClientMachine:
   stage: buildImages
+  needs:
+    - job: tests
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
@@ -38,6 +40,8 @@ buildImageClientMachine:
 
 buildImageServer:
   stage: buildImages
+  needs:
+    - job: tests
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
@@ -53,6 +57,8 @@ buildImageServer:
 
 tests:
   stage: test
+  needs:
+    - job: buildTestImageClientMachine
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
@@ -68,6 +74,9 @@ tests:
 deploy:
   image: docker
   stage: deploy
+  needs:
+    - job: buildImageClientMachine
+    - job: buildImageServer
   before_script:
     - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
     - export DOCKER_HOST=tcp://192.168.0.107:2375
@@ -96,6 +105,8 @@ build-clientmachine-deb:
     paths:
       - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
       - BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
+  only:
+    - main
 
 release:
   stage: release
