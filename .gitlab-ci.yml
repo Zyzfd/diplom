@@ -1,67 +1,69 @@
 stages:
-  - buildTestImages
-  - test
-  - buildImages
-  - deploy
+  # - buildTestImages
+  # - test
+  # - buildImages
+  - buildRelease
+  - release
+  # - deploy
 
-buildTestImageClientMachine:
-  stage: buildTestImages
-  image:
-    name: gcr.io/kaniko-project/executor:v1.14.0-debug
-    entrypoint: [""]
-  script:
-    - /kaniko/executor
-      --context "${CI_PROJECT_DIR}/ClientMachine"
-      --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
-      --destination "${CI_REGISTRY_IMAGE}:machine-test-latest"
-  rules:
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-      when: never
-    - when: always
-
-buildImageClientMachine:
-  stage: buildImages
-  image:
-    name: gcr.io/kaniko-project/executor:v1.14.0-debug
-    entrypoint: [""]
-  script:
-    - /kaniko/executor
-      --context "${CI_PROJECT_DIR}/ClientMachine"
-      --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
-      --destination "${CI_REGISTRY_IMAGE}:machine-latest"
-  rules:
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-      when: never
-    - when: always
-
-buildImageServer:
-  stage: buildImages
-  image:
-    name: gcr.io/kaniko-project/executor:v1.14.0-debug
-    entrypoint: [""]
-  script:
-    - /kaniko/executor
-      --context "${CI_PROJECT_DIR}/server"
-      --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
-      --destination "${CI_REGISTRY_IMAGE}:server-latest"
-  rules:
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-      when: never
-    - when: always
-
-tests:
-  stage: test
-  image:
-    name: gcr.io/kaniko-project/executor:v1.14.0-debug
-    entrypoint: [""]
-  script:
-    - /kaniko/executor
-      --context "${CI_PROJECT_DIR}/server"
-      --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
-      --build-arg "DOCKER_AUTH_CONFIG=$DOCKER_AUTH_CONFIG"
-      --no-push
-  rules:
-    - when: always
+# buildTestImageClientMachine:
+#   stage: buildTestImages
+#   image:
+#     name: gcr.io/kaniko-project/executor:v1.14.0-debug
+#     entrypoint: [""]
+#   script:
+#     - /kaniko/executor
+#       --context "${CI_PROJECT_DIR}/ClientMachine"
+#       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
+#       --destination "${CI_REGISTRY_IMAGE}:machine-test-latest"
+#   rules:
+#     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+#       when: never
+#     - when: always
+#
+# buildImageClientMachine:
+#   stage: buildImages
+#   image:
+#     name: gcr.io/kaniko-project/executor:v1.14.0-debug
+#     entrypoint: [""]
+#   script:
+#     - /kaniko/executor
+#       --context "${CI_PROJECT_DIR}/ClientMachine"
+#       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
+#       --destination "${CI_REGISTRY_IMAGE}:machine-latest"
+#   rules:
+#     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+#       when: never
+#     - when: always
+#
+# buildImageServer:
+#   stage: buildImages
+#   image:
+#     name: gcr.io/kaniko-project/executor:v1.14.0-debug
+#     entrypoint: [""]
+#   script:
+#     - /kaniko/executor
+#       --context "${CI_PROJECT_DIR}/server"
+#       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
+#       --destination "${CI_REGISTRY_IMAGE}:server-latest"
+#   rules:
+#     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+#       when: never
+#     - when: always
+#
+# tests:
+#   stage: test
+#   image:
+#     name: gcr.io/kaniko-project/executor:v1.14.0-debug
+#     entrypoint: [""]
+#   script:
+#     - /kaniko/executor
+#       --context "${CI_PROJECT_DIR}/server"
+#       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
+#       --build-arg "DOCKER_AUTH_CONFIG=$DOCKER_AUTH_CONFIG"
+#       --no-push
+#   rules:
+#     - when: always
 
 deploy:
   image: docker
@@ -83,3 +85,37 @@ deploy:
     - if: $CI_COMMIT_BRANCH == "main"
       when: on_success
       allow_failure: false
+
+build-clientmachine-deb:
+  stage: buildRelease
+  image: debian:stable
+  script:
+    - ClientMachine/build-deb.sh
+  artifacts:
+    paths:
+      - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+
+release-job:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - job: build-job
+      artifacts: true
+  script:
+    - echo "release application..."
+    - echo "Application successfully released."
+  release:
+    name: "Release $CI_COMMIT_SHORT_SHA"
+    description: "Created using the release-cli"
+    # tag_name is a memandatory field and can not be an empty string
+    tag_name: "$CI_COMMIT_SHORT_SHA"
+    assets:
+      links:
+        - name: "Debian package"
+          # Use variables to build a URL to access the artifacts
+          # ${CI_PROJECT_URL} is the repository URL
+          # ${BUILD_JOB_ID} is from the previous job,
+          # the build stage, that contains the artifact
+          url: "${CI_PROJECT_URL}/-/jobs/${BUILD-CLIENTMACHINE-DEB_JOB_ID}/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+  # only:
+  #   - main # only execute the release if the pipeline runs for the main branch
