@@ -55,7 +55,7 @@ buildImageServer:
     - echo "${CI_JOB_ID}" > BUILD_IMAGE_SERVER_JOB_ID.txt
   artifacts:
     paths:
-      - "/"
+      - "$CI_PROJECT_DIR"
       - BUILD_IMAGE_SERVER_JOB_ID.txt
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
