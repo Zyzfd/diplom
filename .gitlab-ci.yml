@@ -2,6 +2,8 @@ stages:
   - buildTestImages
   - test
   - buildImages
+  - buildRelease
+  - release
   - deploy
 
 buildTestImageClientMachine:
@@ -15,12 +17,12 @@ buildTestImageClientMachine:
       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:machine-test-latest"
   rules:
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-      when: never
     - when: always
 
 buildImageClientMachine:
   stage: buildImages
+  needs:
+    - job: tests
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
@@ -36,6 +38,8 @@ buildImageClientMachine:
 
 buildImageServer:
   stage: buildImages
+  needs:
+    - job: tests
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
@@ -44,13 +48,20 @@ buildImageServer:
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
+    - cp -rv /app/app.jar $CI_PROJECT_DIR/
+    - echo "${CI_JOB_ID}" > BUILD_IMAGE_SERVER_JOB_ID.txt
+  artifacts:
+    paths:
+      - "$CI_PROJECT_DIR/app.jar"
+      - BUILD_IMAGE_SERVER_JOB_ID.txt
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
     - when: always
-
 tests:
   stage: test
+  needs:
+    - job: buildTestImageClientMachine
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
@@ -66,6 +77,9 @@ tests:
 deploy:
   image: docker
   stage: deploy
+  needs:
+    - job: buildImageClientMachine
+    - job: buildImageServer
   before_script:
     - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
     - export DOCKER_HOST=tcp://192.168.0.107:2375
@@ -83,3 +97,38 @@ deploy:
     - if: $CI_COMMIT_BRANCH == "main"
       when: on_success
       allow_failure: false
+
+buildClientMachineDeb:
+  stage: buildRelease
+  image: debian:stable
+  script:
+    - ClientMachine/build-deb.sh
+    - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
+  artifacts:
+    paths:
+      - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+      - BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
+  only:
+    - main
+
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - job: buildClientMachineDeb
+      artifacts: true
+  script:
+    - echo "release application..."
+    - echo "Application successfully released."
+  release:
+    name: "Release $CI_COMMIT_SHORT_SHA"
+    description: "Created using the release-cli"
+    tag_name: "$CI_COMMIT_SHORT_SHA"
+    assets:
+      links:
+        - name: "Machine client Debian package"
+          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_DEB_JOB_ID.txt`/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+        - name: "Server Jar package"
+          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_IMAGE_SERVER_JOB_ID.txt`/artifacts/file/app.jar"
+  only:
+    - main
