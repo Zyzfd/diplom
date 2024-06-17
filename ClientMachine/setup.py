@@ -1,10 +1,10 @@
 from setuptools import setup
 import os
 
-with open(os.getcwd() + '/ClientMachine/requirements.txt') as f:
+with open(os.getcwd() + '/requirements.txt') as f:
     requirements = f.read().splitlines()
 
-with open(os.getcwd() + '/ClientMachine/README.md') as f:
+with open(os.getcwd() + '/README.md') as f:
     long_description=f.read()
 
 setup(
