@@ -1,4 +1,5 @@
 #! /bin/bash
+cd ClipentMachine
 apt-get update -y
 echo $(pwd)
 apt-get install -y lsb-release python3 python3-pip iproute2 curl python3-stdeb dh-python
