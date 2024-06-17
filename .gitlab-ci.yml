@@ -17,6 +17,8 @@ buildTestImageClientMachine:
       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:machine-test-latest"
   rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
     - when: always
 
 buildImageClientMachine:
@@ -48,6 +50,7 @@ buildImageServer:
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
+    - cp -rv /app/app.jar $CI_PROJECT_DIR/
     - echo "${CI_JOB_ID}" > BUILD_IMAGE_SERVER_JOB_ID.txt
   artifacts:
     paths:
@@ -57,7 +60,6 @@ buildImageServer:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
     - when: always
-
 tests:
   stage: test
   needs:
