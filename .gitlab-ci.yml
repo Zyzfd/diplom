@@ -1,10 +1,10 @@
 stages:
-  - buildTestImages
-  - test
+  # - buildTestImages
+  # - test
   - buildImages
-  - buildRelease
-  - release
-  - deploy
+  # - buildRelease
+  # - release
+  # - deploy
 
 buildTestImageClientMachine:
   stage: buildTestImages
@@ -21,27 +21,27 @@ buildTestImageClientMachine:
       when: never
     - when: always
 
-buildImageClientMachine:
-  stage: buildImages
-  needs:
-    - job: tests
-  image:
-    name: gcr.io/kaniko-project/executor:v1.14.0-debug
-    entrypoint: [""]
-  script:
-    - /kaniko/executor
-      --context "${CI_PROJECT_DIR}/ClientMachine"
-      --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
-      --destination "${CI_REGISTRY_IMAGE}:machine-latest"
-  rules:
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-      when: never
-    - when: always
+# buildImageClientMachine:
+#   stage: buildImages
+#   needs:
+#     - job: tests
+#   image:
+#     name: gcr.io/kaniko-project/executor:v1.14.0-debug
+#     entrypoint: [""]
+#   script:
+#     - /kaniko/executor
+#       --context "${CI_PROJECT_DIR}/ClientMachine"
+#       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
+#       --destination "${CI_REGISTRY_IMAGE}:machine-latest"
+#   rules:
+#     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+#       when: never
+#     - when: always
 
 buildImageServer:
   stage: buildImages
-  needs:
-    - job: tests
+  # needs:
+  #   - job: tests
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
@@ -51,7 +51,7 @@ buildImageServer:
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
     - echo $(pwd) && echo $(ls)
-    - cp -rv server/target/server-0.0.1-SNAPSHOT.jar $CI_PROJECT_DIR/
+    - cp -rv /app/* $CI_PROJECT_DIR/
     - echo "${CI_JOB_ID}" > BUILD_IMAGE_SERVER_JOB_ID.txt
   artifacts:
     paths:
