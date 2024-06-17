@@ -91,9 +91,11 @@ build-clientmachine-deb:
   image: debian:stable
   script:
     - ClientMachine/build-deb.sh
+    - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
   artifacts:
     paths:
       - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+      - BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
 
 release:
   stage: release
@@ -116,6 +118,6 @@ release:
           # ${CI_PROJECT_URL} is the repository URL
           # ${BUILD_JOB_ID} is from the previous job,
           # the build stage, that contains the artifact
-          url: "${CI_PROJECT_URL}/-/jobs/${BUILD-CLIENTMACHINE-DEB_JOB_ID}/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+          url: "${CI_PROJECT_URL}/-/jobs/cat BUILD_CLIENTMACHINE_DEB_JOB_ID.txt/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
   # only:
   #   - main # only execute the release if the pipeline runs for the main branch
