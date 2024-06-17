@@ -50,6 +50,13 @@ buildImageServer:
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
+    - echo $(pwd) && echo $(ls)
+    - cp -rv server/target/server-0.0.1-SNAPSHOT.jar $CI_PROJECT_DIR/
+    - echo "${CI_JOB_ID}" > BUILD_IMAGE_SERVER_JOB_ID.txt
+  artifacts:
+    paths:
+      - "server-0.0.1-SNAPSHOT.jar"
+      - BUILD_IMAGE_SERVER_JOB_ID.txt
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
@@ -95,7 +102,7 @@ deploy:
       when: on_success
       allow_failure: false
 
-build-clientmachine-deb:
+buildClientMachineDeb:
   stage: buildRelease
   image: debian:stable
   script:
@@ -123,7 +130,9 @@ release:
     tag_name: "$CI_COMMIT_SHORT_SHA"
     assets:
       links:
-        - name: "Debian package"
+        - name: "Machine client Debian package"
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_DEB_JOB_ID.txt`/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+        - name: "Server Jar package"
+          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_IMAGE_SERVER_JOB_ID.txt`/artifacts/file/server-0.0.1-SNAPSHOT.jar"
   only:
     - main
