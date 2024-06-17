@@ -131,6 +131,6 @@ release:
         - name: "Machine client Debian package"
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_DEB_JOB_ID.txt`/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
         - name: "Server Jar package"
-          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_IMAGE_SERVER_JOB_ID.txt`/artifacts/file/server-0.0.1-SNAPSHOT.jar"
+          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_IMAGE_SERVER_JOB_ID.txt`/artifacts/file/app.jar"
   only:
     - main
