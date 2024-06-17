@@ -117,6 +117,8 @@ release:
   needs:
     - job: buildClientMachineDeb
       artifacts: true
+    - job: buildImageServer
+      artifacts: true
   script:
     - echo "release application..."
     - echo "Application successfully released."
