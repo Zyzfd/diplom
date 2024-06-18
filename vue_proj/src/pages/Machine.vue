@@ -20,6 +20,7 @@ export default {
             axios.get(this.URL + "computers/" + this.machineId)
                 .then(response => {
                     this.computer = response.data;
+                    this.computer.date = this.computer.date.split('-').reverse().join('-');
                 })
                 .catch(error => {
                     console.log(error);

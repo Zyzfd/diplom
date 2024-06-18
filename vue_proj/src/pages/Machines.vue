@@ -37,6 +37,9 @@ import DatePicker from 'vue3-datepicker';
                     .catch(error => {
                         console.log(error);
                     });
+                for(var computer of this.computers){
+                    computer.date = computer.date.split('-').reverse().join('-');
+                }
                 console.log(this.computers);
                 console.log(this.currentComputers);
             },

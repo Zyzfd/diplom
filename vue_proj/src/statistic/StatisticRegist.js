@@ -8,6 +8,9 @@ export class StatisticRegist{
         return axios.get(this.URL + "computers")
             .then(response => {
                 this.computers = response.data;
+                for(var computer of this.computers){
+                    computer.date = computer.date.split('-').reverse().join('-');
+                }
             })
             .catch(error => {
                 console.log(error);

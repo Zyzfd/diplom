@@ -16,8 +16,8 @@ export default {
     },
     watch: {
         itog(newVal) {
-            this.chartDataArray = Object.keys(newVal).map(dateReg => {
-                return { dateReg: dateReg, count: newVal[dateReg] }
+            this.chartDataArray = Object.keys(newVal).map(keyDiag => {
+                return { keyDiag: keyDiag, count: newVal[keyDiag] }
             });
             }
     },
@@ -81,8 +81,8 @@ export default {
             </tr>
             </thead>
             <tbody>
-            <tr v-for="item in chartDataArray" :key="item.dateReg">
-                <td>{{item.dateReg}}</td>
+            <tr v-for="item in chartDataArray" :key="item.keyDiag">
+                <td>{{item.keyDiag}}</td>
                 <td>{{item.count}}</td>
             </tr>
             </tbody>
