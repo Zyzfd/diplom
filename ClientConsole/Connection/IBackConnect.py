@@ -18,7 +18,10 @@ class IBackConnect:
     def auth(self, login, password):
         pass
 
-    def register(self, login, password, email):
+    def register(self, login, password, anotherPassword, email):
+        pass
+
+    def update(self, login, password, anotherPassword, email):
         pass
 
     def getStaticsTimeLive(self, start, end):

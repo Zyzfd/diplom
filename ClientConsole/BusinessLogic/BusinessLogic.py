@@ -6,6 +6,7 @@ from email.mime.text import MIMEText
 from BusinessLogic.IBusinessLogic import IBusinessLogic
 import smtplib
 
+from FileExport.Exporter import Exporter
 from Models.IUserData import IUserData
 
 
@@ -16,7 +17,7 @@ class BusinessLogic(IBusinessLogic):
         try:
             self.smtpObj = smtplib.SMTP('smtp.gmail.com', 587)
             self.smtpObj.starttls()
-            self.smtpObj.login(self.conf.ParseEmail(), self.conf.ParseEmailPassword())
+            self.smtpObj.login("labrpp89@gmail.com", "wfhb szlu vibt jkae")
         except Exception as e:
             raise Exception(f"We have a problem with email server: {e}")
 
@@ -66,41 +67,51 @@ class BusinessLogic(IBusinessLogic):
     def auth(self, login, password):
         try:
             user = asyncio.run(self.api.auth(login, password))
-            code = f"{random.randint(0, 9)}{random.randint(0, 9)}{random.randint(0, 9)}{random.randint(0, 9)}"
-            mess = MIMEText(f"code to enter in LazyDev console: {code}", 'html')
-            mess['From'] = self.conf.ParseEmail()
-            mess['To'] = user.getEmail()
-            mess['Subject'] = "LazyDev"
-            self.smtpObj.sendmail(self.conf.ParseEmail(), user.getEmail(), mess.as_string())
-            return user, code
+            return user
         except Exception as e:
             raise Exception(e)
 
-    def register(self, login, password, email):
-        new_user = None
+    def twoFactor(self, email):
         try:
-            if len(login) == 0 or len(password) == 0:
-                raise Exception("Invalide login or password")
-            if re.search(r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$', email):
-                new_user = asyncio.run(self.api.register(login, password, email))
-            else:
-                raise Exception("Invalide email")
+            code = f"{random.randint(0, 9)}{random.randint(0, 9)}{random.randint(0, 9)}{random.randint(0, 9)}"
+            mess = MIMEText(f"code to enter in LazyDev console: {code}", 'html')
+            mess['From'] = "labrpp89@gmail.com"
+            mess['To'] = email
+            mess['Subject'] = "LazyDev"
+            self.smtpObj.sendmail("labrpp89@gmail.com", email, mess.as_string())
+            return code
+        except Exception as e:
+            raise Exception(e)
+
+    def register(self, login, password, anotherPassword, email ):
+        try:
+            new_user = asyncio.run(self.api.register(login, password, anotherPassword, email ))
+            return new_user
+        except Exception as e:
+            raise Exception(e)
+
+    def update(self, login, password, anotherPassword, email):
+        try:
+            new_user = asyncio.run(self.api.update(login, password, anotherPassword, email))
+            return new_user
         except Exception as e:
             raise Exception(e)
 
     def getStaticsTimeLive(self, start, end):
         try:
-            date_start = datetime.strptime(start, "%Y-%m-%d")
-            date_end = datetime.strptime(end, "%Y-%m-%d")
+            date_start = datetime.strptime(start, "%d-%m-%Y")
+            date_end = datetime.strptime(end, "%d-%m-%Y")
+
             return asyncio.run(self.api.getStaticsTimeLive(start, end))
         except ValueError as e:
             raise Exception("Error: Invalide format date. PS: date have format year-month-day")
         except Exception as e:
             raise Exception(e)
+
     def getStaticsCoutReg(self, start):
         try:
             pcs = asyncio.run(self.api.getMachines())
-            date_start = datetime.strptime(start, "%Y-%m-%d")
+            date_start = datetime.strptime(start, "%d-%m-%Y")
             result = []
             for pc in pcs:
                 if pc.getDateRegistration() == date_start:
@@ -110,6 +121,7 @@ class BusinessLogic(IBusinessLogic):
             raise Exception("Error: Invalide format date. PS: date have format year-month-day")
         except Exception as e:
             raise Exception(e)
+
     def filter_by_date(self, start, end):
         try:
             pcs = asyncio.run(self.api.getMachines())
@@ -162,3 +174,30 @@ class BusinessLogic(IBusinessLogic):
             return result
         except Exception as e:
             raise Exception(e)
+
+    def exportFileLife(self, start, end, pcs, path):
+        try:
+            exporter = Exporter()
+            data = []
+            data.append(['name', 'mac', 'date', 'life'])
+            for pc in pcs:
+                data.append([pc[0].getName(),
+                             pc[0].getMacAddres(),
+                             datetime.strftime(pc[0].getDateRegistration(), "%d-%m-%Y"),
+                             f"{pc[1]}"])
+            exporter.export(path,data, f"Period: {start} --- {end}")
+        except Exception as e:
+            raise Exception(f"Export error: {e}")
+
+    def exportFileCount(self, start, pcs, path):
+        try:
+            exporter = Exporter()
+            data = []
+            data.append(['name', 'mac', 'date'])
+            for pc in pcs:
+                data.append([pc.getName(),
+                             pc.getMacAddres(),
+                             datetime.strftime(pc.getDateRegistration(), "%d-%m-%Y")])
+            exporter.export(path, data, f"Day: {start} --- Count: {len(pcs)}")
+        except Exception as e:
+            raise Exception(f"Export error: {e}")

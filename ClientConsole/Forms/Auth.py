@@ -7,12 +7,13 @@ class Auth(npyscreen.ActionPopup):
 
     def on_ok(self):
         try:
-            user,code = self.parentApp.bl.auth(self.myLogin.value,self.myPassword.value)
-            self.parentApp.code = code
+
+            user = self.parentApp.bl.auth(self.myLogin.value,self.myPassword.value)
+            self.parentApp.code = self.parentApp.bl.twoFactor(user.getEmail())
             self.parentApp.user = user
             self.parentApp.setNextForm('CodeCheck')
         except Exception as e:
-            npyscreen.notify_confirm("Ooops, try again", title="Warning", wrap=True, wide=False, editw=1)
+            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
     def on_cancel(self):
         self.myLogin.value, self.myPassword.value = "", ""

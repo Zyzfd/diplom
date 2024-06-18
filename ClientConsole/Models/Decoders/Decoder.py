@@ -12,5 +12,7 @@ class Decoder(IDecoder):
             return json.loads(body, cls=UserDataDecoder)
         elif decode_type == "pc":
             return json.loads(body, cls=PcDataDecoder)
+        elif decode_type == "stat":
+            return json.loads(body, cls=StaticsDecoder)
         else:
             return None

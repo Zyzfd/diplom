@@ -9,8 +9,8 @@ class Pc(npyscreen.FormBaseNewWithMenus):
         y, x = self.useable_space()
         self.id = None
         self.Response = self.add(ResponseBox, name="Response", max_height= y//2, value="" )
-        self.Input = self.add(InputBox, footer="input", max_height= y//4 )
-        self.buttonCmd = self.add(npyscreen.ButtonPress, name="cmd", when_pressed_function=self.cmd)
+        self.Input = self.add(InputBox, name="Command" ,footer="input", max_height= y//4 )
+        self.buttonCmd = self.add(npyscreen.ButtonPress, name="start command", when_pressed_function=self.cmd)
         self.buttonClear = self.add(npyscreen.ButtonPress, name="clear", when_pressed_function=self.clear)
         self.menu = self.add_menu("Main menu", shortcut='m')
         self.menu.addItem("turn off", self.turn_off, 't')
@@ -26,6 +26,7 @@ class Pc(npyscreen.FormBaseNewWithMenus):
             self.Response.values += mid.splitlines()
             self.Response.display()
         except Exception as e:
+            self.Response.display()
             npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
     def clear(self):
@@ -34,6 +35,10 @@ class Pc(npyscreen.FormBaseNewWithMenus):
         self.Response.display()
         self.Input.display()
     def exit(self):
+        self.Input.value = ""
+        self.Response.values = []
+        self.Response.display()
+        self.Input.display()
         self.parentApp.change_form('List')
 
     def turn_off(self):
@@ -52,6 +57,7 @@ class Pc(npyscreen.FormBaseNewWithMenus):
             self.Response.values += mid.splitlines()
             self.Response.display()
         except Exception as e:
+            self.Response.display()
             npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
 
@@ -63,5 +69,6 @@ class Pc(npyscreen.FormBaseNewWithMenus):
             self.Response.values += mid.splitlines()
             self.Response.display()
         except Exception as e:
+            self.Response.display()
             npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 

@@ -7,7 +7,7 @@ class OsInput(npyscreen.ActionPopup):
         values = self.parentApp.getForm('List').state_oses, scroll_exit=True)
 
     def on_ok(self):
-        if len(self.oses.get_selected_objects()) == 0:
+        if self.oses.get_selected_objects() is None:
             npyscreen.notify_confirm(f"pick oses or exit", title="Warning", wrap=True, wide=False, editw=1)
         else:
             self.parentApp.getForm('List').oses = self.oses.get_selected_objects()

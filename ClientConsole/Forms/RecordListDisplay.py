@@ -20,6 +20,7 @@ class RecordListDisplay(npyscreen.FormBaseNewWithMenus):
         self.menu.addItem("refresh", self.load_data, 'u')
         self.menu.addItem("Statics life", self.life, '1')
         self.menu.addItem("Statics count", self.count, '2')
+        self.menu.addItem("Profile", self.profile, 'p')
         self.menu.addItem("exit", self.exit)
         self.dateStart = None
         self.dateEnd = None
@@ -38,6 +39,9 @@ class RecordListDisplay(npyscreen.FormBaseNewWithMenus):
     def count(self):
         self.parentApp.switchForm("DateInputForCount")
 
+    def profile(self):
+        self.parentApp.switchForm("Prof")
+
     def exit(self):
         exit()
 
@@ -49,14 +53,14 @@ class RecordListDisplay(npyscreen.FormBaseNewWithMenus):
                                                         datetime.strftime(self.dateEnd, "%Y-%m-%d"))
             self.update_list()
         except Exception as e:
-            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+            npyscreen.notify_confirm(f"Filter date: ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
     def flt_os(self):
         try:
             self.pcs = self.parentApp.bl.filter_by_os(self.oses)
             self.update_list()
         except Exception as e:
-            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+            npyscreen.notify_confirm(f"Filter os: Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
 
     def srt_name(self):
@@ -64,14 +68,14 @@ class RecordListDisplay(npyscreen.FormBaseNewWithMenus):
             self.pcs = self.parentApp.bl.sort_by_name()
             self.update_list()
         except Exception as e:
-            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+            npyscreen.notify_confirm(f"Sort name: Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
     def srt_name_reverse(self):
         try:
             self.pcs = self.parentApp.bl.sort_by_name(True)
             self.update_list()
         except Exception as e:
-            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+            npyscreen.notify_confirm(f"Sort name rev: Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
 
     def srt_date(self):
@@ -79,7 +83,7 @@ class RecordListDisplay(npyscreen.FormBaseNewWithMenus):
             self.pcs = self.parentApp.bl.sort_by_date()
             self.update_list()
         except Exception as e:
-            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+            npyscreen.notify_confirm(f"Sort date: Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
 
     def srt_date_reverse(self):
@@ -87,7 +91,7 @@ class RecordListDisplay(npyscreen.FormBaseNewWithMenus):
             self.pcs = self.parentApp.bl.sort_by_date(True)
             self.update_list()
         except Exception as e:
-            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+            npyscreen.notify_confirm(f"Sort date rev: Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
 
     def find(self):
@@ -95,7 +99,7 @@ class RecordListDisplay(npyscreen.FormBaseNewWithMenus):
             self.pcs = self.parentApp.bl.find(self.filter)
             self.update_list()
         except Exception as e:
-            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+            npyscreen.notify_confirm(f"Search: Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
     def load_data(self):
         try:
@@ -106,7 +110,7 @@ class RecordListDisplay(npyscreen.FormBaseNewWithMenus):
                     self.state_oses.append(pc.getOs())
             self.wMain.display()
         except Exception as e:
-            npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
+            npyscreen.notify_confirm(f"Load data: Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
     def update_list(self):
         self.wMain.values = self.pcs
