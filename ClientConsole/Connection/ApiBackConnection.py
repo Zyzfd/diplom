@@ -1,9 +1,8 @@
+import json
 import os
 
 from aiohttp import ClientSession
 
-from Connection.Configuration.AbstractConfigure import AbstractConfigure
-from Connection.Configuration.JsonConfigure import JsonConfigure
 from Connection.IBackConnect import IBackConnect
 from Models.Decoders.Decoder import Decoder
 
@@ -18,91 +17,119 @@ class ApiBackConnection(IBackConnect):
 
     def __init__(self, conf):
         conf = conf
-        if "https" in conf.ParseIp():
-            self.address = f"{conf.ParseIp()}:{conf.ParsePort()}"
-        else:
-            self.address = f"http://{conf.ParseIp()}:{conf.ParsePort()}"
+        self.address = conf.ParseIp()
 
     async def getMachines(self):
         decoder = Decoder()
         try:
             async with ClientSession() as session:
-                async with await session.get(f"{self.address}/machines") as response:
+                async with await session.get(f"{self.address}/statistic/") as response:
                     content = decoder.decode(await response.text(), "pc")
-                    return content
-        except Exception as e:
-            raise Exception(f"We have error: {e}")
-    async def getMachine(self, id):
-        decoder = Decoder()
-        try:
-            async with ClientSession() as session:
-                async with await session.get(f"{self.address}/machine", params={"id": id}) as response:
-                    content = decoder.decode(await response.text(), "pc")
-                    return content
-        except Exception as e:
-            raise Exception(f"We have error: {e}")
-    async def getProgramsForMachine(self, id):
-        try:
-            async with ClientSession() as session:
-                async with await session.get(f"{self.address}/programs", params={"id": id}) as response:
-                    content = await response.json()
-                    return content['result']
-        except Exception as e:
-            raise Exception(f"We have error: {e}")
-    async def runUpdate(self, id):
-        try:
-            async with ClientSession() as session:
-                async with await session.get(f"{self.address}/update", params={"id": id}) as response:
-                    content = await response.json()
-                    return content['result']
-        except Exception as e:
-            raise Exception(f"We have error: {e}")
-    async def runTurnOff(self, id):
-        try:
-            async with ClientSession() as session:
-                async with await session.get(f"{self.address}/turnOff", params={"id": id}) as response:
-                    content = await response.json()
-                    return content
-        except Exception as e:
-            raise Exception(f"We have error: {e}")
-    async def runCommand(self, id, cmd, user=""):
-        try:
-            async with ClientSession() as session:
-                async with await session.get(f"{self.address}/command",
-                                             params={"id": id, "cmd": cmd, "user": user}) as response:
-                    content = await response.json()
-                    return content['result']
-        except Exception as e:
-            raise Exception(f"We have error: {e}")
-    async def auth(self, login, password):
-        decoder = Decoder()
-        try:
-            async with ClientSession() as session:
-                async with await session.get(f"{self.address}/auth",
-                                             params={"login": login, "password": password}) as response:
-                    content = decoder.decode(await response.text(), "user")
                     return content
         except Exception as e:
             raise Exception(f"We have error: {e}")
 
-    async def register(self, login, password, email):
+    async def getMachine(self, id):
         decoder = Decoder()
         try:
             async with ClientSession() as session:
-                async with await session.post(f"{self.address}/reg",
-                                             params={"login": login, "password": password, "email": email}) as response:
-                    print(await response.text())
-                    content = decoder.decode(await response.text(), "user")
+                async with await session.get(f"{self.address}/statistic/{id}") as response:
+                    content = decoder.decode(await response.text(), "pc")
                     return content
         except Exception as e:
             raise Exception(f"We have error: {e}")
+
+    async def getProgramsForMachine(self, id):
+        try:
+            async with ClientSession() as session:
+                async with await session.get(f"{self.address}/command/",
+                                             params={"command": "getApplications", "pcId": id}) as response:
+                    content = await response.json()
+                    return content['result']
+        except Exception as e:
+            raise Exception(f"We have error: {e}")
+
+    async def runUpdate(self, id):
+        try:
+            async with ClientSession() as session:
+                async with await session.get(f"{self.address}/command/",
+                                             params={"command": "update", "pcId": id}) as response:
+                    content = await response.json()
+                    return content['result']
+        except Exception as e:
+            raise Exception(f"We have error: {e}")
+
+    async def runTurnOff(self, id):
+        try:
+            async with ClientSession() as session:
+                async with await session.get(f"{self.address}/command/",
+                                             params={"command": "poweroff", "pcId": id}) as response:
+                    content = await response.json()
+                    return content
+        except Exception as e:
+            raise Exception(f"We have error: {e}")
+
+    async def runCommand(self, id, cmd, user=""):
+        try:
+            async with ClientSession() as session:
+                async with await session.get(f"{self.address}/command/custom",
+                                             params={"command": cmd, "pcId": id, "userId": user}) as response:
+                    content = await response.json()
+                    return content['result']
+        except Exception as e:
+            raise Exception(f"We have error: {e}")
+
+    async def auth(self, login, password):
+        try:
+            decoder = Decoder()
+            async with ClientSession() as session:
+                async with await session.get(f"{self.address}/user/login",
+                                             data=json.dumps({"login": login, "password": password},
+                                                             ensure_ascii=False),
+                                              headers={"content-type": 'application/json'}) as response:
+                    content = decoder.decode(await response.text(), "user")
+                    if isinstance(content, str):
+                        raise Exception("User with that login not exist")
+                    return content
+        except Exception as e:
+            raise Exception(f"Error auth")
+
+    async def register(self, login, password, anotherPassword, email):
+        try:
+            decoder = Decoder()
+            async with ClientSession() as session:
+                async with await session.post(f"{self.address}/user/create",
+                                              data=json.dumps({"email": email, "login": login, "password": password,
+                                                               "anotherPassword": anotherPassword}),
+                                              headers={"content-type": 'application/json'}) as response:
+                    print(await response.text())
+                    content = decoder.decode(await response.text(), "user")
+                    if isinstance(content, str):
+                        raise Exception("User with that login already exist")
+                    return content
+        except Exception as e:
+            raise Exception(f"Error register {e}")
+
+    async def update(self, login, password, anotherPassword, email):
+        try:
+            decoder = Decoder()
+            async with ClientSession() as session:
+                async with await session.put(f"{self.address}/user/update",
+                                             data=json.dumps({"login": login, "password": password, "email": email,
+                                                              "anotherPassword": anotherPassword}),
+                                              headers={"content-type": 'application/json'}) as response:
+                    content = decoder.decode(await response.text(), "user")
+                    return content
+        except Exception as e:
+            raise Exception(f"Error update: {e}")
+
     async def getStaticsTimeLive(self, start, end):
         decoder = Decoder()
         try:
             async with ClientSession() as session:
-                async with await session.get(f"{self.address}/staticsLive",
-                                             params={"start": start, "end": end}) as response:
-                    content = decoder.decode(await response.text(), "pc")
+                async with await session.get(f"{self.address}/statistic/alive",
+                                             params={"dateFrom": start, "dateTo": end}) as response:
+                    content = decoder.decode(await response.text(), "stat")
                     return content
         except Exception as e:
             raise Exception(f"We have error: {e}")

@@ -13,4 +13,4 @@ class EnterForm(npyscreen.FormBaseNew):
 
     def exitC(self):
         print("program was finished")
-        exit()
+        exit(0)

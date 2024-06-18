@@ -14,10 +14,10 @@ class PcDataDecoder(AbstractDecoder):
             int(json_dict.get('id')),
             json_dict.get('name'),
             json_dict.get('ip'),
-            json_dict.get('mac_address'),
+            json_dict.get('mac'),
             json_dict.get('os'),
-            datetime.strptime(json_dict.get('date_registration'), "%Y-%m-%d"),
-            json_dict.get('status'),
+            datetime.strptime(json_dict.get('registrationDate'), "%d-%m-%Y"),
+            json_dict.get('alive'),
         )
 
         return new_data

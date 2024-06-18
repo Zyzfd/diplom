@@ -28,7 +28,7 @@ class PcData(IPcData):
         return {"id":self.id,
         "name": self.name,
         "ip": self.ip,
-        "mac_address": self.mac_address,
+        "mac": self.mac_address,
         "os": self.os,
         "date_registration": self.date_registration.strftime("%Y-%m-%d"),
         "status": self.status}

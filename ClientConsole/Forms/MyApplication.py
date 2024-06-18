@@ -9,6 +9,7 @@ from Forms.EnterInConsole import EnterForm
 from Forms.FileChoose import FileChoose
 from Forms.OsInput import OsInput
 from Forms.Pc import Pc
+from Forms.Profile import Profile
 from Forms.RecordListDisplay import RecordListDisplay
 from Forms.Reg import Reg
 from Forms.StatCount import StatCount
@@ -28,17 +29,18 @@ class MyApp(npyscreen.NPSAppManaged):
         self.addForm('MAIN', EnterForm, name='LazyDevEnter')
         self.addFormClass('Reg', Reg, name='Registration')
         self.addFormClass('Auth', Auth, name='Authorization')
-        self.addFormClass('CodeCheck', EmailCheck, name='two-factor authentication')
-        self.addForm('List', RecordListDisplay, name='List')
-        self.addFormClass("DateInput", DateInput)
-        self.addFormClass("OsInput", OsInput)
-        self.addFormClass("WordInput", WordInput)
-        self.addForm("Pc", Pc)
-        self.addForm("StatLife", StatLife)
+        self.addFormClass('Prof', Profile, name='Profile')
+        self.addForm('CodeCheck', EmailCheck, name='two-factor authentication')
+        self.addForm('List', RecordListDisplay, name='List pcs')
+        self.addFormClass("DateInput", DateInput, name='Input Date')
+        self.addFormClass("OsInput", OsInput, name='Input Os-es')
+        self.addFormClass("WordInput", WordInput, name='Input word')
+        self.addForm("Pc", Pc, name='Machine')
+        self.addForm("StatLife", StatLife, name='Statistic of life machines')
         self.addFormClass("DateInputForLife", DateInputForStatLife)
-        self.addForm("StatCount", StatCount)
+        self.addForm("StatCount", StatCount, name='Statistic of count register machines')
         self.addFormClass("DateInputForCount", DateInputForStatCount)
-        self.addForm("FileChoose", FileChoose)
+        self.addForm("FileChoose", FileChoose, name='Choose a file for statistic')
 
     def change_form(self, name):
         self.switchForm(name)
