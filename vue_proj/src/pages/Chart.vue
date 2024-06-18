@@ -15,9 +15,8 @@ export default {
   computed: {
     chartData() {
       return {
-        labels: this.chartDataArray.map(item => item.dateReg),
+        labels: this.chartDataArray.map(item => item.keyDiag),
         datasets: [{
-          label: 'Количество зарегистрированных машин',
           data: this.chartDataArray.map(item => item.count),
           backgroundColor: this.chartDataArray.map(() => this.getRandomColor()),
           borderWidth: 1

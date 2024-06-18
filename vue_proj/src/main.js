@@ -7,6 +7,8 @@ import Machines from './pages/Machines.vue'
 import Machine from './pages/Machine.vue'
 import StatisticTime from './pages/StatisticTime.vue'
 import StatisticRegistration from './pages/StatisticRegistration.vue'
+import Login from './pages/Login.vue'
+import Registration from './pages/Registration.vue'
 
 const routes = [
     { path: '/', redirect: '/index' },
@@ -14,7 +16,9 @@ const routes = [
     { path: '/machines', component: Machines},
     { path: '/machine/:id', component: Machine},
     { path: '/stats-time', component: StatisticTime},
-    { path: '/stats-reg', component: StatisticRegistration}
+    { path: '/stats-reg', component: StatisticRegistration},
+    { path: '/login', component: Login},
+    { path: '/registration', component: Registration}
 ]
 
 const router = createRouter({
