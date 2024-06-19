@@ -68,7 +68,7 @@ export default {
         toLogin(){
             this.$router.push("/login");
         },
-        async register(){
+        async register(event){
             event.preventDefault();
             try {
                     const response = await axios.post(this.URL + '/user/create', {

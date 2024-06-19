@@ -12,15 +12,15 @@ export default {
         return{
             machineId: null,
             computer: new Computer(),
-            URL: "http://localhost:8079/"
+            URL: "https://api.remote-administration.zyzf.space"
         }
     },
     methods: {
         getComputer(){
-            axios.get(this.URL + "computers/" + this.machineId)
+            axios.get(this.URL + "/statistic/" + this.machineId)
                 .then(response => {
                     this.computer = response.data;
-                    this.computer.date = this.computer.date.split('-').reverse().join('-');
+                    this.computer.registrationDate = this.computer.registrationDate.split('-').reverse().join('-');
                 })
                 .catch(error => {
                     console.log(error);
@@ -29,7 +29,7 @@ export default {
         },
         onOffMetod(computer){
                 computer.status = false;
-                axios.put(this.URL + `computers/${computer.id}`, computer)
+                axios.put(this.URL + `/statistic/${computer.id}`, computer)
                     .then(() =>{
                         const index = this.computers.findIndex((s) => s.id === computer.id);
                         if (index !== -1) {
@@ -49,12 +49,12 @@ export default {
     <h1>Имя: {{ computer.name }}</h1>
     <h1>ip-адрес: {{ computer.ip }}</h1>
     <div class="d-flex justify-content-left">
-    <h1 v-if="computer.status == true">Статус: {{ "Включен&nbsp;" }}</h1>
+    <h1 v-if="computer.alive == true">Статус: {{ "Включен&nbsp;" }}</h1>
     <h1 v-else>Статус: {{ "Выключен&nbsp;" }}</h1>
-    <button class="btn btn-danger mx-1" :disabled="!computer.status" @click="offMetod(computer);">Выкл</button>
+    <button class="btn btn-danger mx-1" :disabled="!computer.alive" @click="offMetod(computer);">Выкл</button>
     </div>
     <h1>mac-адрес: {{ computer.mac }}</h1>
     <h1>ОС: {{ computer.os }}</h1>
-    <h1>Дата регистрации: {{ computer.date }}</h1>
+    <h1>Дата регистрации: {{ computer.registrationDate }}</h1>
 </div>
 </template>
