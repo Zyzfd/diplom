@@ -17,7 +17,7 @@
         watch: {
             itog(newVal) {
                 this.chartDataArray = Object.keys(newVal).map(keyDiag => {
-                    return { keyDiag: newVal[keyDiag].name + " " + newVal[keyDiag].ip, count: newVal[keyDiag].time }
+                    return { keyDiag: newVal[keyDiag].name + " " + newVal[keyDiag].ip, count: newVal[keyDiag].aliveTime }
                 });
                 }
         },
@@ -76,7 +76,7 @@
             <thead>
             <tr>
                 <th>Компьютеры</th>
-                <th>Часов активности</th>
+                <th>Минут активности</th>
             </tr>
             </thead>
             <tbody>

@@ -13,7 +13,7 @@ import DatePicker from 'vue3-datepicker';
                 computers: [],
                 currentComputers: [],
                 computer: new Computer(),
-                URL: "http://localhost:8079/",
+                URL: "https://api.remote-administration.zyzf.space",
                 filtr: "не применен",
                 sortMode: "имени",
                 searchText: "",
@@ -26,7 +26,7 @@ import DatePicker from 'vue3-datepicker';
         },
         methods: {
             getComputers(){
-                axios.get(this.URL + "computers")
+                axios.get(this.URL + "/statistic/")
                     .then(response => {
                         this.computers = response.data;
                         this.currentComputers = this.computers;
@@ -38,7 +38,7 @@ import DatePicker from 'vue3-datepicker';
                         console.log(error);
                     });
                 for(var computer of this.computers){
-                    computer.date = computer.date.split('-').reverse().join('-');
+                    computer.registrationDate = computer.registrationDate.split('-').reverse().join('-');
                 }
                 console.log(this.computers);
                 console.log(this.currentComputers);
@@ -59,7 +59,7 @@ import DatePicker from 'vue3-datepicker';
                 if(this.filtr == "включенные"){
                     this.currentComputers = [];
                     for(var computer of this.computers){
-                        if(computer.status == true){
+                        if(computer.alive == true){
                             this.currentComputers.push(computer);
                         }
                     }
@@ -67,7 +67,7 @@ import DatePicker from 'vue3-datepicker';
                 else if(this.filtr == "выключенные"){
                     this.currentComputers = [];
                     for(var computer of this.computers){
-                        if(computer.status == false){
+                        if(computer.alive == false){
                             this.currentComputers.push(computer);
                         }
                     }
@@ -79,7 +79,7 @@ import DatePicker from 'vue3-datepicker';
             filtrsDate(){
                 this.currentComputers = [];
                 for(var computer of this.computers){
-                    let date = new Date(computer.date);
+                    let date = new Date(computer.registrationDate.split('-').reverse().join('-'));
                     if((date >= this.date1) && (date <= this.date2)){
                         this.currentComputers.push(computer);
                     }
@@ -91,8 +91,8 @@ import DatePicker from 'vue3-datepicker';
                 }
                 else{
                     this.currentComputers.sort(function(a, b) {
-                    var c = new Date(a.date);
-                    var d = new Date(b.date);
+                    var c = new Date(a.registrationDate.split('-').reverse().join('-'));
+                    var d = new Date(b.registrationDate.split('-').reverse().join('-'));
                     return c-d;
                 });
                 }
@@ -163,11 +163,11 @@ import DatePicker from 'vue3-datepicker';
             <tr v-for="cmp in currentComputers" :key="cmp.id">
                 <td>{{ cmp.id }}</td>
                 <td>{{ cmp.name }}</td>
-                <td v-if="cmp.status == true">{{ "Включен" }}</td>
+                <td v-if="cmp.alive == true">{{ "Включен" }}</td>
                 <td v-else>{{ "Выключен" }}</td>
-                <td>{{ cmp.date }}</td>
+                <td>{{ cmp.registrationDate }}</td>
                 <td class="d-flex justify-content-evenly">
-                    <button class="btn btn-danger" :disabled="!cmp.status" @click="offMetod(cmp);">Выкл</button>
+                    <button class="btn btn-danger" :disabled="!cmp.alive" @click="offMetod(cmp);">Выкл</button>
                     <router-link :to="`/machine/${cmp.id}`" class="nav-link"><button class="btn btn-info">инфо</button></router-link>
                 </td>
             </tr>
