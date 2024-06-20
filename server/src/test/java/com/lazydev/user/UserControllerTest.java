@@ -94,7 +94,7 @@ class UserControllerTest {
   @SneakyThrows
   void loginUser() {
     requestCreateUser();
-    var result = mvc.perform(get("http://localhost:8080/user/login")
+    var result = mvc.perform(post("http://localhost:8080/user/login")
         .contentType(MediaType.APPLICATION_JSON)
         .accept(MediaType.APPLICATION_JSON)
         .content(

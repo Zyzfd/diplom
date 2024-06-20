@@ -31,7 +31,7 @@ public class UserController {
     return userService.getAllUsers();
   }
 
-  @GetMapping("/login")
+  @PostMapping("/login")
   public User userLogin(@RequestBody @Valid UserLoginDto login) {
     log.debug("Login user login: {}", login);
     return userService.findByLoginPassword(login.getLogin(), login.getPassword());
