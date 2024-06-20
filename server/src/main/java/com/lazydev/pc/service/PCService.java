@@ -123,11 +123,13 @@ public class PCService {
         Instant lastTime;
         if (i < lastRegister.size()) {
           lastTime = lastRegister.get(i).getDateTime().atZone(ZoneId.systemDefault()).toInstant();
+          pcAlivenessDto.setAliveTime(
+              pcAlivenessDto.getAliveTime() + ((lastTime.getEpochSecond() - firstTime.getEpochSecond()) / 60));
         } else {
-          lastTime = LocalDateTime.now().atZone(ZoneId.systemDefault()).toInstant();
+          pcAlivenessDto.setAliveTime(
+              pcAlivenessDto.getAliveTime() + 15);
         }
-        pcAlivenessDto.setAliveTime(
-            pcAlivenessDto.getAliveTime() + ((lastTime.getEpochSecond() - firstTime.getEpochSecond()) / 60));
+
       }
       pcAlivenessDtos.add(pcAlivenessDto);
     });
