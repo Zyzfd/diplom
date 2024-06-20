@@ -21,6 +21,11 @@ import DatePicker from 'vue3-datepicker';
                 date2: new Date()
             }
         },
+        beforeCreate() {
+            if (localStorage.getItem("userLogin") == null) {
+                this.$router.push("/login");
+            }
+        },
         components: {
             DatePicker
         },
@@ -142,7 +147,7 @@ import DatePicker from 'vue3-datepicker';
         </div>
         <div class="d-flex justify-content-center my-2">
             <h2>Поиск по имени:&nbsp;</h2>
-            <input class="mx-1" v-model="searchText" :placeholder="$searchText">
+            <input class="mx-1" v-model="searchText">
             <button class="btn btn-success mx-1" @click="search()">Найти</button>
             <button class="btn btn-secondary mx-1" @click="getComputers();">Очистить</button>
         </div>

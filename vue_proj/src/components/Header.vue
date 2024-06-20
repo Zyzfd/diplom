@@ -23,9 +23,6 @@
                 <li class="nav-item">
                     <router-link to="/profile" class="nav-link">Профиль</router-link>
                 </li>
-                <li class="nav-item">
-                    <router-link to="/login" class="nav-link">Выход</router-link>
-                </li>
             </ul>
             </div>
         </div>
