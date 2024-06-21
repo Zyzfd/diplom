@@ -106,8 +106,8 @@ deployServer:
   before_script:
     - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
     - export DOCKER_HOST=tcp://192.168.0.107:2375
-    - docker stop $CI_PROJECT_NAME_server || true
-    - docker rm $CI_PROJECT_NAME_server || true
+    - docker stop $CI_PROJECT_NAME-server || true
+    - docker rm $CI_PROJECT_NAME-server || true
     - docker rmi $CI_REGISTRY_IMAGE:server-latest || true
     - docker pull $CI_REGISTRY_IMAGE:server-latest
   script:
@@ -129,8 +129,8 @@ deployFrontend:
   before_script:
     - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
     - export DOCKER_HOST=tcp://192.168.0.107:2375
-    - docker stop $CI_PROJECT_NAME_frontend || true
-    - docker rm $CI_PROJECT_NAME_frontend || true
+    - docker stop $CI_PROJECT_NAME-frontend || true
+    - docker rm $CI_PROJECT_NAME-frontend || true
     - docker rmi $CI_REGISTRY_IMAGE:frontend-latest || true
     - docker pull $CI_REGISTRY_IMAGE:frontend-latest
   script:
