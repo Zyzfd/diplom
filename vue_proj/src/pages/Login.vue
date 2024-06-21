@@ -5,17 +5,29 @@ export default {
     data(){
         return{
             URL: "https://api.remote-administration.zyzf.space",
+            URL2: "http://localhost:3000",
             form:{
                 login: '',
-                password: ''
-            }
+                password: '',
+                codeEnter: ''
+            },
+            codeGenerate: '',
         }
     },
     methods: {
         toRegistration(){
             this.$router.push("/registration");
         },
-        async login(event){
+        async sendCode(emailForSend) {
+            this.codeGenerate = Math.floor(1000 + Math.random() * 9000).toString();
+            try {
+                const response = await axios.post(this.URL2 + '/send-code', { code: this.codeGenerate, email: emailForSend });
+                alert('Код отправлен на почту: ' + emailForSend);
+            } catch (error) {
+                alert('Ошибка при отправке кода: ' + error.message);
+            }
+        },
+        async getCode(event){
             event.preventDefault();
             try {
                 const response = await axios.post(this.URL + '/user/login', {
@@ -24,14 +36,25 @@ export default {
                 });
                 localStorage.setItem("userLogin", response.data.login);
                 localStorage.setItem("userId", response.data.id);
-                this.$router.push("/index");
-                console.log('Аутентификация прошла успешно', response);
+                this.sendCode(response.data.email);
+                console.log('1 этап аутентификации прошел успешно', response);
             } catch (error) {
                 if (error.response.data.includes("is not found")) {
                     alert('Неверный логин или пароль');
                 } else {
                     console.error('Ошибка при входе', error);
                 }
+            }
+        },
+        login(){
+            if(this.codeGenerate == this.form.codeEnter){
+                localStorage.setItem("code", this.codeEnter);
+                this.$router.push("/index");
+                console.log('Был успешно произведен вход в систему');
+            }
+            else{
+                alert('Неверный код');
+                console.log('Был введен неправильный код ' + this.codeEnter);
             }
         },
         sendEmail(event) {
@@ -59,16 +82,23 @@ export default {
         </div>
 	   <form>
             <div class="mx-1 my-2">
-                <h1>Логин</h1>
+                <h1 class="my-1">Логин</h1>
                 <input type="text" size="20" v-model="form.login">
             </div>
             <div class="mx-1 my-2">
-                <h1>Пароль</h1>
+                <h1 class="my-1">Пароль</h1>
                 <input type="password" size="20" v-model="form.password">
+            </div>
+            <div class="mx-1 my-2">
+                <div class="d-flex justify-content-between my-1">
+                    <h1>Код</h1>
+                    <button class="btn btn-success mx-1" @click="getCode($event)">Получить код</button>
+                </div>
+                <input type="password" size="20" v-model="form.codeEnter">
             </div>
             <div class="d-flex justify-content-between mx-1 my-3">
                 <button class="btn btn-secondary mx-1" @click="toRegistration()">Регистрация</button>
-                <button class="btn btn-success mx-1" @click="login($event)">Войти</button>
+                <button class="btn btn-success mx-1" :disabled="codeGenerate.length == 0" @click="login()">Войти</button>
             </div>
       </form>
     </div>

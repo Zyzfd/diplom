@@ -22,7 +22,7 @@ import DatePicker from 'vue3-datepicker';
             }
         },
         beforeCreate() {
-            if (localStorage.getItem("userLogin") == null) {
+            if (localStorage.getItem("code") == null) {
                 this.$router.push("/login");
             }
         },
@@ -48,17 +48,19 @@ import DatePicker from 'vue3-datepicker';
                 console.log(this.computers);
                 console.log(this.currentComputers);
             },
-            offMetod(computer){
-                computer.status = false;
-                axios.put(this.URL + `computers/${computer.id}`, computer)
-                    .then(() =>{
-                        const index = this.computers.findIndex((s) => s.id === computer.id);
-                        if (index !== -1) {
-                            this.computers[index] = { ...computer };
+            async offMetod(id){
+                try {
+                    const response = await axios.get(this.URL + '/command/', {
+                        params: {
+                            command: "poweroff",
+                            pcId: id,
                         }
-                        this.getComputers();
-                    })
-                console.log("Выключен " + computer);
+                    });
+                    this.getComputers();
+                    console.log('Выключение машины прошло успешно', response);
+                } catch (error) {
+                    console.error('Ошибка при выключении', error);
+                }
             },
             filtrs(){
                 if(this.filtr == "включенные"){
@@ -172,7 +174,7 @@ import DatePicker from 'vue3-datepicker';
                 <td v-else>{{ "Выключен" }}</td>
                 <td>{{ cmp.registrationDate }}</td>
                 <td class="d-flex justify-content-evenly">
-                    <button class="btn btn-danger" :disabled="!cmp.alive" @click="offMetod(cmp);">Выкл</button>
+                    <button class="btn btn-danger" :disabled="!cmp.alive" @click="offMetod(cmp.id);">Выкл</button>
                     <router-link :to="`/machine/${cmp.id}`" class="nav-link"><button class="btn btn-info">инфо</button></router-link>
                 </td>
             </tr>

@@ -54,14 +54,14 @@ const specialChar = helpers.withMessage(
         }
     },
     beforeCreate() {
-        if (localStorage.getItem("userLogin") == null) {
+        if (localStorage.getItem("code") == null) {
             this.$router.push("/login");
         }
     },
     methods: {
         logout(){
-            localStorage.clear();
             this.$router.push("/login");
+            localStorage.clear();
         },
         async updateUser(event){
             event.preventDefault();
@@ -88,9 +88,7 @@ const specialChar = helpers.withMessage(
 
 <template>
     <div class="container mt-4">
-        <div>
         <h1 class="text-danger mx-1 my-2">Управление аккаунтом</h1>
-        </div>
 	   <form>
             <div class="mx-1 my-2">
                 <h1>Пользователь {{ this.login }}</h1>
