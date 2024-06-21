@@ -58,6 +58,24 @@ buildImageServer:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
     - when: always
+
+buildImageFrontend:
+  stage: buildImages
+  needs:
+    - job: tests
+  image:
+    name: gcr.io/kaniko-project/executor:v1.14.0-debug
+    entrypoint: [""]
+  script:
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}/vue_proj"
+      --dockerfile "${CI_PROJECT_DIR}/vue_proj/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}:frontend-latest"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - when: always
+
 tests:
   stage: test
   needs:
