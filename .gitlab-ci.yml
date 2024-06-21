@@ -92,25 +92,47 @@ tests:
   rules:
     - when: always
 
-deploy:
+deployServer:
   image: docker
   stage: deploy
   needs:
-    - job: buildImageClientMachine
     - job: buildImageServer
   before_script:
     - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
     - export DOCKER_HOST=tcp://192.168.0.107:2375
-    - docker stop $CI_PROJECT_NAME || true
-    - docker rm $CI_PROJECT_NAME || true
+    - docker stop $CI_PROJECT_NAME_server || true
+    - docker rm $CI_PROJECT_NAME_server || true
     - docker rmi $CI_REGISTRY_IMAGE:server-latest || true
     - docker pull $CI_REGISTRY_IMAGE:server-latest
   script:
-    - docker run --name $CI_PROJECT_NAME -d -p 9876:8080 --restart unless-stopped --env-file $ENV
+    - docker run --name $CI_PROJECT_NAME_server -d -p 9876:8080 --restart unless-stopped --env-file $ENV
       $CI_REGISTRY_IMAGE:server-latest
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*$/
+      when: manual
+      allow_failure: false
+    - if: $CI_COMMIT_BRANCH == "main"
       when: on_success
+      allow_failure: false
+
+deployFrontend:
+  image: docker
+  stage: deploy
+  needs:
+    - job: buildImageFrontend
+  before_script:
+    - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
+    - export DOCKER_HOST=tcp://192.168.0.107:2375
+    - docker stop $CI_PROJECT_NAME_frontend || true
+    - docker rm $CI_PROJECT_NAME_frontend || true
+    - docker rmi $CI_REGISTRY_IMAGE:frontend-latest || true
+    - docker pull $CI_REGISTRY_IMAGE:frontend-latest
+  script:
+    - docker run --name $CI_PROJECT_NAME_frontend -d -p 9877:80 --restart unless-stopped --env-file $ENV
+      $CI_REGISTRY_IMAGE:frontend-latest
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*$/
+      when: manual
       allow_failure: false
     - if: $CI_COMMIT_BRANCH == "main"
       when: on_success
