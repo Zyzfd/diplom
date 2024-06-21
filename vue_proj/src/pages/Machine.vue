@@ -15,6 +15,11 @@ export default {
             URL: "https://api.remote-administration.zyzf.space"
         }
     },
+    beforeCreate() {
+        if (localStorage.getItem("userLogin") == null) {
+            this.$router.push("/login");
+        }
+    },
     methods: {
         getComputer(){
             axios.get(this.URL + "/statistic/" + this.machineId)

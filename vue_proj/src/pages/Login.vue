@@ -1,41 +1,40 @@
 <script>
 import 'axios';
 import axios from "axios";
-import User from "../models/User";
 export default {
+    inject: ['globalData'],
     data(){
         return{
             URL: "https://api.remote-administration.zyzf.space",
             form:{
                 login: '',
                 password: ''
-            },
-            user: new User()
+            }
         }
     },
     methods: {
         toRegistration(){
             this.$router.push("/registration");
         },
-        login(event){
+        async login(event){
             event.preventDefault();
-            axios.get(this.URL + "/user/login", {
-                params: {
+            try {
+                const response = await axios.post(this.URL + '/user/login', {
                     login: this.form.login,
-                    password: this.form.password,
+                    password: this.form.password
+                });
+                localStorage.setItem("userLogin", response.data.login);
+                this.$router.push("/index");
+                console.log('Аутентификация прошла успешно', response);
+            } catch (error) {
+                if (error.response.data.includes("is not found")) {
+                    alert('Неверный логин или пароль');
+                } else {
+                    console.error('Ошибка при входе', error);
                 }
-            })
-                    .then(response => {
-                        this.user = response.data;
-                    })
-                    .catch(error => {
-                        console.log(error);
-                    });
-                console.log(this.user);
-                console.log(this.form.login);
-                console.log(this.form.password);
+            }
         },
-        sendEmail() {
+        sendEmail(event) {
             event.preventDefault();
             Email.send({
                 Host: "smtp.elasticemail.com",
@@ -65,7 +64,7 @@ export default {
             </div>
             <div class="mx-1 my-2">
                 <h1>Пароль</h1>
-                <input type="text" size="20" v-model="form.password">
+                <input type="password" size="20" v-model="form.password">
             </div>
             <div class="d-flex justify-content-between mx-1 my-3">
                 <button class="btn btn-secondary mx-1" @click="toRegistration()">Регистрация</button>
@@ -76,7 +75,7 @@ export default {
 </template>
 
 <style scoped>
-    input[type="text"] {
+    input{
         font-size: 32px;
         padding: 0 10px;
     }

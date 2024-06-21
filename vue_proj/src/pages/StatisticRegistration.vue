@@ -14,6 +14,11 @@ export default {
             date2: new Date()
         }
     },
+    beforeCreate() {
+        if (localStorage.getItem("userLogin") == null) {
+            this.$router.push("/login");
+        }
+    },
     watch: {
         itog(newVal) {
             this.chartDataArray = Object.keys(newVal).map(keyDiag => {

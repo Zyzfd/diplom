@@ -1,3 +1,12 @@
+<script>
+export default {
+    beforeCreate() {
+        if (localStorage.getItem("userLogin") == null) {
+            this.$router.push("/login");
+        }
+    },
+}
+</script>
 <template>
     <section class="first_page">
         <div class = "row">
