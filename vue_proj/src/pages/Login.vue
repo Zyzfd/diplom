@@ -2,7 +2,6 @@
 import 'axios';
 import axios from "axios";
 export default {
-    inject: ['globalData'],
     data(){
         return{
             URL: "https://api.remote-administration.zyzf.space",
@@ -24,6 +23,7 @@ export default {
                     password: this.form.password
                 });
                 localStorage.setItem("userLogin", response.data.login);
+                localStorage.setItem("userId", response.data.id);
                 this.$router.push("/index");
                 console.log('Аутентификация прошла успешно', response);
             } catch (error) {
