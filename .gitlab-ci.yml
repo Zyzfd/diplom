@@ -32,6 +32,9 @@ buildImageClientMachine:
       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:machine-latest"
   rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      when: manual
+      allow_failure: false
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
     - when: always
@@ -55,9 +58,30 @@ buildImageServer:
       - "$CI_PROJECT_DIR/app.jar"
       - BUILD_IMAGE_SERVER_JOB_ID.txt
   rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      when: manual
+      allow_failure: false
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
     - when: always
+
+buildImageFrontend:
+  stage: buildImages
+  needs:
+    - job: tests
+  image:
+    name: gcr.io/kaniko-project/executor:v1.14.0-debug
+    entrypoint: [""]
+  script:
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}/vue_proj"
+      --dockerfile "${CI_PROJECT_DIR}/vue_proj/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}:frontend-latest"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - when: always
+
 tests:
   stage: test
   needs:
@@ -74,25 +98,47 @@ tests:
   rules:
     - when: always
 
-deploy:
+deployServer:
   image: docker
   stage: deploy
   needs:
-    - job: buildImageClientMachine
     - job: buildImageServer
   before_script:
     - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
     - export DOCKER_HOST=tcp://192.168.0.107:2375
-    - docker stop $CI_PROJECT_NAME || true
-    - docker rm $CI_PROJECT_NAME || true
+    - docker stop $CI_PROJECT_NAME_server || true
+    - docker rm $CI_PROJECT_NAME_server || true
     - docker rmi $CI_REGISTRY_IMAGE:server-latest || true
     - docker pull $CI_REGISTRY_IMAGE:server-latest
   script:
-    - docker run --name $CI_PROJECT_NAME -d -p 9876:8080 --restart unless-stopped --env-file $ENV
+    - docker run --name $CI_PROJECT_NAME-server -d -p 9876:8080 --restart unless-stopped --env-file $ENV
       $CI_REGISTRY_IMAGE:server-latest
   rules:
-    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*$/
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      when: manual
+      allow_failure: false
+    - if: $CI_COMMIT_BRANCH == "main"
       when: on_success
+      allow_failure: false
+
+deployFrontend:
+  image: docker
+  stage: deploy
+  needs:
+    - job: buildImageFrontend
+  before_script:
+    - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
+    - export DOCKER_HOST=tcp://192.168.0.107:2375
+    - docker stop $CI_PROJECT_NAME_frontend || true
+    - docker rm $CI_PROJECT_NAME_frontend || true
+    - docker rmi $CI_REGISTRY_IMAGE:frontend-latest || true
+    - docker pull $CI_REGISTRY_IMAGE:frontend-latest
+  script:
+    - docker run --name $CI_PROJECT_NAME-frontend -d -p 9877:80 --restart unless-stopped --env-file $ENV
+      $CI_REGISTRY_IMAGE:frontend-latest
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      when: manual
       allow_failure: false
     - if: $CI_COMMIT_BRANCH == "main"
       when: on_success
