@@ -6,7 +6,7 @@ RUN apt-get update -y && apt-get install -y lsb-release python3 python3-pip ipro
 COPY requirements.txt .
 RUN pip install -r requirements.txt --break-system-packages --prefer-binary --no-input --no-cache-dir
 
-ARG CONFIG=conf-tests.json
+ARG CONFIG=conf.json
 COPY . .
 COPY src/${CONFIG} /conf.json
 
