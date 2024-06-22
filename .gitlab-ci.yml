@@ -30,8 +30,8 @@ buildImageClientMachine:
     entrypoint: [""]
   script:
     - /kaniko/executor
-			--cache-repo="${CI_REGISTRY_IMAGE}/cache"
-			--cache=true
+      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
+      --cache=true
       --context "${CI_PROJECT_DIR}/ClientMachine"
       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:machine-latest"
@@ -52,8 +52,8 @@ buildImageServer:
     entrypoint: [""]
   script:
     - /kaniko/executor
-			--cache-repo="${CI_REGISTRY_IMAGE}/cache"
-			--cache=true
+      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
+      --cache=true
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
@@ -80,8 +80,8 @@ buildImageMail:
     entrypoint: [""]
   script:
     - /kaniko/executor
-			--cache-repo="${CI_REGISTRY_IMAGE}/cache"
-			--cache=true
+      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
+      --cache=true
       --context "${CI_PROJECT_DIR}/mail_server"
       --dockerfile "${CI_PROJECT_DIR}/mail_server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:mail-latest"
@@ -102,8 +102,8 @@ buildImageFrontend:
     entrypoint: [""]
   script:
     - /kaniko/executor
-			--cache-repo="${CI_REGISTRY_IMAGE}/cache"
-			--cache=true
+      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
+      --cache=true
       --context "${CI_PROJECT_DIR}/vue_proj"
       --dockerfile "${CI_PROJECT_DIR}/vue_proj/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:frontend-latest"
@@ -121,8 +121,8 @@ tests:
     entrypoint: [""]
   script:
     - /kaniko/executor
-			--cache-repo="${CI_REGISTRY_IMAGE}/cache"
-			--cache=true
+      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
+      --cache=true
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
       --build-arg "DOCKER_AUTH_CONFIG=$DOCKER_AUTH_CONFIG"
