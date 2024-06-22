@@ -65,6 +65,26 @@ buildImageServer:
       when: never
     - when: always
 
+buildImageMail:
+  stage: buildImages
+  needs:
+    - job: tests
+  image:
+    name: gcr.io/kaniko-project/executor:v1.14.0-debug
+    entrypoint: [""]
+  script:
+    - /kaniko/executor
+      --context "${CI_PROJECT_DIR}/mail_server"
+      --dockerfile "${CI_PROJECT_DIR}/mail_server/Dockerfile"
+      --destination "${CI_REGISTRY_IMAGE}:mail-latest"
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      when: manual
+      allow_failure: false
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - when: always
+
 buildImageFrontend:
   stage: buildImages
   needs:
@@ -159,6 +179,29 @@ deployClientMachine:
   script:
     - docker run --name $CI_PROJECT_NAME-machine -d -p 9876:9876 --restart unless-stopped
       $CI_REGISTRY_IMAGE:machine-latest
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      when: manual
+      allow_failure: false
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: on_success
+      allow_failure: false
+
+deployMail:
+  image: docker
+  stage: deploy
+  needs:
+    - job: buildImageMail
+  before_script:
+    - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
+    - export DOCKER_HOST=tcp://192.168.0.107:2375
+    - docker stop $CI_PROJECT_NAME-mail || true
+    - docker rm $CI_PROJECT_NAME-mail || true
+    - docker rmi $CI_REGISTRY_IMAGE:mail-latest || true
+    - docker pull $CI_REGISTRY_IMAGE:mail-latest
+  script:
+    - docker run --name $CI_PROJECT_NAME-mail -d -p 9876:9876 --restart unless-stopped
+      $CI_REGISTRY_IMAGE:mail-latest
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       when: manual
