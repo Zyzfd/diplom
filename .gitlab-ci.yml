@@ -13,8 +13,8 @@ buildTestImageClientMachine:
     entrypoint: [""]
   script:
     - /kaniko/executor
-      --cache-repo=${CI_REGISTRY_IMAGE}/cache \
-      --cache=true \
+      --cache-repo=${CI_REGISTRY_IMAGE}/cache
+      --cache=true
       --context "${CI_PROJECT_DIR}/ClientMachine"
       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:machine-test-latest"
