@@ -18,4 +18,4 @@ COPY --chown=node:node . .
 
 EXPOSE $NODE_PORT
 
-CMD [ "node", "./index.js" ]
+CMD [ "node", "./server.js" ]
