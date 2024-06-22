@@ -10,13 +10,15 @@ export default {
     },
     data(){
         return{
+            isOpen: false,
             machineId: null,
             computer: new Computer(),
+            commandSend: '',
             URL: "https://api.remote-administration.zyzf.space"
         }
     },
     beforeCreate() {
-        if (localStorage.getItem("userLogin") == null) {
+        if (localStorage.getItem("code") == null) {
             this.$router.push("/login");
         }
     },
@@ -32,34 +34,144 @@ export default {
                 });
             console.log(this.computer);
         },
-        onOffMetod(computer){
-                computer.status = false;
-                axios.put(this.URL + `/statistic/${computer.id}`, computer)
-                    .then(() =>{
-                        const index = this.computers.findIndex((s) => s.id === computer.id);
-                        if (index !== -1) {
-                            this.computers[index] = { ...computer };
+        async offMetod(id){
+            try {
+                    const response = await axios.get(this.URL + '/command/', {
+                        params: {
+                            command: "poweroff",
+                            pcId: id,
                         }
-                        this.getComputer();
-                    })
-                console.log("Выключен " + computer);
-            },
+                    });
+                    this.getComputer();
+                    console.log('Выключение машины прошло успешно', response);
+                } catch (error) {
+                    console.error('Ошибка при выключении', error);
+                }           
+        },
+        async getAppMetod(id){
+            try {
+                    const response = await axios.get(this.URL + '/command/', {
+                        params: {
+                            command: "getApplications",
+                            pcId: id,
+                        }
+                    });
+                    this.getComputer();
+                    console.log('Список ПО получен успешно', response);
+                } catch (error) {
+                    console.error('Ошибка при получении списка ПО', error);
+                }           
+        },
+        async updateMetod(id){
+            try {
+                    const response = await axios.get(this.URL + '/command/', {
+                        params: {
+                            command: "update",
+                            pcId: id,
+                        }
+                    });
+                    this.getComputer();
+                    console.log('Обновление ПО прошло успешно', response);
+                } catch (error) {
+                    console.error('Ошибка при обновлении ПО', error);
+                }           
+        },
+        async commandMetod(id){
+            try {
+                    const response = await axios.get(this.URL + '/command/custom', {
+                        params: {
+                            command: this.commandSend,
+                            pcId: id,
+                            userId: localStorage.getItem("userId")
+                        }
+                    });
+                    this.getComputer();
+                    console.log('Обновление ПО прошло успешно', response);
+                } catch (error) {
+                    console.error('Ошибка при обновлении ПО', error);
+                }           
+        },
     }
 }
 </script>
 
 <template>
-<div>
-    <h1>ID: {{ machineId }}</h1>
-    <h1>Имя: {{ computer.name }}</h1>
-    <h1>ip-адрес: {{ computer.ip }}</h1>
-    <div class="d-flex justify-content-left">
-    <h1 v-if="computer.alive == true">Статус: {{ "Включен&nbsp;" }}</h1>
-    <h1 v-else>Статус: {{ "Выключен&nbsp;" }}</h1>
-    <button class="btn btn-danger mx-1" :disabled="!computer.alive" @click="offMetod(computer);">Выкл</button>
+<div class="d-flex flex-row mx-1 my-2">
+    <div>
+        <h1>ID: {{ machineId }}</h1>
+        <h1>Имя: {{ computer.name }}</h1>
+        <h1>ip-адрес: {{ computer.ip }}</h1>
+        <div class="d-flex justify-content-left">
+        <h1 v-if="computer.alive == true">Статус: {{ "Включен&nbsp;" }}</h1>
+        <h1 v-else>Статус: {{ "Выключен&nbsp;" }}</h1>
+        <button class="btn btn-danger mx-1" :disabled="!computer.alive" @click="offMetod(machineId);">Выкл</button>
+        </div>
+        <h1>mac-адрес: {{ computer.mac }}</h1>
+        <h1>ОС: {{ computer.os }}</h1>
+        <h1>Дата регистрации: {{ computer.registrationDate }}</h1>
     </div>
-    <h1>mac-адрес: {{ computer.mac }}</h1>
-    <h1>ОС: {{ computer.os }}</h1>
-    <h1>Дата регистрации: {{ computer.registrationDate }}</h1>
+    <div>
+        <div class="d-flex flex-row mb-2">
+            <h1>Команды</h1>
+        </div>
+        <div class="d-flex flex-row mb-2">
+            <h1>Получить список ПО:&nbsp;</h1>
+            <button class="btn btn-success mx-1" @click="getAppMetod(machineId);">Получить</button>
+        </div>
+        <div class="d-flex flex-row mb-2">
+            <h1>Обновить ПО:&nbsp;</h1>
+            <button class="btn btn-success mx-1" @click="updateMetod(machineId);">Запуск обновления</button>
+        </div>
+        <div class="d-flex flex-row">
+            <h1>Ввести свою команду:&nbsp;</h1>
+            <input type="text" size="30" v-model="commandSend">
+            <h1>&nbsp;</h1>
+            <button class="btn btn-success mx-1" @click="commandMetod(machineId);">Отправить</button>
+        </div>
+    </div>
 </div>
+<div v-if="isOpen" class="modal">
+        <div class="modal-content">
+            <span class="close" @click="isOpen = false">&times;</span>
+            <p>Какой-то текст в модальном окне...</p>
+        </div>
+        </div>
 </template>
+
+<style scoped>
+.modal {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: fixed;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  background-color: rgba(0, 0, 0, 0.4);
+}
+
+.modal-content {
+  background-color: #fefefe;
+  margin: auto;
+  padding: 20px;
+  border: 1px solid #888;
+  width: 80%;
+}
+
+.close {
+  color: #aaa;
+  float: right;
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.close:hover,
+.close:focus {
+  color: black;
+  text-decoration: none;
+  cursor: pointer;
+}
+</style>

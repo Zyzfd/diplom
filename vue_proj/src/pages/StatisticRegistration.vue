@@ -15,7 +15,7 @@ export default {
         }
     },
     beforeCreate() {
-        if (localStorage.getItem("userLogin") == null) {
+        if (localStorage.getItem("code") == null) {
             this.$router.push("/login");
         }
     },
@@ -66,6 +66,7 @@ export default {
 </script>
 <template>
     <div class="container mt-4">
+        <h1 class="text-danger text-center mx-1 my-2">Статистика по регистрации</h1>
         <div class="d-flex justify-content-center my-2">
             <h1>Выберите дату начала сбора статистики&nbsp;</h1>
             <DatePicker class="mx-1 mt-3" v-model="date1" @update:modelValue="updateDate1"></DatePicker>

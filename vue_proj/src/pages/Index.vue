@@ -1,7 +1,7 @@
 <script>
 export default {
     beforeCreate() {
-        if (localStorage.getItem("userLogin") == null) {
+        if (localStorage.getItem("code") == null) {
             this.$router.push("/login");
         }
     },
