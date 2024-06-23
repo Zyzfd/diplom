@@ -43,10 +43,11 @@ class BusinessLogic(IBusinessLogic):
         except Exception as e:
             raise Exception(e)
 
-    def runUpdate(self, id):
+    async def runUpdate(self, id):
         try:
-            response = asyncio.run(self.api.runUpdate(id))
-            return response
+            await self.api.runUpdate(id)
+            # response = asyncio.run(self.api.runUpdate(id))
+            # return response
         except Exception as e:
             raise Exception(e)
 

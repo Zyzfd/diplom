@@ -55,13 +55,16 @@ class Pc(npyscreen.FormBaseNewWithMenus):
         try:
             self.Response.values += ["cmd: update"]
             self.Response.values += [f"update start"]
-            mid = self.parentApp.bl.runUpdate(self.id)
-            self.Response.values += mid.splitlines()
+            asyncio.run(self.upd())
+            # mid = self.parentApp.bl.runUpdate(self.id)
+            # self.Response.values += mid.splitlines()
             self.Response.display()
         except Exception as e:
             self.Response.display()
             npyscreen.notify_confirm(f"Ooops, try again: {e}", title="Warning", wrap=True, wide=False, editw=1)
 
+    async def upd(self):
+        task = asyncio.create_task(self.parentApp.bl.runUpdate(self.id))
 
     def programs(self):
         try:
