@@ -50,6 +50,7 @@ export default {
                     alert('Машина ' + this.computer.name + ' успешно отключена');
                 } catch (error) {
                     console.error('Ошибка при выключении', error);
+                    alert('Не удалось выключить машину ' + this.computer.name);
                 }           
         },
         async getAppMetod(id){
@@ -66,9 +67,11 @@ export default {
                     this.isOpen = true;
                 } catch (error) {
                     console.error('Ошибка при получении списка ПО', error);
+                    alert('Не удалось получить список ПО на машине ' + this.computer.name);
                 }           
         },
         async updateMetod(id){
+            alert('Было запущено обновление ПО на машине ' + this.computer.name);
             try {
                     const response = await axios.get(this.URL + '/command/', {
                         params: {
@@ -81,6 +84,7 @@ export default {
                     alert('ПО на машине ' + this.computer.name + ' было успешно обновлено');
                 } catch (error) {
                     console.error('Ошибка при обновлении ПО', error);
+                    alert('Не удалось обновить ПО на машине ' + this.computer.name);
                 }           
         },
         async commandMetod(id){
@@ -98,6 +102,7 @@ export default {
                     this.isOpen = true;
                 } catch (error) {
                     console.error('Ошибка при выполнении команды', error);
+                    alert('Не удалось выполнить команду на машине ' + this.computer.name);
                 }           
         },
     }
