@@ -29,6 +29,9 @@ public class PCAlivenessDto {
   private Date registrationDate;
   @Getter
   @Setter
+  private Boolean isUpdate;
+  @Getter
+  @Setter
   private Long aliveTime;
 
   public PCAlivenessDto(PC pc) {
@@ -39,6 +42,7 @@ public class PCAlivenessDto {
     this.os = pc.getOs();
     this.alive = pc.getAlive();
     this.registrationDate = pc.getRegistrationDate();
+    this.isUpdate = pc.getIsUpdate();
     this.aliveTime = (long) 0;
   }
 }

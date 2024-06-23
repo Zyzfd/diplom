@@ -86,6 +86,14 @@ public class PCService {
   }
 
   @Transactional
+  public PC setPCIsUpdate(Long pcId, Boolean isUpdate) {
+    final PC pc = findById(pcId);
+    pc.setIsUpdate(isUpdate);
+    validatorUtil.validate(pc);
+    return pcRepository.save(pc);
+  }
+
+  @Transactional
   public List<PC> getRegisterStatistic(Date dateFrom, Date dateTo) {
     return pcRepository.findPCsByRegisterDate(dateFrom, dateTo);
   }
@@ -147,7 +155,7 @@ public class PCService {
     } else {
       currentPc = currentPcOpt.get();
       updatePC(new PC(currentPc.getId(), pcRegisterDto.getName(), pcRegisterDto.getIp(), pcRegisterDto.getMac(),
-          pcRegisterDto.getOs(), true, currentPc.getRegistrationDate()));
+          pcRegisterDto.getOs(), true, currentPc.getRegistrationDate(), currentPc.getIsUpdate()));
     }
     PCRegistration pcRegistration = new PCRegistration(currentPc, LocalDateTime.now(), true);
     validatorUtil.validate(pcRegistration);
