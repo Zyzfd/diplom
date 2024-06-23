@@ -174,7 +174,7 @@ import DatePicker from 'vue3-datepicker';
                 <td v-else>{{ "Выключен" }}</td>
                 <td>{{ cmp.registrationDate }}</td>
                 <td class="d-flex justify-content-evenly">
-                    <button class="btn btn-danger" :disabled="!cmp.alive" @click="offMetod(cmp.id);">Выкл</button>
+                    <button class="btn btn-danger" :disabled="(!cmp.alive || cmp.isUpdate)" @click="offMetod(cmp.id);">Выкл</button>
                     <router-link :to="`/machine/${cmp.id}`" class="nav-link"><button class="btn btn-info">инфо</button></router-link>
                 </td>
             </tr>

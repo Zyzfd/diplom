@@ -11,9 +11,11 @@ export default {
     data(){
         return{
             isOpen: false,
+            isUpdate: false,
             machineId: null,
             computer: new Computer(),
             commandSend: '',
+            textResponse: '',
             URL: "https://api.remote-administration.zyzf.space"
         }
     },
@@ -28,6 +30,7 @@ export default {
                 .then(response => {
                     this.computer = response.data;
                     this.computer.registrationDate = this.computer.registrationDate.split('-').reverse().join('-');
+                    this.isUpdate = this.computer.isUpdate;
                 })
                 .catch(error => {
                     console.log(error);
@@ -44,6 +47,7 @@ export default {
                     });
                     this.getComputer();
                     console.log('Выключение машины прошло успешно', response);
+                    alert('Машина ' + this.computer.name + ' успешно отключена');
                 } catch (error) {
                     console.error('Ошибка при выключении', error);
                 }           
@@ -58,6 +62,8 @@ export default {
                     });
                     this.getComputer();
                     console.log('Список ПО получен успешно', response);
+                    this.textResponse = "Список ПО: \n" + response.data.result;
+                    this.isOpen = true;
                 } catch (error) {
                     console.error('Ошибка при получении списка ПО', error);
                 }           
@@ -72,6 +78,7 @@ export default {
                     });
                     this.getComputer();
                     console.log('Обновление ПО прошло успешно', response);
+                    alert('ПО на машине ' + this.computer.name + ' было успешно обновлено');
                 } catch (error) {
                     console.error('Ошибка при обновлении ПО', error);
                 }           
@@ -86,9 +93,11 @@ export default {
                         }
                     });
                     this.getComputer();
-                    console.log('Обновление ПО прошло успешно', response);
+                    console.log('Команда выполнена успешно', response);
+                    this.textResponse = "Результат выполнения команды: \n" + response.data.result;
+                    this.isOpen = true;
                 } catch (error) {
-                    console.error('Ошибка при обновлении ПО', error);
+                    console.error('Ошибка при выполнении команды', error);
                 }           
         },
     }
@@ -96,7 +105,7 @@ export default {
 </script>
 
 <template>
-<div class="d-flex flex-row mx-1 my-2">
+<div v-if="!isUpdate" class="d-flex flex-row mx-1 my-2">
     <div>
         <h1>ID: {{ machineId }}</h1>
         <h1>Имя: {{ computer.name }}</h1>
@@ -116,29 +125,36 @@ export default {
         </div>
         <div class="d-flex flex-row mb-2">
             <h1>Получить список ПО:&nbsp;</h1>
-            <button class="btn btn-success mx-1" @click="getAppMetod(machineId);">Получить</button>
+            <button class="btn btn-success mx-1" :disabled="!computer.alive" @click="getAppMetod(machineId);">Получить</button>
         </div>
         <div class="d-flex flex-row mb-2">
             <h1>Обновить ПО:&nbsp;</h1>
-            <button class="btn btn-success mx-1" @click="updateMetod(machineId);">Запуск обновления</button>
+            <button class="btn btn-success mx-1" :disabled="!computer.alive" @click="updateMetod(machineId);">Запуск обновления</button>
         </div>
         <div class="d-flex flex-row">
             <h1>Ввести свою команду:&nbsp;</h1>
             <input type="text" size="30" v-model="commandSend">
             <h1>&nbsp;</h1>
-            <button class="btn btn-success mx-1" @click="commandMetod(machineId);">Отправить</button>
+            <button class="btn btn-success mx-1" :disabled="!computer.alive" @click="commandMetod(machineId);">Отправить</button>
         </div>
     </div>
 </div>
+<div v-else class="loading-container d-flex flex-column">
+    <h1 class="text-danger text-center mx-1 my-2">Идет обновление ПО</h1>
+    <img src="/src/images/loading.gif" alt="Loading..." />
+</div>
 <div v-if="isOpen" class="modal">
         <div class="modal-content">
-            <span class="close" @click="isOpen = false">&times;</span>
-            <p>Какой-то текст в модальном окне...</p>
+            <span class="close fs-1" @click="isOpen = false">&times;</span>
+            <pre class="fs-4">{{ this.textResponse }}</pre>
         </div>
         </div>
 </template>
 
 <style scoped>
+.loading-container {
+  align-items: center;
+}
 .modal {
   display: flex;
   justify-content: center;
