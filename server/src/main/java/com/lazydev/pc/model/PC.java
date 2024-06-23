@@ -1,10 +1,5 @@
 package com.lazydev.pc.model;
 
-import java.util.Date;
-import java.util.Objects;
-
-import com.fasterxml.jackson.annotation.JsonFormat;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -14,6 +9,11 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.util.Date;
+import java.util.Objects;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -68,12 +68,19 @@ public class PC {
   @JsonFormat(pattern = "dd-MM-yyyy")
   private Date registrationDate;
 
+  @Column(nullable = false)
+  @NotNull
+  @Getter
+  @Setter
+  private Boolean isUpdate;
+
   public PC(String name, String ip, String mac, String os, Boolean alive) {
     this.name = name;
     this.ip = ip;
     this.mac = mac;
     this.os = os;
     this.alive = alive;
+    this.isUpdate = false;
   }
 
   @Override
@@ -88,12 +95,11 @@ public class PC {
         Objects.equals(ip, pc.ip) &&
         Objects.equals(mac, pc.mac) &&
         Objects.equals(os, pc.os) &&
-        Objects.equals(alive, pc.alive) &&
         Objects.equals(registrationDate, pc.registrationDate);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, name, ip, mac, os, alive, registrationDate);
+    return Objects.hash(id, name, ip, mac, os, registrationDate);
   }
 }

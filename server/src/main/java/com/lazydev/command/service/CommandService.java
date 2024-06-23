@@ -34,6 +34,7 @@ public class CommandService {
     OS os = factory.getOS(pc.getOs().toLowerCase());
     switch (command) {
       case "update":
+        pcService.setPCIsUpdate(pcId, true);
         command = os.updateCommand();
         break;
       case "poweroff":
@@ -46,8 +47,11 @@ public class CommandService {
         throw new IllegalArgumentException("Wrong command type:" + command);
     }
     String url = "http://" + pc.getIp() + ":9876/command?cmd={command}";
-    System.out.println(url);
-    return this.restTemplate.getForObject(url, String.class, command);
+    String result = this.restTemplate.getForObject(url, String.class, command);
+    if (pcService.findById(pcId).getIsUpdate()) {
+      pcService.setPCIsUpdate(pcId, false);
+    }
+    return result;
   }
 
   @Transactional
