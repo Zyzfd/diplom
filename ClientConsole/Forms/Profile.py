@@ -16,7 +16,7 @@ class Profile(npyscreen.ActionPopup):
             if len(self.myPassword.value) < 6:
                 flag = False
                 npyscreen.notify_confirm("The length of password must be more than 6 characters", title="Warning", wrap=True, wide=False, editw=1)
-            if len(self.myAgainPassword.value) < 6:
+            if len(self.myAgainPassword.value) > 0 and len(self.myAgainPassword.value) < 6:
                 flag = False
                 npyscreen.notify_confirm("The length of password must be more than 6 characters", title="Warning",
                                          wrap=True, wide=False, editw=1)

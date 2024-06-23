@@ -43,7 +43,8 @@ class ApiBackConnection(IBackConnect):
         try:
             async with ClientSession() as session:
                 async with await session.get(f"{self.address}/command/",
-                                             params={"command": "getApplications", "pcId": id}) as response:
+                                             params={"command": "getApplications", "pcId": id},
+                                             headers={"content-type": 'application/json'}) as response:
                     content = await response.json()
                     return content['result']
         except Exception as e:
@@ -53,7 +54,8 @@ class ApiBackConnection(IBackConnect):
         try:
             async with ClientSession() as session:
                 async with await session.get(f"{self.address}/command/",
-                                             params={"command": "update", "pcId": id}) as response:
+                                             params={"command": "update", "pcId": id},
+                                             headers={"content-type": 'application/json'}) as response:
                     content = await response.json()
                     return content['result']
         except Exception as e:
@@ -63,7 +65,8 @@ class ApiBackConnection(IBackConnect):
         try:
             async with ClientSession() as session:
                 async with await session.get(f"{self.address}/command/",
-                                             params={"command": "poweroff", "pcId": id}) as response:
+                                             params={"command": "poweroff", "pcId": id},
+                                             headers={"content-type": 'application/json'}) as response:
                     content = await response.json()
                     return content
         except Exception as e:
@@ -73,7 +76,8 @@ class ApiBackConnection(IBackConnect):
         try:
             async with ClientSession() as session:
                 async with await session.get(f"{self.address}/command/custom",
-                                             params={"command": cmd, "pcId": id, "userId": user}) as response:
+                                             params={"command": cmd, "pcId": id, "userId": user},
+                                             headers={"content-type": 'application/json'}) as response:
                     content = await response.json()
                     return content['result']
         except Exception as e:
@@ -83,7 +87,7 @@ class ApiBackConnection(IBackConnect):
         try:
             decoder = Decoder()
             async with ClientSession() as session:
-                async with await session.get(f"{self.address}/user/login",
+                async with await session.post(f"{self.address}/user/login",
                                              data=json.dumps({"login": login, "password": password},
                                                              ensure_ascii=False),
                                               headers={"content-type": 'application/json'}) as response:

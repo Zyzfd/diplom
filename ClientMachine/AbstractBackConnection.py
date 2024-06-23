@@ -6,7 +6,7 @@ class AbstractBackConnection:
 
     machine_data = AbstractPc()
 
-    def __init__(self):
+    def __init__(self, conf, pc):
         pass
 
     def health_check(self, request):

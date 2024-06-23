@@ -14,14 +14,15 @@ class PdfExport(AbstractFileExport):
         widths = self.sizeCells(pcs)
 
         row_height = pdf.font_size * 1.5
-
-        pdf.cell(txt=title)
-        pdf.ln(row_height * spacing)
+        titles = title.split("\n")
+        for x in titles:
+            pdf.cell(txt=x)
+            pdf.ln(row_height * spacing)
 
         for row in pcs:
             col = 0
             for item in row:
-                pdf.cell(w=widths[col] * 2.5, h=row_height * spacing,
+                pdf.cell(w=widths[col] * 2.7, h=row_height * spacing,
                          txt=item, border=1)
                 col += 1
             pdf.ln(row_height * spacing)

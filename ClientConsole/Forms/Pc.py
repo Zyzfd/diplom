@@ -1,3 +1,5 @@
+import asyncio
+
 import npyscreen
 
 from Forms.InputBox import InputBox
@@ -52,7 +54,7 @@ class Pc(npyscreen.FormBaseNewWithMenus):
     def update(self):
         try:
             self.Response.values += ["cmd: update"]
-            self.Response.values += [f"response: "]
+            self.Response.values += [f"update start"]
             mid = self.parentApp.bl.runUpdate(self.id)
             self.Response.values += mid.splitlines()
             self.Response.display()

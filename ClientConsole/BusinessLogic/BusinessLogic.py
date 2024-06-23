@@ -198,6 +198,6 @@ class BusinessLogic(IBusinessLogic):
                 data.append([pc.getName(),
                              pc.getMacAddres(),
                              datetime.strftime(pc.getDateRegistration(), "%d-%m-%Y")])
-            exporter.export(path, data, f"Day: {start} --- Count: {len(pcs)}")
+            exporter.export(path, data, f"Day: {start}\nTotal count: {len(pcs)}")
         except Exception as e:
             raise Exception(f"Export error: {e}")

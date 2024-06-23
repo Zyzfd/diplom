@@ -17,6 +17,7 @@ class PcDataDecoder(AbstractDecoder):
             json_dict.get('mac'),
             json_dict.get('os'),
             datetime.strptime(json_dict.get('registrationDate'), "%d-%m-%Y"),
+            json_dict.get('isUpdate'),
             json_dict.get('alive'),
         )
 
