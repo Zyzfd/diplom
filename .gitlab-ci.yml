@@ -57,6 +57,7 @@ buildImageServer:
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
+      --build-arg "DEBUG=false"
     - cp -rv /app/app.jar $CI_PROJECT_DIR/
     - echo "${CI_JOB_ID}" > BUILD_IMAGE_SERVER_JOB_ID.txt
   artifacts:

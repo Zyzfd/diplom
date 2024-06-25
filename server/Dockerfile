@@ -25,10 +25,12 @@ COPY --from=build /home/app/target/server-0.0.1-SNAPSHOT.jar app.jar
 ARG DB_URL=jdbc:postgresql://109.197.199.134:5432/lazydev
 ARG DB_USER=postgres
 ARG DB_PASSWORD=gAiCyfGGv5TywE
+ARG DEBUG=true
 
 CMD java -jar /app/app.jar --spring.datasource.username=$DB_USER \
   --spring.datasource.password=$DB_PASSWORD \
   --spring.datasource.url=$DB_URL \
   --spring.jpa.hibernate.ddl-auto=update \
   --spring.application.name=server \
-  --spring.jpa.properties.hibernate.jdbc.lob.non_contextual_creation=true
+  --spring.jpa.properties.hibernate.jdbc.lob.non_contextual_creation=true \
+  --debug=$DEBUG

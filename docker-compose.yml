@@ -16,9 +16,9 @@ services:
     build:
       context: server
       args:
-        DB_URL: jdbc:postgresql://192.168.0.107:5433/lazydev
+        DB_URL: jdbc:postgresql://postgres:5432/lazydev
         DB_USER: postgres
-        DB_PASSWORD: gAiCyfGGv5TywE
+        DB_PASSWORD: postgres
     image: registry.zyzf.space/root/remote-administration:server-latest
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/lazydev

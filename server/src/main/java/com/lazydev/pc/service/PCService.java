@@ -8,8 +8,15 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestTemplate;
 
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCAlivenessDto;
@@ -19,16 +26,21 @@ import com.lazydev.pc.repository.MacNotFoundException;
 import com.lazydev.pc.repository.PCNotFoundException;
 import com.lazydev.pc.repository.PCRegistrationRepository;
 import com.lazydev.pc.repository.PCRepository;
+import com.lazydev.user.model.User;
+import com.lazydev.user.service.UserService;
 import com.lazydev.util.validation.ValidatorUtil;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 
 @Service
+@Log4j2
 @RequiredArgsConstructor
 public class PCService {
   private final PCRepository pcRepository;
   private final PCRegistrationRepository pcRegistrationRepository;
+  private final UserService userService;
   private final ValidatorUtil validatorUtil;
 
   static volatile Boolean findingAlive = true;
@@ -56,6 +68,35 @@ public class PCService {
   @Transactional
   public PC createPC(PC pc) {
     pc.setRegistrationDate(new Date());
+
+    String url = "https://mail.remote-administration.zyzf.space/send-message";
+    RestTemplate restTemplate = new RestTemplate();
+
+    HttpHeaders headers = new HttpHeaders();
+    headers.setContentType(MediaType.APPLICATION_JSON);
+    String requestBody = "{\"name\": \"" + pc.getName() + "\", \"emails\": [";
+
+    List<User> users = userService.getUsersByNotify(true);
+    for (int i = 0; i < users.size(); i++) {
+      requestBody += "\"" + users.get(i).getEmail() + "\"";
+      if (i < users.size() - 1) {
+        requestBody += ",";
+      }
+    }
+    requestBody += "]}";
+
+    log.debug(requestBody);
+    HttpEntity<String> requestEntity = new HttpEntity<>(requestBody, headers);
+    ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, requestEntity, String.class);
+
+    if (response.getStatusCode() == HttpStatus.OK) {
+      System.out.println("Request Successful");
+      log.debug("Sended email for new registered PC");
+    } else {
+      System.out.println("Request Failed");
+      log.debug("Email didn't sended properly for new registered PC");
+    }
+
     validatorUtil.validate(pc);
     return pcRepository.save(pc);
   }
@@ -136,9 +177,9 @@ public class PCService {
         } else {
           pcRegistrations.forEach(pcRegistration -> {
             if (pc.getId() == pcRegistration.getPc().getId()) {
-                if (pcRegistration.getAlive()) {
-                  lastRegister.add(pcRegistration);
-                }
+              if (pcRegistration.getAlive()) {
+                lastRegister.add(pcRegistration);
+              }
             }
           });
           lastTime = lastRegister.getLast().getDateTime().atZone(ZoneId.systemDefault()).toInstant();
