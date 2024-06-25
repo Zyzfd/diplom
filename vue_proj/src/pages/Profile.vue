@@ -40,7 +40,8 @@ const specialChar = helpers.withMessage(
             form:{
                 email: '',
                 password: '',
-                anotherPassword: ''
+                anotherPassword: '',
+                checked: localStorage.getItem("notify")
             }
         }
     },
@@ -65,13 +66,16 @@ const specialChar = helpers.withMessage(
         },
         async updateUser(event){
             event.preventDefault();
+            console.log(this.form.checked);
             try {
                 const response = await axios.put(this.URL + '/user/update', {
                     email: this.form.email,
                     login: this.login,
                     password: this.form.password,
                     anotherPassword: this.form.anotherPassword,
+                    notify: this.form.checked
                 });
+                localStorage.setItem("notify", response.data.notify);
                 console.log('Обновление пользователя прошло успешно', response);
                 alert('Данные пользователя успешно обновлены');
             } catch (error) {
@@ -113,6 +117,10 @@ const specialChar = helpers.withMessage(
                     <div class="error-msg text-danger">{{ error.$message }}</div>
                 </div>
             </div>
+            <div class="d-flex flex-row mx-1 my-2">
+                <h2>Получать уведомления:&nbsp;</h2>
+                <input type="checkbox" id="large-checkbox" v-model="form.checked" class="large-checkbox mt-2">
+            </div>
             <div class="mx-1 my-2">
                 <h2>Чтобы применить изменения</h2>
                 <h2>нужно ввести действующий</h2>
@@ -140,5 +148,10 @@ const specialChar = helpers.withMessage(
             flex-direction: column;
             justify-content: center;
             align-items: center;
+    }
+    
+    .large-checkbox {
+        width: 25px;
+        height: 25px;
     }
 </style>

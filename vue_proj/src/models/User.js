@@ -4,5 +4,6 @@ export default class User {
         this.login = data?.login;
         this.password = data?.password;
         this.email = data?.email;
+        this.notify = data?.notify;
     }
 }

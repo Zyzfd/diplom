@@ -34,8 +34,10 @@ export default {
                     login: this.form.login,
                     password: this.form.password
                 });
+                localStorage.setItem("email", response.data.email);
                 localStorage.setItem("userLogin", response.data.login);
                 localStorage.setItem("userId", response.data.id);
+                localStorage.setItem("notify", response.data.notify);
                 this.sendCode(response.data.email);
                 console.log('1 этап аутентификации прошел успешно', response);
             } catch (error) {
