@@ -75,7 +75,8 @@ export default {
                         login: this.form.login,
                         password: this.form.password,
                         email: this.form.email,
-                        anotherPassword: this.form.passwordconf
+                        anotherPassword: this.form.passwordconf,
+                        notify: false
                     });
                     console.log('Регистрация прошла успешно', response);
                     this.toLogin();
