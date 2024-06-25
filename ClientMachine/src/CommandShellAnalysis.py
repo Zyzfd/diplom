@@ -15,6 +15,8 @@ class CommandShellAnalysis(IAnalysis):
                 return "Arch"
             if "debian" in os_id.lower():
                 return "Debian"
+            if "gentoo" in os_id.lower():
+                return "Calculate"
     def run_command(self,cmd, codec):
         result = subprocess.run(cmd, shell=True,
                                 stdout=subprocess.PIPE,
