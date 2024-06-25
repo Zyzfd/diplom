@@ -16,7 +16,7 @@ import lombok.extern.log4j.Log4j2;
 @RequiredArgsConstructor
 @RestController
 @Log4j2
-public class PCRegistrationController {
+public class PCRegisterController {
   private final PCService pcService;
 
   @PostMapping("/")

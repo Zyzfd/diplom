@@ -35,7 +35,7 @@ public class UserService {
   }
 
   @Transactional
-  public User editUser(String login, String password, String email, String newPassword, Boolean notify) {
+  public User updateUser(String login, String password, String email, String newPassword, Boolean notify) {
     User user = userRepository.findOneByLoginIgnoreCase(login).orElseThrow(() -> new LoginNotFoundException(login));
     if (!Objects.equals(PasswordEncoder.decrypt(user.getPassword()), password)) {
       throw new LoginPasswordFailedException(login, password);
