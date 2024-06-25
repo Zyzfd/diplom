@@ -3,6 +3,7 @@ from AbstractConfigure import AbstractConfigure
 from CommandShellAnalysis import CommandShellAnalysis
 from DebianPc import DebianPc
 from MintPc import MintPc
+from CalculatePc import CalculatePc
 from RestApiBackConnection import RestApi
 from JsonConfigure import JsonConfigure
 from WinPc import WinPc
@@ -28,6 +29,8 @@ if __name__ == "__main__":
         pc = DebianPc(conf)
     elif checkOS.SetPlatform() == "Arch":
         pc = DebianPc(conf)
+    elif checkOS.SetPlatform() == "Calculate":
+        pc = CalculatePc(conf)
     if pc is None:
         print("Unknown OS")
         exit()

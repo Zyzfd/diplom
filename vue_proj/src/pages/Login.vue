@@ -5,7 +5,7 @@ export default {
     data(){
         return{
             URL: "https://api.remote-administration.zyzf.space",
-            URL2: "http://localhost:3000",
+            URL2: "https://mail.remote-administration.zyzf.space",
             form:{
                 login: '',
                 password: '',

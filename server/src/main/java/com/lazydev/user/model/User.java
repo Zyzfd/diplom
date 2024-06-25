@@ -2,6 +2,7 @@ package com.lazydev.user.model;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -40,14 +41,21 @@ public class User {
   @Setter
   private String email;
 
+  @Column(nullable = false, length = 64)
+  @NotNull
+  @Getter
+  @Setter
+  private Boolean notify;
+
   public User(String login, String password) {
-    this(login, password, "");
+    this(login, password, "", false);
   }
 
-  public User(String login, String password, String email) {
+  public User(String login, String password, String email, Boolean notify) {
     this.login = login;
     this.password = password;
     this.email = email;
+    this.notify = notify;
   }
 
   @Override

@@ -7,5 +7,6 @@ export default class Computer {
         this.mac = data?.mac;
         this.os = data?.os;
         this.registrationDate = data?.registrationDate;
+        this.isUpdate = data?.isUpdate;
     }
 }

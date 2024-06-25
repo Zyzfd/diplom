@@ -15,11 +15,14 @@ public class UserDto {
   private String email;
   @Getter
   private String anotherPassword;
+  @Getter
+  private Boolean notify;
 
   public UserDto(User user) {
     this.login = user.getLogin();
     this.password = user.getPassword();
     this.email = user.getEmail();
     this.anotherPassword = user.getPassword();
+    this.notify = user.getNotify();
   }
 }

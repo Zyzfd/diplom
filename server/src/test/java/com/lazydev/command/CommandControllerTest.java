@@ -92,6 +92,7 @@ class CommandControllerTest {
     MvcResult result = request(
         "http://localhost:8080/command/?command=update&pcId=" + pcs.get(0).getId());
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
+    assertThat(result.getResponse().getContentType()).isEqualTo("application/json");
 
     pcRegistrationRepository.deleteAll();
     pcRepository.deleteAll();
@@ -115,6 +116,7 @@ class CommandControllerTest {
     MvcResult result = request(
         "http://localhost:8080/command/?command=poweroff&pcId=" + pcs.get(0).getId());
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
+    assertThat(result.getResponse().getContentType()).isEqualTo("application/json");
 
     pcRegistrationRepository.deleteAll();
     pcRepository.deleteAll();
@@ -138,6 +140,7 @@ class CommandControllerTest {
     MvcResult result = request(
         "http://localhost:8080/command/?command=getApplications&pcId=" + pcs.get(0).getId());
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
+    assertThat(result.getResponse().getContentType()).isEqualTo("application/json");
 
     pcRegistrationRepository.deleteAll();
     pcRepository.deleteAll();
@@ -161,6 +164,7 @@ class CommandControllerTest {
     MvcResult result = request(
         "http://localhost:8080/command/custom?command=ls&pcId=" + pcs.get(0).getId() + "&userId=1");
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
+    assertThat(result.getResponse().getContentType()).isEqualTo("application/json");
 
     pcRegistrationRepository.deleteAll();
     pcRepository.deleteAll();

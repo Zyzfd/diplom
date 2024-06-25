@@ -75,7 +75,8 @@ class PCRegistrationControllerTest {
 
     assertThat(pc)
         .isEqualTo(
-            new PC(pc.getId(), "name", "192.168.0.1", "00:00:00:00:00:00", "Debian", true, pc.getRegistrationDate()));
+            new PC(pc.getId(), "name", "192.168.0.1", "00:00:00:00:00:00", "Debian", true, pc.getRegistrationDate(),
+                pc.getIsUpdate()));
 
     List<PCRegistration> pcRegistrations = pcRegistrationRepository.findByPc(pc);
 
