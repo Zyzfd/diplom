@@ -56,7 +56,7 @@ class UserControllerTest {
         .contentType(MediaType.APPLICATION_JSON)
         .accept(MediaType.APPLICATION_JSON)
         .content(
-            "{\"login\": \"login\", \"email\": \"email@email.com\", \"password\": \"password\", \"anotherPassword\": \"password\"}"))
+            "{\"login\": \"login\", \"email\": \"email@email.com\", \"password\": \"password\", \"anotherPassword\": \"password\", \"notify\": false}"))
         .andExpect(status().is2xxSuccessful())
         .andReturn();
   }
@@ -119,7 +119,7 @@ class UserControllerTest {
         .contentType(MediaType.APPLICATION_JSON)
         .accept(MediaType.APPLICATION_JSON)
         .content(
-            "{\"login\": \"login\", \"email\": \"email@email.com1\", \"password\": \"password\", \"anotherPassword\": \"password1\"}"))
+            "{\"login\": \"login\", \"email\": \"email@email.com1\", \"password\": \"password\", \"anotherPassword\": \"password1\", \"notify\": false}"))
         .andExpect(status().is2xxSuccessful())
         .andReturn();
 
