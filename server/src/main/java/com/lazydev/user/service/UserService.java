@@ -30,6 +30,11 @@ public class UserService {
   }
 
   @Transactional
+  public List<User> getUsersByNotify(Boolean notify) {
+    return userRepository.findByNotify(notify);
+  }
+
+  @Transactional
   public Optional<User> findByLogin(String login) {
     return userRepository.findOneByLoginIgnoreCase(login);
   }
