@@ -40,12 +40,14 @@ public class UserController {
   @PostMapping("/create")
   public User createUser(@RequestBody @Valid UserDto user) {
     log.debug("Create user: {}", user);
-    return userService.createUser(user.getLogin(), user.getPassword(), user.getEmail(), user.getAnotherPassword());
+    return userService.createUser(user.getLogin(), user.getPassword(), user.getEmail(), user.getAnotherPassword(),
+        user.getNotify());
   }
 
   @PutMapping("/update")
   public User updateUser(@RequestBody @Valid UserDto user) {
     log.debug("Update user: {}", user);
-    return userService.editUser(user.getLogin(), user.getPassword(), user.getEmail(), user.getAnotherPassword());
+    return userService.editUser(user.getLogin(), user.getPassword(), user.getEmail(), user.getAnotherPassword(),
+        user.getNotify());
   }
 }
