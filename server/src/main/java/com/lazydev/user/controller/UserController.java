@@ -47,7 +47,7 @@ public class UserController {
   @PutMapping("/update")
   public User updateUser(@RequestBody @Valid UserDto user) {
     log.debug("Update user: {}", user);
-    return userService.editUser(user.getLogin(), user.getPassword(), user.getEmail(), user.getAnotherPassword(),
+    return userService.updateUser(user.getLogin(), user.getPassword(), user.getEmail(), user.getAnotherPassword(),
         user.getNotify());
   }
 }
