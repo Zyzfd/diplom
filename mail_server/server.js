@@ -40,6 +40,36 @@ app.post('/send-code', (req, res) => {
   });
 });
 
+app.post('/send-message', (req, res) => {
+  const { emails, name } = req.body;
+
+  const uniqueEmails = [...new Set(emails)];
+
+  const invalidEmails = uniqueEmails.filter(email => !/\S+@\S+\.\S+/.test(email));
+  if (invalidEmails.length > 0) {
+    return res.status(400).send('Некорректные адреса электронной почты: ' + invalidEmails.join(', '));
+  }
+
+  uniqueEmails.forEach(email => {
+    const mailOptions = {
+      from: 'remote-administration@zyzf.space',
+      to: email,
+      subject: 'LazyDev',
+      text: 'В систему был добавлен компьютер ' + name
+    };
+
+    transporter.sendMail(mailOptions, (error, info) => {
+      if (error) {
+        console.error('Ошибка при отправке письма: ' + error.message);
+      } else {
+        console.log('Сообщение успешно отправлено: ' + info.response);
+      }
+    });
+  });
+
+  res.status(200).send('Сообщения отправлены.');
+});
+
 const PORT = 3000;
 app.listen(PORT, () => {
   console.log(`Сервер запущен на порту ${PORT}`);
