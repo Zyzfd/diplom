@@ -1,6 +1,6 @@
 {
-  "name": "MainPc",
-  "ip/url": "http://localhost:8080",
+  "name": "ZyzfPc",
+  "ip/url": "https://api.remote-administration.zyzf.space",
   "port_machine": "9876",
-  "adapter": "enp42s0"
+  "adapter": "wlp41s0"
 }
