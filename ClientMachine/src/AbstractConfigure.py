@@ -1,5 +1,6 @@
 class AbstractConfigure:
     address = "../"
+
     def ParseName(self):
         pass
 
@@ -12,3 +13,5 @@ class AbstractConfigure:
     def ParseAdapter(self):
         pass
 
+    def ParseGroup(self):
+        pass

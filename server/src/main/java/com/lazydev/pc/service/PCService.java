@@ -20,9 +20,11 @@ import org.springframework.web.client.RestTemplate;
 
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCAlivenessDto;
+import com.lazydev.pc.model.PCGroup;
 import com.lazydev.pc.model.PCRegisterDto;
 import com.lazydev.pc.model.PCRegistration;
 import com.lazydev.pc.repository.MacNotFoundException;
+import com.lazydev.pc.repository.PCGroupRepository;
 import com.lazydev.pc.repository.PCNotFoundException;
 import com.lazydev.pc.repository.PCRegistrationRepository;
 import com.lazydev.pc.repository.PCRepository;
@@ -40,6 +42,7 @@ import lombok.extern.log4j.Log4j2;
 public class PCService {
   private final PCRepository pcRepository;
   private final PCRegistrationRepository pcRegistrationRepository;
+  private final PCGroupRepository pcGroupRepository;
   private final UserService userService;
   private final ValidatorUtil validatorUtil;
 
@@ -63,6 +66,11 @@ public class PCService {
   @Transactional
   public List<PC> findAvaliblePCs() {
     return pcRepository.findAvaliblePCs();
+  }
+
+  @Transactional
+  public List<PCGroup> findAllPCsByGroups() {
+    return pcGroupRepository.findAll();
   }
 
   @Transactional
@@ -200,11 +208,13 @@ public class PCService {
     Optional<PC> currentPcOpt = pcRepository.findOneByMacIgnoreCase(pcRegisterDto.getMac());
     if (currentPcOpt.isEmpty()) {
       currentPc = createPC(
-          new PC(pcRegisterDto.getName(), pcRegisterDto.getIp(), pcRegisterDto.getMac(), pcRegisterDto.getOs(), true));
+          new PC(pcRegisterDto.getName(), pcRegisterDto.getIp(), pcRegisterDto.getMac(), pcRegisterDto.getOs(), true,
+              pcGroupRepository.findPCGroupByName(pcRegisterDto.getPcGroup())));
     } else {
       currentPc = currentPcOpt.get();
       updatePC(new PC(currentPc.getId(), pcRegisterDto.getName(), pcRegisterDto.getIp(), pcRegisterDto.getMac(),
-          pcRegisterDto.getOs(), true, currentPc.getRegistrationDate(), currentPc.getIsUpdate()));
+          pcRegisterDto.getOs(), true, currentPc.getRegistrationDate(), currentPc.getIsUpdate(),
+          pcGroupRepository.findPCGroupByName(pcRegisterDto.getPcGroup())));
     }
     PCRegistration pcRegistration = new PCRegistration(currentPc, LocalDateTime.now(), true);
     validatorUtil.validate(pcRegistration);

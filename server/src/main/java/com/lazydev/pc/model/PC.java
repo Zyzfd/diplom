@@ -74,13 +74,20 @@ public class PC {
   @Setter
   private Boolean isUpdate;
 
-  public PC(String name, String ip, String mac, String os, Boolean alive) {
+  @Column(nullable = false)
+  @NotNull
+  @Getter
+  @Setter
+  private PCGroup pcGroup;
+
+  public PC(String name, String ip, String mac, String os, Boolean alive, PCGroup pcGroup) {
     this.name = name;
     this.ip = ip;
     this.mac = mac;
     this.os = os;
     this.alive = alive;
     this.isUpdate = false;
+    this.pcGroup = pcGroup;
   }
 
   @Override
@@ -95,11 +102,12 @@ public class PC {
         Objects.equals(ip, pc.ip) &&
         Objects.equals(mac, pc.mac) &&
         Objects.equals(os, pc.os) &&
-        Objects.equals(registrationDate, pc.registrationDate);
+        Objects.equals(registrationDate, pc.registrationDate) &&
+        Objects.equals(pcGroup, pc.pcGroup);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, name, ip, mac, os, registrationDate);
+    return Objects.hash(id, name, ip, mac, os, registrationDate, pcGroup);
   }
 }

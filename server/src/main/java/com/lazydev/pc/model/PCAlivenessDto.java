@@ -32,6 +32,9 @@ public class PCAlivenessDto {
   private Boolean isUpdate;
   @Getter
   @Setter
+  private PCGroup pcGroup;
+  @Getter
+  @Setter
   private Long aliveTime;
 
   public PCAlivenessDto(PC pc) {
@@ -43,6 +46,7 @@ public class PCAlivenessDto {
     this.alive = pc.getAlive();
     this.registrationDate = pc.getRegistrationDate();
     this.isUpdate = pc.getIsUpdate();
+    this.pcGroup = pc.getPcGroup();
     this.aliveTime = (long) 0;
   }
 }

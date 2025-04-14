@@ -1,17 +1,22 @@
-from AbstractPc import AbstractPc
-import subprocess
 import re
+import subprocess
+
+from AbstractPc import AbstractPc
 
 
 class WinPc(AbstractPc):
     def run_command(self, cmd, context="C:\\", going=False):
         if going:
             cmd += f" & {self._goingCommand}"
-        result = subprocess.run(cmd, shell=True,
-                                stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE,
-                                cwd=context,
-                                text=True, encoding=self._codec)
+        result = subprocess.run(
+            cmd,
+            shell=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=context,
+            text=True,
+            encoding=self._codec,
+        )
         return result.stderr + result.stdout
 
     def __init__(self, conf):
@@ -23,18 +28,31 @@ class WinPc(AbstractPc):
 
         self.__Name_Pc = conf.ParseName()
 
-        result = self.run_command(
-            f'netsh interface ip show config name="{conf.ParseAdapter()}" | findstr /i "IP-"').rstrip().split(" ")[-1]
-        checkIp = re.search(r'\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}', result.replace(".", "-"))
-        if (checkIp is None):
+        result = (
+            self.run_command(
+                f'netsh interface ip show config name="{conf.ParseAdapter()}" | findstr /i "IP-"'
+            )
+            .rstrip()
+            .split(" ")[-1]
+        )
+        checkIp = re.search(
+            r"\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}", result.replace(".", "-")
+        )
+        if checkIp is None:
             print(f"Check network adapter:{conf.ParseAdapter()} !!!")
             exit()
 
         self.__ip = result
 
-        self.__mac_Address = self.run_command(f'getmac /V | findstr "{conf.ParseAdapter()}"').rsplit()[-2]
+        self.__mac_Address = self.run_command(
+            f'getmac /V | findstr "{conf.ParseAdapter()}"'
+        ).rsplit()[-2]
 
-        result = self.run_command('systeminfo | findstr /i "windows "').splitlines()[0].split()
+        result = (
+            self.run_command('systeminfo | findstr /i "windows "')
+            .splitlines()[0]
+            .split()
+        )
         index = result.index("Windows")
         res = ""
         while index < len(result):
@@ -42,6 +60,8 @@ class WinPc(AbstractPc):
             index += 1
 
         self.__os = res
+
+        self.__group = conf.ParseGroup()
 
     def getStartPath(self):
         return self._start_path
@@ -61,5 +81,14 @@ class WinPc(AbstractPc):
     def getOs(self):
         return self.__os
 
+    def getGroup(self):
+        return self.__group
+
     def getData(self):
-        return {"name": self.__Name_Pc, "ip": self.__ip, "mac": self.__mac_Address, "os": self.__os}
+        return {
+            "name": self.__Name_Pc,
+            "ip": self.__ip,
+            "mac": self.__mac_Address,
+            "os": self.__os,
+            "pcgroup": self.__group,
+        }
