@@ -54,7 +54,7 @@ class PCRegistrationControllerTest {
     registry.add("spring.jpa.generate-ddl", () -> true);
   }
 
-  String pcJson = "{\"name\": \"name\", \"ip\": \"192.168.0.1\", \"mac\": \"00:00:00:00:00:00\", \"os\": \"Debian\", \"alive\": true}";
+  String pcJson = "{\"name\": \"name\", \"ip\": \"192.168.0.1\", \"mac\": \"00:00:00:00:00:00\", \"os\": \"Debian\", \"alive\": true, \"pcgroup\": \"group1\"}";
 
   @SneakyThrows
   MvcResult requestRegisterPc() {
@@ -76,7 +76,7 @@ class PCRegistrationControllerTest {
     assertThat(pc)
         .isEqualTo(
             new PC(pc.getId(), "name", "192.168.0.1", "00:00:00:00:00:00", "Debian", true, pc.getRegistrationDate(),
-                pc.getIsUpdate()));
+                pc.getIsUpdate(), pc.getPcGroup()));
 
     List<PCRegistration> pcRegistrations = pcRegistrationRepository.findByPc(pc);
 

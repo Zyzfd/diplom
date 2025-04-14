@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -74,10 +75,10 @@ public class PC {
   @Setter
   private Boolean isUpdate;
 
-  @Column(nullable = false)
   @NotNull
   @Getter
   @Setter
+  @ManyToOne
   private PCGroup pcGroup;
 
   public PC(String name, String ip, String mac, String os, Boolean alive, PCGroup pcGroup) {

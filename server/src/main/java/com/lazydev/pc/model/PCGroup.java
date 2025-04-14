@@ -5,9 +5,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+
+import java.util.List;
 import java.util.Objects;
 
 import lombok.AllArgsConstructor;
@@ -31,6 +34,9 @@ public class PCGroup {
   @Getter
   @Setter
   private String name;
+
+  @OneToMany(mappedBy = "pcGroup")
+  private List<PC> pcs;
 
   public PCGroup(String name) {
     this.name = name;

@@ -25,6 +25,8 @@ import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import org.testcontainers.utility.DockerImageName;
 
 import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCGroup;
+import com.lazydev.pc.repository.PCGroupRepository;
 import com.lazydev.pc.repository.PCRegistrationRepository;
 import com.lazydev.pc.repository.PCRepository;
 
@@ -43,6 +45,9 @@ class StatisticControllerTest {
 
   @Autowired
   private PCRegistrationRepository pcRegistrationRepository;
+
+  @Autowired
+  private PCGroupRepository pcGroupRepository;
 
   @Container
   private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
@@ -94,6 +99,19 @@ class StatisticControllerTest {
             + LocalDate.now().format(formatter));
 
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
+  }
+
+  @Test
+  @SneakyThrows
+  void getAllPCsByGroupsTest() {
+    List<PCGroup> pcGroups = pcGroupRepository.findAll();
+    MvcResult result = request("http://localhost:8080/statistic/groups");
+
+    assertThat(result.getResponse().getContentAsString())
+        .isEqualTo(new ObjectMapper().writeValueAsString(pcGroups));
 
     pcRegistrationRepository.deleteAll();
     pcRepository.deleteAll();
