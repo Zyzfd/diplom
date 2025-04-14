@@ -223,18 +223,18 @@ tests:
 #       when: on_success
 #       allow_failure: false
 #
-# buildClientMachineDeb:
-#   stage: buildRelease
-#   image: debian:stable
-#   script:
-#     - ClientMachine/build-deb.sh
-#     - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
-#   artifacts:
-#     paths:
-#       - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
-#       - BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
-#   only:
-#     - main
+buildClientMachineDeb:
+  stage: buildRelease
+  image: debian:stable
+  script:
+    - ClientMachine/build-deb.sh
+    - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
+  artifacts:
+    paths:
+      - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+      - BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
+  only:
+    - main
 
 release:
   stage: release
