@@ -12,5 +12,5 @@ import org.springframework.stereotype.Repository;
 public interface UserRepository extends JpaRepository<User, Long> {
   public Optional<User> findOneByLoginIgnoreCase(String login);
 
-  public List<User> findByNotify(Boolean notify);
+  // public List<User> findByNotify(Boolean notify);
 }

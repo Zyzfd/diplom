@@ -55,7 +55,7 @@ class StatisticControllerTest {
 
   @Container
   private static final GenericContainer<?> clientMachine = new GenericContainer<>(
-      DockerImageName.parse("registry.zyzf.space/root/remote-administration:machine-test-latest"))
+      DockerImageName.parse("registry.zyzf.space/main/remote-administration:machine-test-latest"))
       .withExposedPorts(9876)
       .withAccessToHost(true).waitingFor(Wait.forHealthcheck());
 

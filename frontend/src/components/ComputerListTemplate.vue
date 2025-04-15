@@ -5,30 +5,27 @@ import axios from 'axios'
 import TreeTable from 'primevue/treetable'
 import Column from 'primevue/column'
 import Button from 'primevue/button'
-import Select from 'primevue/select'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
-import { Computers } from '@/dev/Computers'
 
 const content = ref()
+const rawdata = ref()
 const modalVisible = ref(false)
 const modalVisibleEdit = ref(false)
 const userId = ref(localStorage.getItem('userId'))
 
 onMounted(() => {
-  //if (localStorage.getItem('userId') == null) {
-  //  router.push('/login')
-  //}
+  if (localStorage.getItem('userId') == null) {
+    router.push('/login')
+  }
   updateData()
 })
 
 function updateData() {
-  //axios.get('/resource/?userId=' + userId.value).then((response) => {
-  //  content.value = response.data
-  //})
-  Computers.getTreeNodes().then(
-    (data) => (content.value = rawComputerDataToTreeTableConverter(data)),
-  )
+  axios.get('/statistic/groups').then((response) => {
+    rawdata.value = response.data
+    content.value = rawComputerDataToTreeTableConverter(response.data)
+  })
 }
 
 function rawComputerDataToTreeTableConverter(data) {
@@ -41,21 +38,23 @@ function rawComputerDataToTreeTableConverter(data) {
     convertedData.push({
       key: catNum,
       data: {
-        name: data[catNum].category,
+        id: data[catNum].id,
+        name: data[catNum].name,
         ip: '',
         os: '',
         alive: '',
       },
       children: [],
     })
-    for (let pcNum = 0; pcNum < data[catNum].items.length; pcNum++) {
+    for (let pcNum = 0; pcNum < data[catNum].pcs.length; pcNum++) {
       convertedData[catNum].children.push({
         key: catNum + '-' + pcNum,
         data: {
-          name: data[catNum].items[pcNum].name,
-          ip: data[catNum].items[pcNum].name,
-          os: data[catNum].items[pcNum].os,
-          alive: data[catNum].items[pcNum].alive,
+          id: data[catNum].pcs[pcNum].id,
+          name: data[catNum].pcs[pcNum].name,
+          ip: data[catNum].pcs[pcNum].name,
+          os: data[catNum].pcs[pcNum].os,
+          alive: data[catNum].pcs[pcNum].alive,
         },
       })
     }
@@ -63,66 +62,78 @@ function rawComputerDataToTreeTableConverter(data) {
   return convertedData
 }
 
-function createResource() {
-  axios
-    .post('/resource/create', {
-      name: newResourceName.value,
-      url: newResourceUrl.value,
-      userId: userId.value,
+function getIdsForSelectedPcs() {
+  let pcIds = []
+  content.value.forEach((group) => {
+    group.children.forEach((pc) => {
+      if (pc.key in selectedPcs.value && selectedPcs.value[pc.key].checked) {
+        pcIds.push(pc.data.id)
+      }
     })
+  })
+  return pcIds
+}
+
+async function shutdownPcs() {
+  let payload = {
+    command: 'poweroff',
+    pcIds: getIdsForSelectedPcs(),
+  }
+  axios({
+    url: '/command/batch',
+    method: 'post',
+    data: payload,
+  })
     .then((response) => {
       console.log(response)
+    })
+    .finally(() => {
       modalVisible.value = false
       updateData()
     })
 }
 
-function openUpdateModal(id) {
-  axios.get('/resource/' + id).then((response) => {
-    resource.value = response.data
-    editResourceName.value = resource.value.name
-    editResourceUrl.value = resource.value.url
-    modalVisibleEdit.value = true
+async function powerOnPcs() {
+  let payload = {
+    command: 'poweron',
+    pcIds: getIdsForSelectedPcs(),
+  }
+  axios({
+    url: '/command/batch',
+    method: 'post',
+    data: payload,
   })
-}
-
-function updateResource() {
-  axios
-    .put('/resource/', {
-      id: resource.value.id,
-      name: editResourceName.value,
-      url: editResourceUrl.value,
-      userId: userId.value,
-    })
     .then((response) => {
       console.log(response)
-      modalVisibleEdit.value = false
+    })
+    .finally(() => {
+      modalVisible.value = false
       updateData()
     })
 }
 
-function deleteResource() {
-  axios
-    .delete('/resource/delete', {
-      data: {
-        id: resource.value.id,
-        name: editResourceName.value,
-        url: editResourceUrl.value,
-        userId: userId.value,
-      },
-    })
+async function customCommandPcs() {
+  let payload = {
+    command: customCommand.value,
+    pcIds: getIdsForSelectedPcs(),
+    userId: userId.value,
+  }
+  axios({
+    url: '/command/batch/custom',
+    method: 'post',
+    data: payload,
+  })
     .then((response) => {
       console.log(response)
-      modalVisibleEdit.value = false
+    })
+    .finally(() => {
+      modalVisible.value = false
       updateData()
     })
 }
 
-const newResourceName = ref()
-const newResourceUrl = ref()
-const editResourceName = ref()
-const editResourceUrl = ref()
-const resource = ref()
+const selectedPcs = ref()
+const customCommand = ref()
 </script>
 
 <template>
@@ -136,8 +147,12 @@ const resource = ref()
       </div>
 
       <div class="main-content-table-container">
-        <TreeTable v-model:selectionKeys="selectedKey" :value="content" selectionMode="checkbox"
-          tableStyle="min-width: 50rem">
+        <TreeTable
+          v-model:selectionKeys="selectedPcs"
+          :value="content"
+          selectionMode="checkbox"
+          tableStyle="min-width: 50rem"
+        >
           <Column field="name" header="Name" expander></Column>
           <Column field="ip" header="IP"></Column>
           <Column field="os" header="OS"></Column>
@@ -147,28 +162,48 @@ const resource = ref()
     </div>
   </div>
 
-  <Dialog v-model:visible="modalVisible" modal header="Групповое действие" :style="{ width: '25rem' }">
+  <Dialog
+    v-model:visible="modalVisible"
+    modal
+    header="Групповое действие"
+    :style="{ width: '25rem' }"
+  >
     <div class="flex items-center gap-4 mb-4">
-      <Button type="button" label="Включить" @click="false"></Button>
-      <Button type="button" label="Выключить" @click="false"></Button>
+      <Button type="button" label="Включить" severity="success" @click="powerOnPcs"></Button>
+      <Button type="button" label="Выключить" severity="danger" @click="shutdownPcs"></Button>
     </div>
+    <div class="flex flex-direction-column items-center gap-4 mb-4">
+      <label for="customCommandInput" class="font-semibold">Произвольная команда</label>
+      <InputText v-model="customCommand" id="customCommandInput" autocomplete="off" />
+    </div>
+    <Button type="button" label="Исполнить" severity="warn" @click="customCommandPcs"></Button>
   </Dialog>
 
-  <Dialog v-model:visible="modalVisibleEdit" modal header="Изменить ресурс" :style="{ width: '25rem' }">
-    <div class="flex items-center gap-4 mb-4">
-      <label for="nameEdit" class="font-semibold">Название</label>
-      <InputText v-model="editResourceName" id="nameEdit" autocomplete="off" />
-    </div>
-    <div class="flex items-center">
-      <label for="urlEdit">URL</label>
-      <InputText v-model="editResourceUrl" id="urlEdit" autocomplete="off" />
-    </div>
-    <div class="flex justify-end gap-2">
-      <Button type="button" label="Закрыть" severity="secondary" @click="modalVisibleEdit = false"></Button>
-      <Button type="button" label="Удалить" severity="danger" @click="deleteResource"></Button>
-      <Button type="button" label="Сохранить" @click="updateResource"></Button>
-    </div>
-  </Dialog>
+  <!--   <Dialog -->
+  <!--     v-model:visible="modalVisibleEdit" -->
+  <!--     modal -->
+  <!--     header="Изменить ресурс" -->
+  <!--     :style="{ width: '25rem' }" -->
+  <!--   > -->
+  <!--     <div class="flex items-center gap-4 mb-4"> -->
+  <!--       <label for="nameEdit" class="font-semibold">Название</label> -->
+  <!--       <InputText v-model="editResourceName" id="nameEdit" autocomplete="off" /> -->
+  <!--     </div> -->
+  <!--     <div class="flex items-center"> -->
+  <!--       <label for="urlEdit">URL</label> -->
+  <!--       <InputText v-model="editResourceUrl" id="urlEdit" autocomplete="off" /> -->
+  <!--     </div> -->
+  <!--     <div class="flex justify-end gap-2"> -->
+  <!--       <Button -->
+  <!--         type="button" -->
+  <!--         label="Закрыть" -->
+  <!--         severity="secondary" -->
+  <!--         @click="modalVisibleEdit = false" -->
+  <!--       ></Button> -->
+  <!--       <Button type="button" label="Удалить" severity="danger" @click="deleteResource"></Button> -->
+  <!--       <Button type="button" label="Сохранить" @click="updateResource"></Button> -->
+  <!--     </div> -->
+  <!--   </Dialog> -->
 </template>
 
 <style scoped>
@@ -205,5 +240,9 @@ const resource = ref()
   display: flex;
   justify-content: space-between;
   margin-bottom: 10px;
+}
+
+.flex-direction-column {
+  flex-direction: column;
 }
 </style>

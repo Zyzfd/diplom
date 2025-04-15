@@ -1,8 +1,10 @@
 import asyncio
 import json
-from aiohttp import ClientSession, web
-from AbstractBackConnection import AbstractBackConnection
 import logging
+
+from aiohttp import ClientSession, web
+
+from AbstractBackConnection import AbstractBackConnection
 
 logging.basicConfig(
     level=logging.INFO,
@@ -20,7 +22,7 @@ class RestApi(AbstractBackConnection):
         self.address_connection = conf.ParseIp()
         print(self.address_connection)
         self.machine_data = pc
-        print("start LazyDev")
+        print("start Diplom")
         asyncio.run(self.main())
 
     async def execute(self, request):

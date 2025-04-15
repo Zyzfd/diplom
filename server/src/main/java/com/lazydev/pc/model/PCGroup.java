@@ -2,6 +2,7 @@ package com.lazydev.pc.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -12,6 +13,8 @@ import jakarta.validation.constraints.Size;
 
 import java.util.List;
 import java.util.Objects;
+
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -35,7 +38,8 @@ public class PCGroup {
   @Setter
   private String name;
 
-  @OneToMany(mappedBy = "pcGroup")
+  @OneToMany(mappedBy = "pcGroup", fetch = FetchType.EAGER)
+  @JsonManagedReference
   private List<PC> pcs;
 
   public PCGroup(String name) {

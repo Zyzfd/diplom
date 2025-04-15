@@ -77,33 +77,34 @@ public class PCService {
   public PC createPC(PC pc) {
     pc.setRegistrationDate(new Date());
 
-    String url = "https://mail.remote-administration.zyzf.space/send-message";
-    RestTemplate restTemplate = new RestTemplate();
-
-    HttpHeaders headers = new HttpHeaders();
-    headers.setContentType(MediaType.APPLICATION_JSON);
-    String requestBody = "{\"name\": \"" + pc.getName() + "\", \"emails\": [";
-
-    List<User> users = userService.getUsersByNotify(true);
-    for (int i = 0; i < users.size(); i++) {
-      requestBody += "\"" + users.get(i).getEmail() + "\"";
-      if (i < users.size() - 1) {
-        requestBody += ",";
-      }
-    }
-    requestBody += "]}";
-
-    log.debug(requestBody);
-    HttpEntity<String> requestEntity = new HttpEntity<>(requestBody, headers);
-    ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST, requestEntity, String.class);
-
-    if (response.getStatusCode() == HttpStatus.OK) {
-      System.out.println("Request Successful");
-      log.debug("Sended email for new registered PC");
-    } else {
-      System.out.println("Request Failed");
-      log.debug("Email didn't sended properly for new registered PC");
-    }
+    // String url = "https://mail.remote-administration.zyzf.space/send-message";
+    // RestTemplate restTemplate = new RestTemplate();
+    //
+    // HttpHeaders headers = new HttpHeaders();
+    // headers.setContentType(MediaType.APPLICATION_JSON);
+    // String requestBody = "{\"name\": \"" + pc.getName() + "\", \"emails\": [";
+    //
+    // List<User> users = userService.getUsersByNotify(true);
+    // for (int i = 0; i < users.size(); i++) {
+    // requestBody += "\"" + users.get(i).getEmail() + "\"";
+    // if (i < users.size() - 1) {
+    // requestBody += ",";
+    // }
+    // }
+    // requestBody += "]}";
+    //
+    // log.debug(requestBody);
+    // HttpEntity<String> requestEntity = new HttpEntity<>(requestBody, headers);
+    // ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST,
+    // requestEntity, String.class);
+    //
+    // if (response.getStatusCode() == HttpStatus.OK) {
+    // System.out.println("Request Successful");
+    // log.debug("Sended email for new registered PC");
+    // } else {
+    // System.out.println("Request Failed");
+    // log.debug("Email didn't sended properly for new registered PC");
+    // }
 
     validatorUtil.validate(pc);
     return pcRepository.save(pc);
@@ -206,15 +207,22 @@ public class PCService {
   public void register(PCRegisterDto pcRegisterDto) {
     PC currentPc;
     Optional<PC> currentPcOpt = pcRepository.findOneByMacIgnoreCase(pcRegisterDto.getMac());
+    Optional<PCGroup> currentPcGroupOpt = pcGroupRepository.findPCGroupByName(pcRegisterDto.getPcGroup());
+    PCGroup currentPcGroup;
+    if (currentPcGroupOpt.isEmpty()) {
+      currentPcGroup = pcGroupRepository.save(new PCGroup(pcRegisterDto.getPcGroup()));
+    } else {
+      currentPcGroup = currentPcGroupOpt.get();
+    }
     if (currentPcOpt.isEmpty()) {
       currentPc = createPC(
           new PC(pcRegisterDto.getName(), pcRegisterDto.getIp(), pcRegisterDto.getMac(), pcRegisterDto.getOs(), true,
-              pcGroupRepository.findPCGroupByName(pcRegisterDto.getPcGroup())));
+              currentPcGroup));
     } else {
       currentPc = currentPcOpt.get();
       updatePC(new PC(currentPc.getId(), pcRegisterDto.getName(), pcRegisterDto.getIp(), pcRegisterDto.getMac(),
           pcRegisterDto.getOs(), true, currentPc.getRegistrationDate(), currentPc.getIsUpdate(),
-          pcGroupRepository.findPCGroupByName(pcRegisterDto.getPcGroup())));
+          currentPcGroup));
     }
     PCRegistration pcRegistration = new PCRegistration(currentPc, LocalDateTime.now(), true);
     validatorUtil.validate(pcRegistration);

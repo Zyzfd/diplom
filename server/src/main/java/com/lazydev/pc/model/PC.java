@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Size;
 import java.util.Date;
 import java.util.Objects;
 
+import com.fasterxml.jackson.annotation.JsonBackReference;
 import com.fasterxml.jackson.annotation.JsonFormat;
 
 import lombok.AllArgsConstructor;
@@ -79,6 +80,7 @@ public class PC {
   @Getter
   @Setter
   @ManyToOne
+  @JsonBackReference
   private PCGroup pcGroup;
 
   public PC(String name, String ip, String mac, String os, Boolean alive, PCGroup pcGroup) {

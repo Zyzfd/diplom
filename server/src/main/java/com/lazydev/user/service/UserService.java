@@ -40,7 +40,7 @@ public class UserService {
   }
 
   @Transactional
-  public User updateUser(String login, String password, String email, String newPassword, Boolean notify) {
+  public User updateUser(String login, String password, String email, String newPassword/* , Boolean notify */) {
     User user = userRepository.findOneByLoginIgnoreCase(login).orElseThrow(() -> new LoginNotFoundException(login));
     if (!Objects.equals(PasswordEncoder.decrypt(user.getPassword()), password)) {
       throw new LoginPasswordFailedException(login, password);
@@ -54,7 +54,7 @@ public class UserService {
     if (StringUtils.hasText(email)) {
       user.setEmail(email);
     }
-    user.setNotify(notify);
+    // user.setNotify(notify);
     validatorUtil.validate(user);
     userRepository.save(user);
     return user;
@@ -72,14 +72,14 @@ public class UserService {
   }
 
   @Transactional
-  public User createUser(String login, String password, String email, String confirmPassword, Boolean notify) {
+  public User createUser(String login, String password, String email, String confirmPassword/* , Boolean notify */) {
     if (findByLogin(login).isPresent()) {
       throw new ValidationException(String.format("User '%s' already exists", login));
     }
     if (!Objects.equals(password, confirmPassword)) {
       throw new LoginPasswordFailedException(login, password);
     }
-    final User user = new User(login, PasswordEncoder.encrypt(password), email, notify);
+    final User user = new User(login, PasswordEncoder.encrypt(password), email/* , notify */);
     validatorUtil.validate(user);
     return userRepository.save(user);
   }

@@ -90,5 +90,5 @@ class WinPc(AbstractPc):
             "ip": self.__ip,
             "mac": self.__mac_Address,
             "os": self.__os,
-            "pcgroup": self.__group,
+            "pcGroup": self.__group,
         }

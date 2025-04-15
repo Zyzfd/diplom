@@ -2,5 +2,6 @@
   "name": "MainPc",
   "ip/url": "http://localhost:8080",
   "port_machine": "9876",
-  "adapter": "eth0"
+  "adapter": "eth0",
+  "group": "class1"
 }

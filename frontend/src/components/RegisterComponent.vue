@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import axios from 'axios'
+import router from '../router'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
@@ -25,7 +26,7 @@ function Register() {
       console.log(response.data)
       localStorage.setItem('userId', response.data.id)
       visible.value = false
-      router.push('/dashboard')
+      router.push('/')
     })
     .catch((error) => {
       console.log(error.response.data)
@@ -38,23 +39,51 @@ function Register() {
   <Dialog v-model:visible="visible" modal header="Регистрация" :style="{ width: '32rem' }">
     <div class="flex">
       <label for="login" class="font-semibold">Логин</label>
-      <InputText id="login" :invalid="formError" class="flex-end" autocomplete="off" v-model="formLogin" />
+      <InputText
+        id="login"
+        :invalid="formError"
+        class="flex-end"
+        autocomplete="off"
+        v-model="formLogin"
+      />
     </div>
     <div class="flex">
       <label for="email" class="font-semibold">Email</label>
-      <InputText id="email" :invalid="formError" class="flex-end" autocomplete="off" v-model="formEmail" />
+      <InputText
+        id="email"
+        :invalid="formError"
+        class="flex-end"
+        autocomplete="off"
+        v-model="formEmail"
+      />
     </div>
     <div class="flex">
       <label for="password" class="font-semibold">Пароль</label>
-      <Password :feedback="false" :invalid="formError" id="password" class="flex-end" v-model="formPassword" />
+      <Password
+        :feedback="false"
+        :invalid="formError"
+        id="password"
+        class="flex-end"
+        v-model="formPassword"
+      />
     </div>
     <div class="flex">
       <label for="passwordConfirm" class="font-semibold">Подтверждение пароля</label>
-      <Password :feedback="false" :invalid="formError" id="passwordConfirm" class="flex-end"
-        v-model="formPasswordConfirm" />
+      <Password
+        :feedback="false"
+        :invalid="formError"
+        id="passwordConfirm"
+        class="flex-end"
+        v-model="formPasswordConfirm"
+      />
     </div>
     <div class="flex items-center">
-      <Button type="button" label="Зарегистироваться" :style="{ width: '70%' }" @click="Register()"></Button>
+      <Button
+        type="button"
+        label="Зарегистироваться"
+        :style="{ width: '70%' }"
+        @click="Register()"
+      ></Button>
     </div>
     <div class="flex items-center">
       <p>Уже есть аккаунт? <Button label="Войти" variant="text" as="router-link" to="/login" /></p>
