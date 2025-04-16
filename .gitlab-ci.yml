@@ -33,7 +33,7 @@ buildTestImageServer:
       --cache=true
       --context "${CI_PROJECT_DIR}/server"
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
-      --build-arg "DOCKER_AUTH_CONFIG=$DOCKER_AUTH_CONFIG"
+      --build-arg "DOCKER_AUTH_CONFIG=${DOCKER_AUTH_CONFIG}"
       --destination "${CI_REGISTRY_IMAGE}:server-test-latest"
       --image-fs-extract-retry 5
   tags:
