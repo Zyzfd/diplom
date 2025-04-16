@@ -125,8 +125,6 @@ buildImageFrontend:
       --context "${CI_PROJECT_DIR}/frontend"
       --dockerfile "${CI_PROJECT_DIR}/frontend/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:frontend-latest"
-  tags:
-    - docker native
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
@@ -143,6 +141,8 @@ tests:
   script:
     - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
     - docker run --env-file $ENV $CI_REGISTRY_IMAGE:server-test-latest
+  tags:
+    - docker native
   rules:
     - when: always
 
