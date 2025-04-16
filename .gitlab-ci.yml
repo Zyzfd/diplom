@@ -23,8 +23,6 @@ buildTestImageClientMachine:
 
 buildTestImageServer:
   stage: buildTestImages
-  needs:
-    - job: buildTestImageClientMachine
   image:
     name: gcr.io/kaniko-project/executor:v1.14.0-debug
     entrypoint: [""]
@@ -36,6 +34,7 @@ buildTestImageServer:
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
       --build-arg "DOCKER_AUTH_CONFIG=$DOCKER_AUTH_CONFIG"
       --destination "${CI_REGISTRY_IMAGE}:server-test-latest"
+      --image-fs-extract-retry 5
   rules:
     - when: always
 
