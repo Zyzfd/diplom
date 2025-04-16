@@ -125,6 +125,8 @@ buildImageFrontend:
       --context "${CI_PROJECT_DIR}/frontend"
       --dockerfile "${CI_PROJECT_DIR}/frontend/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:frontend-latest"
+  tags:
+    - docker native
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
