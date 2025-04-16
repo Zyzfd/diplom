@@ -21,6 +21,24 @@ buildTestImageClientMachine:
   rules:
     - when: always
 
+buildTestImageServer:
+  stage: buildTestImages
+  needs:
+    - job: buildTestImageClientMachine
+  image:
+    name: gcr.io/kaniko-project/executor:v1.14.0-debug
+    entrypoint: [""]
+  script:
+    - /kaniko/executor
+      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
+      --cache=true
+      --context "${CI_PROJECT_DIR}/server"
+      --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
+      --build-arg "DOCKER_AUTH_CONFIG=$DOCKER_AUTH_CONFIG"
+      --destination "${CI_REGISTRY_IMAGE}:server-test-latest"
+  rules:
+    - when: always
+
 buildImageClientMachine:
   stage: buildImages
   needs:
@@ -117,17 +135,13 @@ tests:
   stage: test
   needs:
     - job: buildTestImageClientMachine
-  image:
-    name: gcr.io/kaniko-project/executor:v1.14.0-debug
-    entrypoint: [""]
+    - job: buildTestImageServer
+  image: docker
+  services:
+    - docker:dind
   script:
-    - /kaniko/executor
-      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
-      --cache=true
-      --context "${CI_PROJECT_DIR}/server"
-      --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
-      --build-arg "DOCKER_AUTH_CONFIG=$DOCKER_AUTH_CONFIG"
-      --no-push
+    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
+    - docker run --env-file $ENV $CI_REGISTRY_IMAGE:server-test-latest
   rules:
     - when: always
 
