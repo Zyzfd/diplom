@@ -9,7 +9,7 @@ stages:
 buildTestImageClientMachine:
   stage: buildTestImages
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
     entrypoint: [""]
   script:
     - /kaniko/executor
@@ -24,7 +24,7 @@ buildTestImageClientMachine:
 buildTestImageServer:
   stage: buildTestImages
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
     entrypoint: [""]
   script:
     - /kaniko/executor
@@ -43,7 +43,7 @@ buildImageClientMachine:
   needs:
     - job: tests
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
     entrypoint: [""]
   script:
     - /kaniko/executor
@@ -65,7 +65,7 @@ buildImageServer:
   needs:
     - job: tests
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
     entrypoint: [""]
   script:
     - /kaniko/executor
@@ -94,7 +94,7 @@ buildImageMail:
   needs:
     - job: tests
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
     entrypoint: [""]
   script:
     - /kaniko/executor
@@ -116,7 +116,7 @@ buildImageFrontend:
   needs:
     - job: tests
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
     entrypoint: [""]
   script:
     - /kaniko/executor
