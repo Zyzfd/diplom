@@ -147,27 +147,31 @@ const customCommand = ref()
       </div>
 
       <div class="main-content-table-container">
-        <TreeTable
-          v-model:selectionKeys="selectedPcs"
-          :value="content"
-          selectionMode="checkbox"
-          tableStyle="min-width: 50rem"
-        >
+        <TreeTable v-model:selectionKeys="selectedPcs" :value="content" selectionMode="checkbox"
+          tableStyle="min-width: 50rem">
           <Column field="name" header="Name" expander></Column>
           <Column field="ip" header="IP"></Column>
           <Column field="os" header="OS"></Column>
-          <Column field="alive" header="Alive"></Column>
+          <Column field="alive" header="Alive">
+            <template #body>
+              <div class="flex flex-wrap gap-2">
+                <Button type="button" icon="pi pi-search" rounded />
+                <Button type="button" icon="pi pi-pencil" rounded severity="success" />
+              </div>
+              <div v-if="slotProps.value" class="flex items-center">
+                <div>{{ slotProps.value.name }}</div>
+              </div>
+              <span v-else>
+                {{ slotProps.placeholder }}
+              </span>
+            </template>
+          </Column>
         </TreeTable>
       </div>
     </div>
   </div>
 
-  <Dialog
-    v-model:visible="modalVisible"
-    modal
-    header="Групповое действие"
-    :style="{ width: '25rem' }"
-  >
+  <Dialog v-model:visible="modalVisible" modal header="Групповое действие" :style="{ width: '25rem' }">
     <div class="flex items-center gap-4 mb-4">
       <Button type="button" label="Включить" severity="success" @click="powerOnPcs"></Button>
       <Button type="button" label="Выключить" severity="danger" @click="shutdownPcs"></Button>
