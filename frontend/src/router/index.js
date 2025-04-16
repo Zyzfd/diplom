@@ -30,9 +30,10 @@ const router = createRouter({
     //   component: () => import('../views/WebResources.vue'),
     // },
     {
-      path: '/monitoring-data',
-      name: 'monitoring-data',
-      component: () => import('../views/MonData.vue'),
+      path: '/pc/:pcId',
+      name: 'pc',
+      props: true,
+      component: () => import('../views/ComputerView.vue'),
     },
     {
       path: '/alerting-rules',

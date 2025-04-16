@@ -151,6 +151,7 @@ tests:
     DOCKER_HOST: tcp://192.168.0.100:2375/
   script:
     - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
+    - docker pull $CI_REGISTRY_IMAGE:server-test-latest
     - docker run --env-file $ENV $CI_REGISTRY_IMAGE:server-test-latest
   tags:
     - docker native

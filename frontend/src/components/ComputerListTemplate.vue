@@ -7,6 +7,7 @@ import Column from 'primevue/column'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
+import PCComponent from '@/components/PCComponent.vue'
 
 const content = ref()
 const rawdata = ref()
@@ -52,7 +53,7 @@ function rawComputerDataToTreeTableConverter(data) {
         data: {
           id: data[catNum].pcs[pcNum].id,
           name: data[catNum].pcs[pcNum].name,
-          ip: data[catNum].pcs[pcNum].name,
+          ip: data[catNum].pcs[pcNum].ip,
           os: data[catNum].pcs[pcNum].os,
           alive: data[catNum].pcs[pcNum].alive,
         },
@@ -147,23 +148,35 @@ const customCommand = ref()
       </div>
 
       <div class="main-content-table-container">
-        <TreeTable v-model:selectionKeys="selectedPcs" :value="content" selectionMode="checkbox"
-          tableStyle="min-width: 50rem">
-          <Column field="name" header="Name" expander></Column>
+        <TreeTable
+          v-model:selectionKeys="selectedPcs"
+          :value="content"
+          selectionMode="checkbox"
+          tableStyle="min-width: 50rem"
+        >
+          <Column field="name" header="Name" expander>
+            <template #body="slotProps">
+              <div v-if="slotProps.node.data.os">
+                <RouterLink :to="`/pc/${slotProps.node.data.id}`">{{
+                  slotProps.node.data.name
+                }}</RouterLink>
+              </div>
+              <div v-else>
+                {{ slotProps.node.data.name }}
+              </div>
+            </template>
+          </Column>
           <Column field="ip" header="IP"></Column>
           <Column field="os" header="OS"></Column>
-          <Column field="alive" header="Alive">
-            <template #body>
-              <div class="flex flex-wrap gap-2">
-                <Button type="button" icon="pi pi-search" rounded />
-                <Button type="button" icon="pi pi-pencil" rounded severity="success" />
+          <Column header="Alive">
+            <template #body="slotProps">
+              <div v-if="slotProps.node.data.alive" class="flex items-center">
+                <span class="pi pi-power-off" style="color: var(--p-primary-color)"></span>
               </div>
-              <div v-if="slotProps.value" class="flex items-center">
-                <div>{{ slotProps.value.name }}</div>
+              <div v-else-if="slotProps.node.data.alive === ''" class="flex items-center"></div>
+              <div v-else class="flex items-center">
+                <span class="pi pi-power-off"></span>
               </div>
-              <span v-else>
-                {{ slotProps.placeholder }}
-              </span>
             </template>
           </Column>
         </TreeTable>
@@ -171,7 +184,12 @@ const customCommand = ref()
     </div>
   </div>
 
-  <Dialog v-model:visible="modalVisible" modal header="Групповое действие" :style="{ width: '25rem' }">
+  <Dialog
+    v-model:visible="modalVisible"
+    modal
+    header="Групповое действие"
+    :style="{ width: '25rem' }"
+  >
     <div class="flex items-center gap-4 mb-4">
       <Button type="button" label="Включить" severity="success" @click="powerOnPcs"></Button>
       <Button type="button" label="Выключить" severity="danger" @click="shutdownPcs"></Button>
