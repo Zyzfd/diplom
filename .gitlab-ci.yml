@@ -132,6 +132,7 @@ buildImageFrontend:
       --context "${CI_PROJECT_DIR}/frontend"
       --dockerfile "${CI_PROJECT_DIR}/frontend/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:frontend-latest"
+      --build-arg "VITE_API_URL=${VITE_API_URL}"
       --image-fs-extract-retry 5
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
