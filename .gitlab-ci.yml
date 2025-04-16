@@ -140,7 +140,7 @@ tests:
     - name: docker:dind
       alias: docker
   script:
-    - unset DOCKER_HOST
+    # - unset DOCKER_HOST
     - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
     - docker run --env-file $ENV $CI_REGISTRY_IMAGE:server-test-latest
   tags:
