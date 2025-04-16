@@ -18,6 +18,7 @@ buildTestImageClientMachine:
       --context "${CI_PROJECT_DIR}/ClientMachine"
       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:machine-test-latest"
+      --image-fs-extract-retry 5
   rules:
     - when: always
 
@@ -52,6 +53,7 @@ buildImageClientMachine:
       --context "${CI_PROJECT_DIR}/ClientMachine"
       --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:machine-latest"
+      --image-fs-extract-retry 5
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       when: manual
@@ -75,6 +77,9 @@ buildImageServer:
       --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:server-latest"
       --build-arg "DEBUG=false"
+      --image-fs-extract-retry 5
+  tags:
+    - docker native
   #   - cp -rv /app/app.jar $CI_PROJECT_DIR/
   #   - echo "${CI_JOB_ID}" > BUILD_IMAGE_SERVER_JOB_ID.txt
   # artifacts:
@@ -103,6 +108,7 @@ buildImageMail:
       --context "${CI_PROJECT_DIR}/mail_server"
       --dockerfile "${CI_PROJECT_DIR}/mail_server/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:mail-latest"
+      --image-fs-extract-retry 5
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       when: manual
@@ -125,6 +131,7 @@ buildImageFrontend:
       --context "${CI_PROJECT_DIR}/frontend"
       --dockerfile "${CI_PROJECT_DIR}/frontend/Dockerfile"
       --destination "${CI_REGISTRY_IMAGE}:frontend-latest"
+      --image-fs-extract-retry 5
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
