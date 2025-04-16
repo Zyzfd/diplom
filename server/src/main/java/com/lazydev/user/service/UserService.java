@@ -29,10 +29,10 @@ public class UserService {
     return userRepository.findAll();
   }
 
-  @Transactional
-  public List<User> getUsersByNotify(Boolean notify) {
-    return userRepository.findByNotify(notify);
-  }
+  // @Transactional
+  // public List<User> getUsersByNotify(Boolean notify) {
+  // return userRepository.findByNotify(notify);
+  // }
 
   @Transactional
   public Optional<User> findByLogin(String login) {
