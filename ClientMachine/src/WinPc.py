@@ -1,5 +1,8 @@
 import re
-import winreg
+try:
+    import winreg
+except ImportError:
+    winreg = None
 import subprocess
 
 from AbstractPc import AbstractPc
