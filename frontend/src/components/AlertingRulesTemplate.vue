@@ -54,7 +54,7 @@ function openUpdateModal(id) {
       (option) => option.value === response.data.status,
     )
     editAlertingRuleSpeed.value = response.data.speed
-    editAlertingRuleTls.value = statusSelectOptions.value.find(
+    editAlertingRuleTls.value = tlsSelectOptions.value.find(
       (option) => option.value === response.data.tls,
     )
     editAlertingRuleResource.value = response.data.resource

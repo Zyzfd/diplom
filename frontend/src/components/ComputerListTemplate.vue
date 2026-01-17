@@ -7,7 +7,6 @@ import Column from 'primevue/column'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
-import PCComponent from '@/components/PCComponent.vue'
 
 const content = ref()
 const rawdata = ref()
