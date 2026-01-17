@@ -157,7 +157,7 @@ const customCommand = ref()
           <Column field="name" header="Name" expander>
             <template #body="slotProps">
               <div v-if="slotProps.node.data.os">
-                <RouterLink :to="`/pc/${slotProps.node.data.id}`">{{
+                <RouterLink style="text-decoration: none" :to="`/pc/${slotProps.node.data.id}`">{{
                   slotProps.node.data.name
                 }}</RouterLink>
               </div>
@@ -230,11 +230,12 @@ const customCommand = ref()
 
 <style scoped>
 .main-content {
-  margin: 5rem;
+  justify-items: center;
 }
 
 .main-content-title {
   font-size: 2.5rem;
+  margin: 5rem;
 }
 
 .main-content-body {

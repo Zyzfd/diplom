@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: "postgres:latest"
+    image: "postgres:17-alpine"
     environment:
       POSTGRES_DB: diplom
       POSTGRES_PASSWORD: postgres

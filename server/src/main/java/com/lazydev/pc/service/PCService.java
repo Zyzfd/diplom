@@ -1,5 +1,15 @@
 package com.lazydev.pc.service;
 
+import com.lazydev.pc.model.*;
+import com.lazydev.pc.repository.*;
+import com.lazydev.user.service.UserService;
+import com.lazydev.util.validation.ValidatorUtil;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -7,34 +17,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
-
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestTemplate;
-
-import com.lazydev.pc.model.PC;
-import com.lazydev.pc.model.PCAlivenessDto;
-import com.lazydev.pc.model.PCGroup;
-import com.lazydev.pc.model.PCRegisterDto;
-import com.lazydev.pc.model.PCRegistration;
-import com.lazydev.pc.repository.MacNotFoundException;
-import com.lazydev.pc.repository.PCGroupRepository;
-import com.lazydev.pc.repository.PCNotFoundException;
-import com.lazydev.pc.repository.PCRegistrationRepository;
-import com.lazydev.pc.repository.PCRepository;
-import com.lazydev.user.model.User;
-import com.lazydev.user.service.UserService;
-import com.lazydev.util.validation.ValidatorUtil;
-
-import jakarta.transaction.Transactional;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.log4j.Log4j2;
 
 @Service
 @Log4j2
@@ -208,12 +190,7 @@ public class PCService {
     PC currentPc;
     Optional<PC> currentPcOpt = pcRepository.findOneByMacIgnoreCase(pcRegisterDto.getMac());
     Optional<PCGroup> currentPcGroupOpt = pcGroupRepository.findPCGroupByName(pcRegisterDto.getPcGroup());
-    PCGroup currentPcGroup;
-    if (currentPcGroupOpt.isEmpty()) {
-      currentPcGroup = pcGroupRepository.save(new PCGroup(pcRegisterDto.getPcGroup()));
-    } else {
-      currentPcGroup = currentPcGroupOpt.get();
-    }
+    PCGroup currentPcGroup = currentPcGroupOpt.orElseGet(() -> pcGroupRepository.save(new PCGroup(pcRegisterDto.getPcGroup())));
     if (currentPcOpt.isEmpty()) {
       currentPc = createPC(
           new PC(pcRegisterDto.getName(), pcRegisterDto.getIp(), pcRegisterDto.getMac(), pcRegisterDto.getOs(), true,

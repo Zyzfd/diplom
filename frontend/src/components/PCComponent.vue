@@ -141,11 +141,12 @@ async function customCommandPc() {
 
 <style scoped>
 .main-content {
-  margin: 5rem;
+  justify-items: center;
 }
 
 .main-content-title {
   font-size: 2.5rem;
+  margin: 5rem;
 }
 
 .main-content-body {
