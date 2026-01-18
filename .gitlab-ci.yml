@@ -265,7 +265,7 @@ buildClientMachineDeb:
     - main
 
 buildClientMachineExe:
-  stage: build
+  stage: buildRelease
   tags: [windows]   # тег вашего Windows runner
   script:
     - python -m venv .venv
