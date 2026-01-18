@@ -200,7 +200,7 @@ runServerTests:
   script:
     - for i in $(seq 1 60); do docker info && break; echo "waiting for dockerd..."; sleep 2; done
     - docker info
-    - ./mvnw clean test
+    - sh -c "/home/app/mvnw clean test"
   rules:
     - when: always
 
