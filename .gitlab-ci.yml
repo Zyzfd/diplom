@@ -22,7 +22,7 @@ buildTestImageClientMachine:
       buildctl-daemonless.sh build \
         --frontend dockerfile.v0 \
         --local context=${CI_PROJECT_DIR}/ClientMachine \
-        --local dockerfile=${CI_PROJECT_DIR}/ClientMachine/Dockerfile \
+        --local dockerfile=${CI_PROJECT_DIR}/ClientMachine \
         --export-cache type=registry,ref=$CACHE_IMAGE \
         --import-cache type=registry,ref=$CACHE_IMAGE \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-test-latest,push=true
