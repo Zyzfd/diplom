@@ -195,7 +195,7 @@ runServerTests:
       variables:
         HEALTHCHECK_TCP_PORT: "2375"
   variables:
-    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_HOST: "tcp://localhost:2375"
     DOCKER_TLS_CERTDIR: ""
   script:
     - for i in $(seq 1 60); do docker info && break; echo "waiting for dockerd..."; sleep 2; done
