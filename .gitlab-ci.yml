@@ -1,5 +1,6 @@
 stages:
   - buildTestImages
+  - test
   - buildImages
   - buildRelease
   - release
@@ -57,8 +58,7 @@ buildTestImageServer:
 buildImageClientMachine:
   stage: buildImages
   needs:
-    - job: buildTestImageClientMachine
-    - job: buildTestImageServer
+    - job: runServerTests
   image:
     name: moby/buildkit:rootless
     entrypoint: [""]
@@ -90,8 +90,7 @@ buildImageClientMachine:
 buildImageServer:
   stage: buildImages
   needs:
-    - job: buildTestImageClientMachine
-    - job: buildTestImageServer
+    - job: runServerTests
   image:
     name: moby/buildkit:rootless
     entrypoint: [""]
@@ -153,8 +152,7 @@ buildImageServer:
 buildImageFrontend:
   stage: buildImages
   needs:
-    - job: buildTestImageClientMachine
-    - job: buildTestImageServer
+    - job: runServerTests
   image:
     name: moby/buildkit:rootless
     entrypoint: [""]
@@ -181,25 +179,19 @@ buildImageFrontend:
       when: never
     - when: always
 
-#tests:
-#  stage: test
-#  needs:
-#    - job: buildTestImageClientMachine
-#    - job: buildTestImageServer
-#  image: docker
-#  services:
-#    - name: docker:dind
-#      alias: docker
-#  variables:
-#    DOCKER_HOST: tcp://192.168.0.100:2375/
-#  script:
-#    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
-#    - docker pull $CI_REGISTRY_IMAGE:server-test-latest
-#    - docker run --env-file $ENV $CI_REGISTRY_IMAGE:server-test-latest
-#  tags:
-#    - docker native
-#  rules:
-#    - when: always
+runServerTests:
+  stage: test
+  needs:
+    - job: buildTestImageClientMachine
+    - job: buildTestImageServer
+  image: bitnami/kubectl:latest
+  variables:
+  script:
+    - kubectl config use-context ${CI_PROJECT_PATH}:test
+    - DOCKER_CONFIG_JSON_BASE64=$(echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(echo -n "${CI_REGISTRY_USER}:${CI_REGISTRY_PASSWORD}" | base64 | tr -d '\n' )\"}}}" | base64 | tr -d '\n')
+    - cat server/k8s-test.yaml | sed -e "s,__VERSION__,${CI_REGISTRY}/${CI_PROJECT_PATH}:server-test-latest," | sed -e "s,__DOCKER_CONFIG_JSON__,${DOCKER_CONFIG_JSON_BASE64}," | kubectl apply -f -
+  rules:
+    - when: always
 
 # deployServer:
 #   image: docker
@@ -296,7 +288,7 @@ buildImageFrontend:
 buildClientMachineDeb:
   stage: buildRelease
   needs:
-    - job: buildImageClientMachine
+    - job: runServerTests
   image: debian:stable
   script:
     - ClientMachine/build-deb.sh
