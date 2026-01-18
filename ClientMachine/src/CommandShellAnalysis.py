@@ -1,5 +1,6 @@
-import subprocess
 import platform
+import subprocess
+
 from IAnalysis import IAnalysis
 
 
@@ -17,9 +18,14 @@ class CommandShellAnalysis(IAnalysis):
                 return "Debian"
             if "gentoo" in os_id.lower():
                 return "Calculate"
-    def run_command(self,cmd, codec):
-        result = subprocess.run(cmd, shell=True,
-                                stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE,
-                                text=True, encoding=codec)
+
+    def run_command(self, cmd, codec):
+        result = subprocess.run(
+            cmd,
+            shell=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding=codec,
+        )
         return result.stdout + result.stderr

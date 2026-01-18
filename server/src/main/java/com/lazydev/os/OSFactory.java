@@ -1,5 +1,6 @@
 package com.lazydev.os;
 
+import com.lazydev.os.classes.ArchLinux;
 import com.lazydev.os.classes.CalculateLinux;
 import com.lazydev.os.classes.DebianLinux;
 
@@ -11,6 +12,8 @@ public class OSFactory {
       toReturn = new DebianLinux();
     } else if (type.contains("calculate")) {
       toReturn = new CalculateLinux();
+    } else if (type.contains("arch")) {
+      toReturn = new ArchLinux();
     } else {
       throw new IllegalArgumentException("Wrong OS type:" + type);
     }

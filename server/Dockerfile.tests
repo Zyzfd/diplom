@@ -1,4 +1,5 @@
-FROM maven:3-eclipse-temurin-21-alpine as build
+FROM docker:dind as build
+RUN apk add openjdk21
 RUN mkdir -p /home/app
 WORKDIR /home/app
 
@@ -18,6 +19,9 @@ ENV DB_PASSWORD=${DB_PASSWORD}
 ARG DOCKER_AUTH_CONFIG
 ENV DOCKER_AUTH_CONFIG=${DOCKER_AUTH_CONFIG}
 
+ARG DOCKER_HOST
+ENV DOCKER_HOST=${DOCKER_HOST}
+
 RUN mkdir ~/.docker && echo "${DOCKER_AUTH_CONFIG}" > ~/.docker/config.json
-RUN ./mvnw clean test
+CMD ./mvnw clean test
 

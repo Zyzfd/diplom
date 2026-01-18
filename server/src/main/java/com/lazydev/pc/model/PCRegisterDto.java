@@ -17,6 +17,8 @@ public class PCRegisterDto {
   private String mac;
   @Getter
   private String os;
+  @Getter
+  private String pcGroup;
 
   public PCRegisterDto(PC pc) {
     this.id = pc.getId();
@@ -24,5 +26,6 @@ public class PCRegisterDto {
     this.ip = pc.getIp();
     this.mac = pc.getMac();
     this.os = pc.getOs();
+    this.pcGroup = pc.getPcGroup().getName();
   }
 }

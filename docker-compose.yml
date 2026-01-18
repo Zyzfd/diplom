@@ -1,8 +1,8 @@
 services:
   postgres:
-    image: "postgres:latest"
+    image: "postgres:17-alpine"
     environment:
-      POSTGRES_DB: lazydev
+      POSTGRES_DB: diplom
       POSTGRES_PASSWORD: postgres
       POSTGRES_USER: postgres
     ports:
@@ -16,12 +16,12 @@ services:
     build:
       context: server
       args:
-        DB_URL: jdbc:postgresql://postgres:5432/lazydev
+        DB_URL: jdbc:postgresql://postgres:5432/diplom
         DB_USER: postgres
         DB_PASSWORD: postgres
-    image: registry.zyzf.space/root/remote-administration:server-latest
+    image: registry.zyzf.space/main/diplom:server-latest
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/lazydev
+      DB_URL: jdbc:postgresql://postgres:5432/diplom
       DB_USER: postgres
       DB_PASSWORD: postgres
     volumes:
@@ -36,7 +36,7 @@ services:
   machineapp:
     build:
       context: ClientMachine
-    image: registry.zyzf.space/root/remote-administration:machine-latest
+    image: registry.zyzf.space/main/diplom:machine-latest
     ports:
       - 9876:9876
     networks:

@@ -1,5 +1,9 @@
 package com.lazydev.healthcheck;
 
+import org.apache.hc.client5.http.config.RequestConfig;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.core5.util.Timeout;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
@@ -48,9 +52,18 @@ public class HealthckeckRunnable implements Runnable {
   }
 
   private ClientHttpRequestFactory getClientHttpRequestFactory() {
-    int timeout = 5000;
-    HttpComponentsClientHttpRequestFactory clientHttpRequestFactory = new HttpComponentsClientHttpRequestFactory();
-    clientHttpRequestFactory.setConnectTimeout(timeout);
-    return clientHttpRequestFactory;
+    int timeoutMillis = 5000;
+
+    Timeout timeout = Timeout.ofMilliseconds(timeoutMillis);
+    RequestConfig requestConfig = RequestConfig.custom()
+        .setConnectTimeout(timeout)
+        .setResponseTimeout(timeout)
+        .build();
+
+    CloseableHttpClient httpClient = HttpClients.custom()
+        .setDefaultRequestConfig(requestConfig)
+        .build();
+
+    return new HttpComponentsClientHttpRequestFactory(httpClient);
   }
 }

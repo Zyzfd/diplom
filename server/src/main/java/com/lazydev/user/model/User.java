@@ -41,21 +41,21 @@ public class User {
   @Setter
   private String email;
 
-  @Column(nullable = false, length = 64)
-  @NotNull
-  @Getter
-  @Setter
-  private Boolean notify;
+  // @Column(nullable = false, length = 64)
+  // @NotNull
+  // @Getter
+  // @Setter
+  // private Boolean notify;
 
   public User(String login, String password) {
-    this(login, password, "", false);
+    this(login, password, ""/* , false */);
   }
 
-  public User(String login, String password, String email, Boolean notify) {
+  public User(String login, String password, String email/* , Boolean notify */) {
     this.login = login;
     this.password = password;
     this.email = email;
-    this.notify = notify;
+    // this.notify = notify;
   }
 
   @Override

@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.Size;
 import java.util.Date;
 import java.util.Objects;
 
+import com.fasterxml.jackson.annotation.JsonBackReference;
 import com.fasterxml.jackson.annotation.JsonFormat;
 
 import lombok.AllArgsConstructor;
@@ -74,13 +76,21 @@ public class PC {
   @Setter
   private Boolean isUpdate;
 
-  public PC(String name, String ip, String mac, String os, Boolean alive) {
+  @NotNull
+  @Getter
+  @Setter
+  @ManyToOne
+  @JsonBackReference
+  private PCGroup pcGroup;
+
+  public PC(String name, String ip, String mac, String os, Boolean alive, PCGroup pcGroup) {
     this.name = name;
     this.ip = ip;
     this.mac = mac;
     this.os = os;
     this.alive = alive;
     this.isUpdate = false;
+    this.pcGroup = pcGroup;
   }
 
   @Override
@@ -95,11 +105,12 @@ public class PC {
         Objects.equals(ip, pc.ip) &&
         Objects.equals(mac, pc.mac) &&
         Objects.equals(os, pc.os) &&
-        Objects.equals(registrationDate, pc.registrationDate);
+        Objects.equals(registrationDate, pc.registrationDate) &&
+        Objects.equals(pcGroup, pc.pcGroup);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, name, ip, mac, os, registrationDate);
+    return Objects.hash(id, name, ip, mac, os, registrationDate, pcGroup);
   }
 }

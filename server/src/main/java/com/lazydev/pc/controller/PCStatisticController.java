@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCAlivenessDto;
+import com.lazydev.pc.model.PCGroup;
 import com.lazydev.pc.service.PCService;
 
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,12 @@ public class PCStatisticController {
   public List<PC> getAllPCs() {
     log.info("Return all PCs");
     return pcService.findAllPCs();
+  }
+
+  @GetMapping("/groups")
+  public List<PCGroup> getAllPCsByGroups() {
+    log.info("Return all PCs by groups");
+    return pcService.findAllPCsByGroups();
   }
 
   @GetMapping("/{id}")

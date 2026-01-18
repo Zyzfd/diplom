@@ -1,5 +1,6 @@
-from AbstractConfigure import AbstractConfigure
 import json
+
+from AbstractConfigure import AbstractConfigure
 
 
 class JsonConfigure(AbstractConfigure):
@@ -8,7 +9,7 @@ class JsonConfigure(AbstractConfigure):
         self.address += "conf.json"
 
     def ParseName(self):
-        with open(self.address, "r",encoding="utf-8") as json_file:
+        with open(self.address, "r", encoding="utf-8") as json_file:
             data = json.load(json_file)
             return data["name"]
 
@@ -17,13 +18,17 @@ class JsonConfigure(AbstractConfigure):
             data = json.load(json_file)
             return data["ip/url"]
 
-
     def ParsePort(self):
         with open(self.address, "r") as json_file:
             data = json.load(json_file)
             return data["port_machine"]
 
     def ParseAdapter(self):
-        with open(self.address, "r",encoding="utf-8") as json_file:
+        with open(self.address, "r", encoding="utf-8") as json_file:
             data = json.load(json_file)
             return data["adapter"]
+
+    def ParseGroup(self):
+        with open(self.address, "r", encoding="utf-8") as json_file:
+            data = json.load(json_file)
+            return data["group"]
