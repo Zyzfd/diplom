@@ -9,16 +9,23 @@ stages:
 buildTestImageClientMachine:
   stage: buildTestImages
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    name: moby/buildkit:rootless
     entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+    CACHE_IMAGE: $CI_REGISTRY_IMAGE:cache
+  before_script:
+    - mkdir -p ~/.docker
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
   script:
-    - /kaniko/executor
-      --cache-repo=${CI_REGISTRY_IMAGE}/cache
-      --cache=true
-      --context "${CI_PROJECT_DIR}/ClientMachine"
-      --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
-      --destination "${CI_REGISTRY_IMAGE}:machine-test-latest"
-      --image-fs-extract-retry 5
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=${CI_PROJECT_DIR}/ClientMachine \
+        --local dockerfile=${CI_PROJECT_DIR}/ClientMachine/Dockerfile \
+        --export-cache type=registry,ref=$CACHE_IMAGE \
+        --import-cache type=registry,ref=$CACHE_IMAGE \
+        --output type=image,name=$CI_REGISTRY_IMAGE:machine-test-latest,push=true
   rules:
     - when: always
 
