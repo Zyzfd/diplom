@@ -1,6 +1,5 @@
 stages:
   - buildTestImages
-  - test
   - buildImages
   - buildRelease
   - release
@@ -58,7 +57,8 @@ buildTestImageServer:
 buildImageClientMachine:
   stage: buildImages
   needs:
-    - job: tests
+    - job: buildTestImageClientMachine
+    - job: buildTestImageServer
   image:
     name: moby/buildkit:rootless
     entrypoint: [""]
@@ -90,7 +90,8 @@ buildImageClientMachine:
 buildImageServer:
   stage: buildImages
   needs:
-    - job: tests
+    - job: buildTestImageClientMachine
+    - job: buildTestImageServer
   image:
     name: moby/buildkit:rootless
     entrypoint: [""]
@@ -152,7 +153,8 @@ buildImageServer:
 buildImageFrontend:
   stage: buildImages
   needs:
-    - job: tests
+    - job: buildTestImageClientMachine
+    - job: buildTestImageServer
   image:
     name: moby/buildkit:rootless
     entrypoint: [""]
@@ -293,6 +295,8 @@ buildImageFrontend:
 
 buildClientMachineDeb:
   stage: buildRelease
+  needs:
+    - job: buildImageClientMachine
   image: debian:stable
   script:
     - ClientMachine/build-deb.sh
@@ -306,6 +310,8 @@ buildClientMachineDeb:
 
 buildClientMachineExe:
   stage: buildRelease
+  needs:
+    - job: buildImageClientMachine
   tags: [windows]   # тег вашего Windows runner
   script:
     - python -m venv .venv
@@ -326,7 +332,7 @@ release:
   needs:
     - job: buildClientMachineDeb
       artifacts: true
-    - job: buildImageServer
+    - job: buildClientMachineExe
       artifacts: true
   script:
     - echo "release application..."
