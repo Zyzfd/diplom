@@ -190,12 +190,15 @@ runServerTests:
     name: registry.zyzf.space/main/diplom:server-test-latest
     entrypoint: [""]
   services:
-    - name: docker:24-dind-rootless
+    - name: docker:24-dind
       alias: docker
+      variables:
+        HEALTHCHECK_TCP_PORT: "2375"
   variables:
     DOCKER_HOST: "tcp://docker:2375"
     DOCKER_TLS_CERTDIR: ""
   script:
+    - for i in $(seq 1 60); do docker info && break; echo "waiting for dockerd..."; sleep 2; done
     - docker info
     - ./mvnw clean test
   rules:
