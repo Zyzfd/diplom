@@ -200,6 +200,7 @@ runServerTests:
   script:
     - for i in $(seq 1 60); do docker info && break; echo "waiting for dockerd..."; sleep 2; done
     - docker info
+    - mkdir ~/.docker && echo "${DOCKER_AUTH_CONFIG}" > ~/.docker/config.json
     - sh -c "cd /home/app/ && ./mvnw clean test"
   rules:
     - when: always
