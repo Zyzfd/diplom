@@ -8,7 +8,7 @@ RUN pip install -r requirements.txt --break-system-packages --prefer-binary --no
 
 ARG CONFIG=conf.json
 COPY . .
-COPY src/${CONFIG} /conf.json
+COPY ${CONFIG} /etc/remote-administration/conf.json
 
 HEALTHCHECK --interval=3s --timeout=3s \
   CMD curl -f http://localhost:9876/health || exit 1

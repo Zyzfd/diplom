@@ -26,6 +26,7 @@ buildTestImageClientMachine:
         --local dockerfile=${CI_PROJECT_DIR}/ClientMachine \
         --export-cache type=registry,ref=$CACHE_IMAGE \
         --import-cache type=registry,ref=$CACHE_IMAGE \
+        --opt build-arg:CONFIG=conf-tests.json \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-test-latest,push=true
   rules:
     - when: always
@@ -78,6 +79,7 @@ buildImageClientMachine:
         --export-cache type=registry,ref=$CACHE_IMAGE \
         --import-cache type=registry,ref=$CACHE_IMAGE \
         --opt filename=Dockerfile \
+        --opt build-arg:CONFIG=conf.json \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
