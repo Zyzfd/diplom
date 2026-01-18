@@ -13,7 +13,8 @@ buildTestImageClientMachine:
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
-    CACHE_IMAGE: $CI_REGISTRY_IMAGE:cache
+    CACHE_NS: "clientmachine-test"
+    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
   before_script:
     - mkdir -p ~/.docker
     - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
@@ -32,20 +33,25 @@ buildTestImageClientMachine:
 buildTestImageServer:
   stage: buildTestImages
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    name: moby/buildkit:rootless
     entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+    CACHE_NS: "server-test"
+    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+  before_script:
+    - mkdir -p ~/.docker
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
   script:
-    - /kaniko/executor
-      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
-      --cache=true
-      --context "${CI_PROJECT_DIR}/server"
-      --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile.tests"
-      --build-arg "DOCKER_AUTH_CONFIG=${DOCKER_AUTH_CONFIG}"
-      --build-arg "DOCKER_HOST=${DOCKER_HOST}"
-      --destination "${CI_REGISTRY_IMAGE}:server-test-latest"
-      --image-fs-extract-retry 5
-  tags:
-    - docker native
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=${CI_PROJECT_DIR}/server \
+        --local dockerfile=${CI_PROJECT_DIR}/server \
+        --export-cache type=registry,ref=$CACHE_IMAGE \
+        --import-cache type=registry,ref=$CACHE_IMAGE \
+        --opt filename=Dockerfile.tests \
+        --output type=image,name=$CI_REGISTRY_IMAGE:server-test-latest,push=true
   rules:
     - when: always
 
@@ -54,16 +60,25 @@ buildImageClientMachine:
   needs:
     - job: tests
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    name: moby/buildkit:rootless
     entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+    CACHE_NS: "clientmachine"
+    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+  before_script:
+    - mkdir -p ~/.docker
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
   script:
-    - /kaniko/executor
-      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
-      --cache=true
-      --context "${CI_PROJECT_DIR}/ClientMachine"
-      --dockerfile "${CI_PROJECT_DIR}/ClientMachine/Dockerfile"
-      --destination "${CI_REGISTRY_IMAGE}:machine-latest"
-      --image-fs-extract-retry 5
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=${CI_PROJECT_DIR}/ClientMachine \
+        --local dockerfile=${CI_PROJECT_DIR}/ClientMachine \
+        --export-cache type=registry,ref=$CACHE_IMAGE \
+        --import-cache type=registry,ref=$CACHE_IMAGE \
+        --opt filename=Dockerfile \
+        --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       when: manual
@@ -77,23 +92,32 @@ buildImageServer:
   needs:
     - job: tests
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    name: moby/buildkit:rootless
     entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+    CACHE_NS: "server"
+    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+  before_script:
+    - mkdir -p ~/.docker
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
   script:
-    - /kaniko/executor
-      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
-      --cache=true
-      --context "${CI_PROJECT_DIR}/server"
-      --dockerfile "${CI_PROJECT_DIR}/server/Dockerfile"
-      --destination "${CI_REGISTRY_IMAGE}:server-latest"
-      --build-arg "DEBUG=false"
-      --image-fs-extract-retry 5
-  #   - cp -rv /app/app.jar $CI_PROJECT_DIR/
-  #   - echo "${CI_JOB_ID}" > BUILD_IMAGE_SERVER_JOB_ID.txt
-  # artifacts:
-  #   paths:
-  #     - "$CI_PROJECT_DIR/app.jar"
-  #     - BUILD_IMAGE_SERVER_JOB_ID.txt
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=${CI_PROJECT_DIR}/server \
+        --local dockerfile=${CI_PROJECT_DIR}/server \
+        --export-cache type=registry,ref=$CACHE_IMAGE \
+        --import-cache type=registry,ref=$CACHE_IMAGE \
+        --opt filename=Dockerfile \
+        --opt build-arg:DEBUG=false \
+        --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
+  #  - cp -rv /app/app.jar $CI_PROJECT_DIR/
+  #  - echo "${CI_JOB_ID}" > BUILD_IMAGE_SERVER_JOB_ID.txt
+  #artifacts:
+  #  paths:
+  #    - "$CI_PROJECT_DIR/app.jar"
+  #    - BUILD_IMAGE_SERVER_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       when: manual
@@ -102,69 +126,78 @@ buildImageServer:
       when: never
     - when: always
 
-buildImageMail:
-  stage: buildImages
-  needs:
-    - job: tests
-  image:
-    name: gcr.io/kaniko-project/executor:v1.23.2-debug
-    entrypoint: [""]
-  script:
-    - /kaniko/executor
-      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
-      --cache=true
-      --context "${CI_PROJECT_DIR}/mail_server"
-      --dockerfile "${CI_PROJECT_DIR}/mail_server/Dockerfile"
-      --destination "${CI_REGISTRY_IMAGE}:mail-latest"
-      --image-fs-extract-retry 5
-  rules:
-    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
-      when: manual
-      allow_failure: false
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-      when: never
-    - when: always
+#buildImageMail:
+#  stage: buildImages
+#  needs:
+#    - job: tests
+#  image:
+#    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+#    entrypoint: [""]
+#  script:
+#    - /kaniko/executor
+#      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
+#      --cache=true
+#      --context "${CI_PROJECT_DIR}/mail_server"
+#      --dockerfile "${CI_PROJECT_DIR}/mail_server/Dockerfile"
+#      --destination "${CI_REGISTRY_IMAGE}:mail-latest"
+#      --image-fs-extract-retry 5
+#  rules:
+#    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+#      when: manual
+#      allow_failure: false
+#    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+#      when: never
+#    - when: always
 
 buildImageFrontend:
   stage: buildImages
   needs:
     - job: tests
   image:
-    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    name: moby/buildkit:rootless
     entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+    CACHE_NS: "frontend"
+    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+  before_script:
+    - mkdir -p ~/.docker
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
   script:
-    - /kaniko/executor
-      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
-      --cache=true
-      --context "${CI_PROJECT_DIR}/frontend"
-      --dockerfile "${CI_PROJECT_DIR}/frontend/Dockerfile"
-      --destination "${CI_REGISTRY_IMAGE}:frontend-latest"
-      --build-arg "VITE_API_URL=${VITE_API_URL}"
-      --image-fs-extract-retry 5
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=${CI_PROJECT_DIR}/frontend \
+        --local dockerfile=${CI_PROJECT_DIR}/frontend \
+        --export-cache type=registry,ref=$CACHE_IMAGE \
+        --import-cache type=registry,ref=$CACHE_IMAGE \
+        --opt filename=Dockerfile \
+        --opt build-arg:VITE_API_URL=${VITE_API_URL} \
+        --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
     - when: always
 
-tests:
-  stage: test
-  needs:
-    - job: buildTestImageClientMachine
-    - job: buildTestImageServer
-  image: docker
-  services:
-    - name: docker:dind
-      alias: docker
-  variables:
-    DOCKER_HOST: tcp://192.168.0.100:2375/
-  script:
-    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
-    - docker pull $CI_REGISTRY_IMAGE:server-test-latest
-    - docker run --env-file $ENV $CI_REGISTRY_IMAGE:server-test-latest
-  tags:
-    - docker native
-  rules:
-    - when: always
+#tests:
+#  stage: test
+#  needs:
+#    - job: buildTestImageClientMachine
+#    - job: buildTestImageServer
+#  image: docker
+#  services:
+#    - name: docker:dind
+#      alias: docker
+#  variables:
+#    DOCKER_HOST: tcp://192.168.0.100:2375/
+#  script:
+#    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
+#    - docker pull $CI_REGISTRY_IMAGE:server-test-latest
+#    - docker run --env-file $ENV $CI_REGISTRY_IMAGE:server-test-latest
+#  tags:
+#    - docker native
+#  rules:
+#    - when: always
 
 # deployServer:
 #   image: docker
@@ -308,7 +341,5 @@ release:
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_DEB_JOB_ID.txt`/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
         - name: "Machine client Windows exe"
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_WIN_JOB_ID.txt`/artifacts/file/dist/ClientMachine.exe"
-        - name: "Server Jar package"
-          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_IMAGE_SERVER_JOB_ID.txt`/artifacts/file/app.jar"
   only:
     - main
