@@ -187,7 +187,7 @@ runServerTests:
   image: bitnami/kubectl:latest
   variables:
   script:
-    - kubectl config use-context ${CI_PROJECT_PATH}:test
+    - kubectl config use-context ${CI_PROJECT_PATH}:main
     - DOCKER_CONFIG_JSON_BASE64=$(echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(echo -n "${CI_REGISTRY_USER}:${CI_REGISTRY_PASSWORD}" | base64 | tr -d '\n' )\"}}}" | base64 | tr -d '\n')
     - cat server/k8s-test.yaml | sed -e "s,__VERSION__,${CI_REGISTRY}/${CI_PROJECT_PATH}:server-test-latest," | sed -e "s,__DOCKER_CONFIG_JSON__,${DOCKER_CONFIG_JSON_BASE64}," | kubectl apply -f -
   rules:
