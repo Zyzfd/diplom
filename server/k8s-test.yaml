@@ -8,7 +8,7 @@ data:
 type: kubernetes.io/dockerconfigjson
 ---
 apiVersion: v1
-kind: pod
+kind: Pod
 metadata:
   name: diplom-server-tests
   namespace: diplom
