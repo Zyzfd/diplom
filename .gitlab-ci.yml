@@ -250,7 +250,7 @@ tests:
 #     - if: $CI_COMMIT_BRANCH == "main"
 #       when: on_success
 #       allow_failure: false
-#
+
 buildClientMachineDeb:
   stage: buildRelease
   image: debian:stable
@@ -261,6 +261,22 @@ buildClientMachineDeb:
     paths:
       - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
       - BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
+  only:
+    - main
+
+buildClientMachineExe:
+  stage: build
+  tags: [windows]   # тег вашего Windows runner
+  script:
+    - python -m venv .venv
+    - .venv\Scripts\pip.exe install -r requirements.txt
+    - .venv\Scripts\pip.exe install pyinstaller
+    - .venv\Scripts\pyinstaller.exe --onefile --name ClientMachine src\main.py
+    - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_WIN_JOB_ID.txt
+  artifacts:
+    paths:
+      - dist/ClientMachine.exe
+      - BUILD_CLIENTMACHINE_WIN_JOB_ID.txt
   only:
     - main
 
@@ -283,6 +299,8 @@ release:
       links:
         - name: "Machine client Debian package"
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_DEB_JOB_ID.txt`/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+        - name: "Machine client Windows exe"
+          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_WIN_JOB_ID.txt`/artifacts/file/dist/ClientMachine.exe"
         - name: "Server Jar package"
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_IMAGE_SERVER_JOB_ID.txt`/artifacts/file/app.jar"
   only:
