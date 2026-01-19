@@ -208,7 +208,7 @@ runServerTests:
     - sh -c "cd $CI_PROJECT_DIR/server && ./mvnw test"
   artifacts:
     reports:
-      junit: /server/target/surefire-reports/TEST-*.xml
+      junit: server/target/surefire-reports/TEST-*.xml
   rules:
     - when: always
 
@@ -286,8 +286,8 @@ buildClientMachineExe:
       allow_failure: false
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
-    - if: $CI_COMMIT_TAG
-      when: never
+  except:
+    - tags
 
 buildServerJar:
   stage: buildRelease
@@ -321,15 +321,15 @@ buildServerJar:
     - echo "${CI_JOB_ID}" > BUILD_SERVER_JAR_JOB_ID.txt
   artifacts:
     paths:
-      - /server/target/server-0.0.1-SNAPSHOT.jar
+      - server/target/server-0.0.1-SNAPSHOT.jar
       - BUILD_SERVER_JAR_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
       allow_failure: false
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
-    - if: $CI_COMMIT_TAG
-      when: never
+  except:
+    - tags
 
 release:
   stage: release
@@ -359,5 +359,5 @@ release:
       allow_failure: false
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
-    - if: $CI_COMMIT_TAG
-      when: never
+  except:
+    - tags
