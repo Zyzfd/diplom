@@ -419,7 +419,7 @@ buildServerJar:
     - echo "${CI_JOB_ID}" > BUILD_SERVER_JAR_JOB_ID.txt
   artifacts:
     paths:
-      - /home/app/target/server-0.0.1-SNAPSHOT.jar
+      - target/server-0.0.1-SNAPSHOT.jar
       - BUILD_SERVER_JAR_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
@@ -451,7 +451,7 @@ release:
         - name: "Machine client Windows exe"
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_WIN_JOB_ID.txt`/artifacts/file/dist/ClientMachine.exe"
         - name: "Server jar"
-          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_SERVER_JAR_JOB_ID.txt`/artifacts/file/dist/ClientMachine.exe"
+          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_SERVER_JAR_JOB_ID.txt`/artifacts/file/target/server-0.0.1-SNAPSHOT.jar"
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
       allow_failure: false
