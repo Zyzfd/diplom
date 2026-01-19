@@ -10,7 +10,7 @@ stages:
 buildTestImageClientMachine:
   stage: buildTestImages
   image:
-    name: moby/buildkit:rootless
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
@@ -35,7 +35,7 @@ buildTestImageClientMachine:
 buildTestImageServer:
   stage: buildTestImages
   image:
-    name: moby/buildkit:rootless
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
@@ -62,7 +62,7 @@ buildImageClientMachine:
   needs:
     - job: runServerTests
   image:
-    name: moby/buildkit:rootless
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
@@ -95,7 +95,7 @@ buildImageServer:
   needs:
     - job: runServerTests
   image:
-    name: moby/buildkit:rootless
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
@@ -157,7 +157,7 @@ buildImageFrontend:
   needs:
     - job: runServerTests
   image:
-    name: moby/buildkit:rootless
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
@@ -314,7 +314,7 @@ buildReleaseImageClientMachine:
   needs:
     - job: runServerTests
   image:
-    name: moby/buildkit:rootless
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
@@ -384,7 +384,7 @@ buildClientMachineExe:
 
 release:
   stage: release
-  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  image: harbor.zyzf.space/registry.gitlab/gitlab-org/release-cli:latest
   needs:
     - job: buildClientMachineDeb
       artifacts: true
