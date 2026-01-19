@@ -353,7 +353,7 @@ buildClientMachineDeb:
   artifacts:
     paths:
       - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
-      - BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
+      - ClientMachine/BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
       allow_failure: false
@@ -374,8 +374,8 @@ buildClientMachineExe:
     - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_WIN_JOB_ID.txt
   artifacts:
     paths:
-      - dist/ClientMachine.exe
-      - BUILD_CLIENTMACHINE_WIN_JOB_ID.txt
+      - ClientMachine/dist/ClientMachine.exe
+      - ClientMachine/BUILD_CLIENTMACHINE_WIN_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
       allow_failure: false
