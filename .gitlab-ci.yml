@@ -348,6 +348,7 @@ buildClientMachineDeb:
     name: $CI_REGISTRY_IMAGE:machine-release-latest
     entrypoint: [""]
   script:
+    - cd /app/
     - python3 setup.py --command-packages=stdeb.command bdist_deb
     - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
   artifacts:
