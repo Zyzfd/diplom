@@ -1,10 +1,13 @@
+from pathlib import Path
 from setuptools import setup
 
-with open('/app/requirements.txt') as f:
+base_dir = Path(__file__).resolve().parent
+
+with open(base_dir / "requirements.txt", encoding="utf-8") as f:
     requirements = f.read().splitlines()
 
-with open('/app/README.md') as f:
-    long_description=f.read()
+with open(base_dir / "README.md", encoding="utf-8") as f:
+    long_description = f.read()
 
 setup(
     name='ClientMachine',
