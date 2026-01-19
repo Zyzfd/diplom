@@ -1,9 +1,9 @@
 from setuptools import setup
 
-with open('/builds/root/diplom/ClientMachine/requirements.txt') as f:
+with open('/builds/root/diplom/app/requirements.txt') as f:
     requirements = f.read().splitlines()
 
-with open('/builds/root/diplom/ClientMachine/README.md') as f:
+with open('/builds/root/diplom/app/README.md') as f:
     long_description=f.read()
 
 setup(
