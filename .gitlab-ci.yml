@@ -348,11 +348,11 @@ buildClientMachineDeb:
     name: $CI_REGISTRY_IMAGE:machine-release-latest
     entrypoint: [""]
   script:
-    - cd /app/ && python3 setup.py --command-packages=stdeb.command bdist_deb
+    - cd $CI_PROJECT_DIR/ClientMachine && python3 setup.py --command-packages=stdeb.command bdist_deb
     - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
   artifacts:
     paths:
-      - "/app/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+      - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
       - BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
