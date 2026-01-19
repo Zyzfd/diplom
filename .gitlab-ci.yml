@@ -2,6 +2,7 @@ stages:
   - buildTestImages
   - test
   - buildImages
+  - buildReleaseImages
   - buildRelease
   - release
   - deploy
@@ -187,7 +188,7 @@ runServerTests:
     - job: buildTestImageClientMachine
     - job: buildTestImageServer
   image:
-    name: registry.zyzf.space/main/diplom:server-test-latest
+    name: $CI_REGISTRY_IMAGE:server-test-latest
     entrypoint: [""]
   services:
     - name: docker:28-dind
@@ -308,20 +309,56 @@ runServerTests:
 #       when: on_success
 #       allow_failure: false
 
-buildClientMachineDeb:
-  stage: buildRelease
+buildReleaseImageClientMachine:
+  stage: buildImages
   needs:
     - job: runServerTests
-  image: debian:stable
+  image:
+    name: moby/buildkit:rootless
+    entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+    CACHE_NS: "clientmachine-release"
+    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+  before_script:
+    - mkdir -p ~/.docker
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
   script:
-    - ClientMachine/build-deb.sh
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=${CI_PROJECT_DIR}/ClientMachine \
+        --local dockerfile=${CI_PROJECT_DIR}/ClientMachine \
+        --export-cache type=registry,ref=$CACHE_IMAGE \
+        --import-cache type=registry,ref=$CACHE_IMAGE \
+        --opt filename=Dockerfile.deb \
+        --opt build-arg:DEBUG=false \
+        --output type=image,name=$CI_REGISTRY_IMAGE:machine-release-latest,push=true
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
+      allow_failure: false
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
+
+buildClientMachineDeb:
+  stage: buildReleaseImageClientMachine
+  needs:
+    - job: runServerTests
+  image: 
+    name: $CI_REGISTRY_IMAGE:machine-release-latest
+    entrypoint: [""]
+  script:
+    - python3 setup.py --command-packages=stdeb.command bdist_deb
     - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
   artifacts:
     paths:
-      - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+      - "/app/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
       - BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
-  only:
-    - main
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
+      allow_failure: false
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
 
 buildClientMachineExe:
   stage: buildRelease
@@ -338,8 +375,11 @@ buildClientMachineExe:
     paths:
       - dist/ClientMachine.exe
       - BUILD_CLIENTMACHINE_WIN_JOB_ID.txt
-  only:
-    - main
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
+      allow_failure: false
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
 
 release:
   stage: release
@@ -362,5 +402,8 @@ release:
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_DEB_JOB_ID.txt`/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
         - name: "Machine client Windows exe"
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_WIN_JOB_ID.txt`/artifacts/file/dist/ClientMachine.exe"
-  only:
-    - main
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
+      allow_failure: false
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false

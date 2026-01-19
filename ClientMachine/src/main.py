@@ -7,19 +7,31 @@ from CalculatePc import CalculatePc
 from RestApiBackConnection import RestApi
 from JsonConfigure import JsonConfigure
 from WinPc import WinPc
+import argparse
 import os
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--config",
+        dest="config_path",
+        help="Path to conf.json",
+    )
+    args = parser.parse_args()
+
     conf = AbstractConfigure()
     checkOS = CommandShellAnalysis()
 
-    if os.path.isfile(f"{AbstractConfigure.address}conf.json"):
-        conf = JsonConfigure()
-    if conf is None:
+    config_path = args.config_path
+    if config_path is None:
+        default_config = f"{AbstractConfigure.address}conf.json"
+        if os.path.isfile(default_config):
+            config_path = default_config
+    if config_path is None or not os.path.isfile(config_path):
         print("Don't find configuration file")
         exit()
 
-    conf = JsonConfigure()
+    conf = JsonConfigure(config_path)
     pc = None
     if checkOS.SetPlatform() == "Windows":
         pc = WinPc(conf)
