@@ -247,7 +247,7 @@ buildClientMachineDeb:
 buildClientMachineExe:
   stage: buildRelease
   needs:
-    - job: buildImageClientMachine
+    - job: runServerTests
   tags: [windows]   # тег вашего Windows runner
   script:
     - cd ClientMachine
@@ -271,7 +271,7 @@ buildClientMachineExe:
 buildServerJar:
   stage: buildRelease
   needs:
-    - job: buildImageClientMachine
+    - job: runServerTests
   image:
     name: $CI_REGISTRY_IMAGE:server-test-latest
     entrypoint: [""]
@@ -317,6 +317,8 @@ release:
     - job: buildClientMachineDeb
       artifacts: true
     - job: buildClientMachineExe
+      artifacts: true
+    - job: buildServerJar
       artifacts: true
   script:
     - echo "release application..."
