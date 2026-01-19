@@ -115,12 +115,6 @@ buildImageServer:
         --opt filename=Dockerfile \
         --opt build-arg:DEBUG=false \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
-  #  - cp -rv /app/app.jar $CI_PROJECT_DIR/
-  #  - echo "${CI_JOB_ID}" > BUILD_IMAGE_SERVER_JOB_ID.txt
-  #artifacts:
-  #  paths:
-  #    - "$CI_PROJECT_DIR/app.jar"
-  #    - BUILD_IMAGE_SERVER_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       when: manual
@@ -211,10 +205,10 @@ runServerTests:
         }
       }
       JSON
-    - sh -c "cd /home/app/ && ./mvnw clean test"
+    - sh -c "cd $CI_PROJECT_DIR/server && ./mvnw test"
   artifacts:
     reports:
-      junit: server/target/surefire-reports/TEST-*.xml
+      junit: /server/target/surefire-reports/TEST-*.xml
   rules:
     - when: always
 
@@ -323,11 +317,11 @@ buildServerJar:
         }
       }
       JSON
-    - sh -c "cd /home/app/ && ./mvnw clean package -Dmaven.test.skip"
+    - sh -c "cd $CI_PROJECT_DIR/server && ./mvnw package -Dmaven.test.skip"
     - echo "${CI_JOB_ID}" > BUILD_SERVER_JAR_JOB_ID.txt
   artifacts:
     paths:
-      - server/target/server-0.0.1-SNAPSHOT.jar
+      - /server/target/server-0.0.1-SNAPSHOT.jar
       - BUILD_SERVER_JAR_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
