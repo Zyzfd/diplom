@@ -310,7 +310,7 @@ runServerTests:
 #       allow_failure: false
 
 buildReleaseImageClientMachine:
-  stage: buildImages
+  stage: buildReleaseImages
   needs:
     - job: runServerTests
   image:
@@ -341,9 +341,9 @@ buildReleaseImageClientMachine:
       allow_failure: false
 
 buildClientMachineDeb:
-  stage: buildReleaseImageClientMachine
+  stage: buildRelease
   needs:
-    - job: runServerTests
+    - job: buildReleaseImageClientMachine
   image: 
     name: $CI_REGISTRY_IMAGE:machine-release-latest
     entrypoint: [""]
