@@ -1,4 +1,4 @@
-FROM docker:dind as build
+FROM harbor.zyzf.space/dockerhub/library/docker:dind as build
 RUN apk add openjdk21
 RUN mkdir -p /home/app
 WORKDIR /home/app

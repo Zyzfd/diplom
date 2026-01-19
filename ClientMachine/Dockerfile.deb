@@ -1,4 +1,4 @@
-FROM debian:stable
+FROM harbor.zyzf.space/dockerhub/library/debian:stable
 
 WORKDIR /app/
 COPY . .

@@ -1,4 +1,4 @@
-FROM node:lts-alpine AS build-stage
+FROM harbor.zyzf.space/dockerhub/library/node:lts-alpine AS build-stage
 WORKDIR /app
 
 ARG VITE_API_URL=http://localhost:8080/api
@@ -10,7 +10,7 @@ COPY . .
 RUN npm run build
 
 
-FROM nginx:stable-alpine AS production-stage
+FROM harbor.zyzf.space/dockerhub/library/nginx:stable-alpine AS production-stage
 COPY --from=build-stage /app/dist /usr/share/nginx/html
 COPY default.conf /etc/nginx/conf.d/
 EXPOSE 80

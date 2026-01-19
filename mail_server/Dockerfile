@@ -1,4 +1,4 @@
-FROM node:lts-alpine
+FROM harbor.zyzf.space/dockerhub/library/node:lts-alpine
 
 ENV HOME=/home/node/app
 ENV NODE_ENV=production
