@@ -214,7 +214,7 @@ runServerTests:
     - sh -c "cd /home/app/ && ./mvnw clean test"
   artifacts:
     reports:
-      junit: /home/app/target/surefire-reports/TEST-*.xml
+      junit: target/surefire-reports/TEST-*.xml
   rules:
     - when: always
 
