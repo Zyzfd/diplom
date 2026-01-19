@@ -200,7 +200,6 @@ runServerTests:
     DOCKER_TLS_CERTDIR: ""
   script:
     - for i in $(seq 1 60); do docker info && break; echo "waiting for dockerd..."; sleep 2; done
-    - docker info
     - |
       cat > /root/.docker/config.json <<'JSON'
       {
@@ -212,8 +211,10 @@ runServerTests:
         }
       }
       JSON
-    -   - sed -i "s|\${CI_REGISTRY}|$CI_REGISTRY|g; s|\${CI_REGISTRY_USER}|$CI_REGISTRY_USER|g; s|\${CI_REGISTRY_PASSWORD}|$CI_REGISTRY_PASSWORD|g" /root/.docker/config.json
     - sh -c "cd /home/app/ && ./mvnw clean test"
+  artifacts:
+    reports:
+      junit: /home/app/target/surefire-reports/TEST-*.xml
   rules:
     - when: always
 
@@ -359,6 +360,8 @@ buildClientMachineDeb:
       allow_failure: false
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
+    - if: $CI_COMMIT_TAG
+      when: never
 
 buildClientMachineExe:
   stage: buildRelease
@@ -381,6 +384,50 @@ buildClientMachineExe:
       allow_failure: false
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
+    - if: $CI_COMMIT_TAG
+      when: never
+
+buildServerJar:
+  stage: buildRelease
+  needs:
+    - job: buildImageClientMachine
+  image:
+    name: $CI_REGISTRY_IMAGE:server-test-latest
+    entrypoint: [""]
+  services:
+    - name: docker:28-dind
+      alias: docker
+      variables:
+        HEALTHCHECK_TCP_PORT: "2375"
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - for i in $(seq 1 60); do docker info && break; echo "waiting for dockerd..."; sleep 2; done
+    - |
+      cat > /root/.docker/config.json <<'JSON'
+      {
+        "auths": {
+          "${CI_REGISTRY}": {
+            "username": "${CI_REGISTRY_USER}",
+            "password": "${CI_REGISTRY_PASSWORD}"
+          }
+        }
+      }
+      JSON
+    - sh -c "cd /home/app/ && ./mvnw clean package -Dmaven.test.skip"
+    - echo "${CI_JOB_ID}" > BUILD_SERVER_JAR_JOB_ID.txt
+  artifacts:
+    paths:
+      - /home/app/target/server-0.0.1-SNAPSHOT.jar
+      - BUILD_SERVER_JAR_JOB_ID.txt
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
+      allow_failure: false
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
+    - if: $CI_COMMIT_TAG
+      when: never
 
 release:
   stage: release
@@ -403,8 +450,12 @@ release:
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_DEB_JOB_ID.txt`/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
         - name: "Machine client Windows exe"
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_WIN_JOB_ID.txt`/artifacts/file/dist/ClientMachine.exe"
+        - name: "Server jar"
+          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_SERVER_JAR_JOB_ID.txt`/artifacts/file/dist/ClientMachine.exe"
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
       allow_failure: false
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
+    - if: $CI_COMMIT_TAG
+      when: never
