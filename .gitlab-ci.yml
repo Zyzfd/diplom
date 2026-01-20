@@ -38,6 +38,8 @@ buildTestImageClientMachine:
         --opt build-arg:CONFIG=conf-tests.json \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-test-latest,push=true
   rules:
+    - if: $CI_COMMIT_TAG
+      when: never
     - when: always
 
 buildTestImageServer:
@@ -63,6 +65,8 @@ buildTestImageServer:
         --opt filename=Dockerfile.tests \
         --output type=image,name=$CI_REGISTRY_IMAGE:server-test-latest,push=true
   rules:
+    - if: $CI_COMMIT_TAG
+      when: never
     - when: always
 
 buildImageClientMachine:
@@ -91,6 +95,8 @@ buildImageClientMachine:
         --opt build-arg:CONFIG=conf.json \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
   rules:
+    - if: $CI_COMMIT_TAG
+      when: never
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
@@ -123,6 +129,8 @@ buildImageServer:
         --opt build-arg:DEBUG=false \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
   rules:
+    - if: $CI_COMMIT_TAG
+      when: never
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
@@ -155,6 +163,8 @@ buildImageFrontend:
         --opt build-arg:VITE_API_URL=${VITE_API_URL} \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
   rules:
+    - if: $CI_COMMIT_TAG
+      when: never
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
@@ -195,6 +205,8 @@ runServerTests:
     reports:
       junit: server/target/surefire-reports/TEST-*.xml
   rules:
+    - if: $CI_COMMIT_TAG
+      when: never
     - when: always
 
 buildReleaseImageClientMachine:
