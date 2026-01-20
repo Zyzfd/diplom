@@ -352,3 +352,23 @@ release:
       allow_failure: false
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
+
+deployKubernetes:
+  stage: deploy
+  needs:
+    - job: buildImageServer
+    - job: buildImageClientMachine
+    - job: buildImageFrontend
+  image: harbor.zyzf.space/dockerhub/alpine/kubectl:latest
+  variables:
+  script:
+    - kubectl config use-context ${CI_PROJECT_PATH}:main
+    - DOCKER_CONFIG_JSON_BASE64=$(echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(echo -n "${CI_REGISTRY_USER}:${CI_REGISTRY_PASSWORD}" | base64 | tr -d '\n' )\"}}}" | base64 | tr -d '\n')
+    - cat deployment.yaml | kubectl apply -f -
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
