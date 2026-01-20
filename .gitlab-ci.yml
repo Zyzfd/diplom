@@ -7,6 +7,14 @@ stages:
   - release
   - deploy
 
+variables:
+  MAVEN_OPTS: >-
+    -Dmaven.repo.local=$CI_PROJECT_DIR/svc/.m2/repository
+
+cache:
+  paths:
+    - svc/.m2/
+
 buildTestImageClientMachine:
   stage: buildTestImages
   image:
@@ -182,7 +190,7 @@ runServerTests:
         }
       }
       JSON
-    - sh -c "cd $CI_PROJECT_DIR/server && ./mvnw test"
+    - sh -c "cd $CI_PROJECT_DIR/server && ./mvnw clean test $MAVEN_OPTS"
   artifacts:
     reports:
       junit: server/target/surefire-reports/TEST-*.xml
@@ -302,7 +310,7 @@ buildServerJar:
         }
       }
       JSON
-    - sh -c "cd $CI_PROJECT_DIR/server && ./mvnw package -Dmaven.test.skip"
+    - sh -c "cd $CI_PROJECT_DIR/server && ./mvnw clean package -Dmaven.test.skip $MAVEN_OPTS"
     - echo "${CI_JOB_ID}" > BUILD_SERVER_JAR_JOB_ID.txt
   artifacts:
     paths:
