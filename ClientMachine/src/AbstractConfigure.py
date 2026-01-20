@@ -1,5 +1,5 @@
 class AbstractConfigure:
-    address = "/home/zyzf/.config/remote-administration/"
+    address = "/etc/remote-administration/"
 
     def ParseName(self):
         pass

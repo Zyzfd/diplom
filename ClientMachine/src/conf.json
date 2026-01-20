@@ -1,7 +1,0 @@
-{
-  "name": "MainPc",
-  "ip/url": "https://api.remote-administration.zyzf.space",
-  "port_machine": "9876",
-  "adapter": "eth0",
-  "group": "class1"
-}

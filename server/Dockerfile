@@ -1,4 +1,4 @@
-FROM maven:3-eclipse-temurin-21-alpine as build
+FROM harbor.zyzf.space/dockerhub/library/maven:3-eclipse-temurin-21-alpine as build
 RUN mkdir -p /home/app
 WORKDIR /home/app
 
@@ -17,7 +17,7 @@ ENV DB_PASSWORD=${DB_PASSWORD}
 
 RUN ./mvnw clean:clean compiler:compile resources:testResources compiler:testCompile jar:jar spring-boot:repackage
 
-FROM amazoncorretto:21-alpine
+FROM harbor.zyzf.space/dockerhub/library/amazoncorretto:21-alpine
 WORKDIR /app
 
 COPY --from=build /home/app/target/server-0.0.1-SNAPSHOT.jar app.jar

@@ -5,8 +5,11 @@ from AbstractConfigure import AbstractConfigure
 
 class JsonConfigure(AbstractConfigure):
 
-    def __init__(self):
-        self.address += "conf.json"
+    def __init__(self, config_path=None):
+        if config_path:
+            self.address = config_path
+        else:
+            self.address += "conf.json"
 
     def ParseName(self):
         with open(self.address, "r", encoding="utf-8") as json_file:

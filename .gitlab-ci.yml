@@ -1,6 +1,8 @@
 stages:
   - buildTestImages
+  - test
   - buildImages
+  - buildReleaseImages
   - buildRelease
   - release
   - deploy
@@ -8,7 +10,7 @@ stages:
 buildTestImageClientMachine:
   stage: buildTestImages
   image:
-    name: moby/buildkit:rootless
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
@@ -25,6 +27,7 @@ buildTestImageClientMachine:
         --local dockerfile=${CI_PROJECT_DIR}/ClientMachine \
         --export-cache type=registry,ref=$CACHE_IMAGE \
         --import-cache type=registry,ref=$CACHE_IMAGE \
+        --opt build-arg:CONFIG=conf-tests.json \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-test-latest,push=true
   rules:
     - when: always
@@ -32,7 +35,7 @@ buildTestImageClientMachine:
 buildTestImageServer:
   stage: buildTestImages
   image:
-    name: moby/buildkit:rootless
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
@@ -57,10 +60,9 @@ buildTestImageServer:
 buildImageClientMachine:
   stage: buildImages
   needs:
-    - job: buildTestImageClientMachine
-    - job: buildTestImageServer
+    - job: runServerTests
   image:
-    name: moby/buildkit:rootless
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
@@ -78,6 +80,7 @@ buildImageClientMachine:
         --export-cache type=registry,ref=$CACHE_IMAGE \
         --import-cache type=registry,ref=$CACHE_IMAGE \
         --opt filename=Dockerfile \
+        --opt build-arg:CONFIG=conf.json \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
@@ -90,10 +93,9 @@ buildImageClientMachine:
 buildImageServer:
   stage: buildImages
   needs:
-    - job: buildTestImageClientMachine
-    - job: buildTestImageServer
+    - job: runServerTests
   image:
-    name: moby/buildkit:rootless
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
@@ -113,12 +115,6 @@ buildImageServer:
         --opt filename=Dockerfile \
         --opt build-arg:DEBUG=false \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
-  #  - cp -rv /app/app.jar $CI_PROJECT_DIR/
-  #  - echo "${CI_JOB_ID}" > BUILD_IMAGE_SERVER_JOB_ID.txt
-  #artifacts:
-  #  paths:
-  #    - "$CI_PROJECT_DIR/app.jar"
-  #    - BUILD_IMAGE_SERVER_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       when: manual
@@ -127,36 +123,12 @@ buildImageServer:
       when: never
     - when: always
 
-#buildImageMail:
-#  stage: buildImages
-#  needs:
-#    - job: tests
-#  image:
-#    name: gcr.io/kaniko-project/executor:v1.23.2-debug
-#    entrypoint: [""]
-#  script:
-#    - /kaniko/executor
-#      --cache-repo="${CI_REGISTRY_IMAGE}/cache"
-#      --cache=true
-#      --context "${CI_PROJECT_DIR}/mail_server"
-#      --dockerfile "${CI_PROJECT_DIR}/mail_server/Dockerfile"
-#      --destination "${CI_REGISTRY_IMAGE}:mail-latest"
-#      --image-fs-extract-retry 5
-#  rules:
-#    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
-#      when: manual
-#      allow_failure: false
-#    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-#      when: never
-#    - when: always
-
 buildImageFrontend:
   stage: buildImages
   needs:
-    - job: buildTestImageClientMachine
-    - job: buildTestImageServer
+    - job: runServerTests
   image:
-    name: moby/buildkit:rootless
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
     entrypoint: [""]
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
@@ -181,158 +153,180 @@ buildImageFrontend:
       when: never
     - when: always
 
-#tests:
-#  stage: test
-#  needs:
-#    - job: buildTestImageClientMachine
-#    - job: buildTestImageServer
-#  image: docker
-#  services:
-#    - name: docker:dind
-#      alias: docker
-#  variables:
-#    DOCKER_HOST: tcp://192.168.0.100:2375/
-#  script:
-#    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
-#    - docker pull $CI_REGISTRY_IMAGE:server-test-latest
-#    - docker run --env-file $ENV $CI_REGISTRY_IMAGE:server-test-latest
-#  tags:
-#    - docker native
-#  rules:
-#    - when: always
+runServerTests:
+  stage: test
+  needs:
+    - job: buildTestImageClientMachine
+    - job: buildTestImageServer
+  image:
+    name: $CI_REGISTRY_IMAGE:server-test-latest
+    entrypoint: [""]
+  services:
+    - name: docker:28-dind
+      alias: docker
+      variables:
+        HEALTHCHECK_TCP_PORT: "2375"
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - for i in $(seq 1 60); do docker info && break; echo "waiting for dockerd..."; sleep 2; done
+    - |
+      cat > /root/.docker/config.json <<'JSON'
+      {
+        "auths": {
+          "${CI_REGISTRY}": {
+            "username": "${CI_REGISTRY_USER}",
+            "password": "${CI_REGISTRY_PASSWORD}"
+          }
+        }
+      }
+      JSON
+    - sh -c "cd $CI_PROJECT_DIR/server && ./mvnw test"
+  artifacts:
+    reports:
+      junit: server/target/surefire-reports/TEST-*.xml
+  rules:
+    - when: always
 
-# deployServer:
-#   image: docker
-#   stage: deploy
-#   needs:
-#     - job: buildImageServer
-#   before_script:
-#     - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
-#     - export DOCKER_HOST=tcp://192.168.0.107:2375
-#     - docker stop $CI_PROJECT_NAME-server || true
-#     - docker rm $CI_PROJECT_NAME-server || true
-#     - docker rmi $CI_REGISTRY_IMAGE:server-latest || true
-#     - docker pull $CI_REGISTRY_IMAGE:server-latest
-#   script:
-#     - docker run --name $CI_PROJECT_NAME-server -d -p 9878:8080 --restart unless-stopped --env-file $ENV
-#       $CI_REGISTRY_IMAGE:server-latest
-#   rules:
-#     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
-#       when: manual
-#       allow_failure: false
-#     - if: $CI_COMMIT_BRANCH == "main"
-#       when: on_success
-#       allow_failure: false
-#
-# deployFrontend:
-#   image: docker
-#   stage: deploy
-#   needs:
-#     - job: buildImageFrontend
-#   before_script:
-#     - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
-#     - export DOCKER_HOST=tcp://192.168.0.107:2375
-#     - docker stop $CI_PROJECT_NAME-frontend || true
-#     - docker rm $CI_PROJECT_NAME-frontend || true
-#     - docker rmi $CI_REGISTRY_IMAGE:frontend-latest || true
-#     - docker pull $CI_REGISTRY_IMAGE:frontend-latest
-#   script:
-#     - docker run --name $CI_PROJECT_NAME-frontend -d -p 9877:80 --restart unless-stopped
-#       $CI_REGISTRY_IMAGE:frontend-latest
-#   rules:
-#     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
-#       when: manual
-#       allow_failure: false
-#     - if: $CI_COMMIT_BRANCH == "main"
-#       when: on_success
-#       allow_failure: false
-#
-# deployClientMachine:
-#   image: docker
-#   stage: deploy
-#   needs:
-#     - job: buildImageClientMachine
-#   before_script:
-#     - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
-#     - export DOCKER_HOST=tcp://192.168.0.107:2375
-#     - docker stop $CI_PROJECT_NAME-machine || true
-#     - docker rm $CI_PROJECT_NAME-machine || true
-#     - docker rmi $CI_REGISTRY_IMAGE:machine-latest || true
-#     - docker pull $CI_REGISTRY_IMAGE:machine-latest
-#   script:
-#     - docker run --name $CI_PROJECT_NAME-machine -d -p 9876:9876 --restart unless-stopped
-#       $CI_REGISTRY_IMAGE:machine-latest
-#   rules:
-#     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
-#       when: manual
-#       allow_failure: false
-#     - if: $CI_COMMIT_BRANCH == "main"
-#       when: on_success
-#       allow_failure: false
-#
-# deployMail:
-#   image: docker
-#   stage: deploy
-#   needs:
-#     - job: buildImageMail
-#   before_script:
-#     - docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
-#     - export DOCKER_HOST=tcp://192.168.0.107:2375
-#     - docker stop $CI_PROJECT_NAME-mail || true
-#     - docker rm $CI_PROJECT_NAME-mail || true
-#     - docker rmi $CI_REGISTRY_IMAGE:mail-latest || true
-#     - docker pull $CI_REGISTRY_IMAGE:mail-latest
-#   script:
-#     - docker run --name $CI_PROJECT_NAME-mail -d -p 9879:3000 --restart unless-stopped
-#       $CI_REGISTRY_IMAGE:mail-latest
-#   rules:
-#     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
-#       when: manual
-#       allow_failure: false
-#     - if: $CI_COMMIT_BRANCH == "main"
-#       when: on_success
-#       allow_failure: false
+buildReleaseImageClientMachine:
+  stage: buildReleaseImages
+  needs:
+    - job: runServerTests
+  image:
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
+    entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+    CACHE_NS: "clientmachine-release"
+    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+  before_script:
+    - mkdir -p ~/.docker
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
+  script:
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=${CI_PROJECT_DIR}/ClientMachine \
+        --local dockerfile=${CI_PROJECT_DIR}/ClientMachine \
+        --export-cache type=registry,ref=$CACHE_IMAGE \
+        --import-cache type=registry,ref=$CACHE_IMAGE \
+        --opt filename=Dockerfile.deb \
+        --opt build-arg:DEBUG=false \
+        --output type=image,name=$CI_REGISTRY_IMAGE:machine-release-latest,push=true
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
+      allow_failure: false
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
 
 buildClientMachineDeb:
   stage: buildRelease
   needs:
-    - job: buildImageClientMachine
-  image: debian:stable
+    - job: buildReleaseImageClientMachine
+  image: 
+    name: $CI_REGISTRY_IMAGE:machine-release-latest
+    entrypoint: [""]
   script:
-    - ClientMachine/build-deb.sh
+    - cd $CI_PROJECT_DIR/ClientMachine && python3 setup.py --command-packages=stdeb.command bdist_deb
     - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
   artifacts:
     paths:
       - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
-      - BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
-  only:
-    - main
+      - ClientMachine/BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
+      allow_failure: false
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
 
 buildClientMachineExe:
   stage: buildRelease
   needs:
-    - job: buildImageClientMachine
+    - job: runServerTests
   tags: [windows]   # тег вашего Windows runner
   script:
-    - python -m venv .venv
+    - cd ClientMachine
+    - C:\Users\Администратор\AppData\Local\Programs\Python\Python314\python.exe -m venv .venv
     - .venv\Scripts\pip.exe install -r requirements.txt
     - .venv\Scripts\pip.exe install pyinstaller
     - .venv\Scripts\pyinstaller.exe --onefile --name ClientMachine src\main.py
     - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_WIN_JOB_ID.txt
   artifacts:
     paths:
-      - dist/ClientMachine.exe
-      - BUILD_CLIENTMACHINE_WIN_JOB_ID.txt
-  only:
-    - main
+      - ClientMachine/dist/ClientMachine.exe
+      - ClientMachine/BUILD_CLIENTMACHINE_WIN_JOB_ID.txt
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
+      allow_failure: false
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
+
+buildServerJar:
+  stage: buildRelease
+  needs:
+    - job: runServerTests
+  image:
+    name: $CI_REGISTRY_IMAGE:server-test-latest
+    entrypoint: [""]
+  services:
+    - name: docker:28-dind
+      alias: docker
+      variables:
+        HEALTHCHECK_TCP_PORT: "2375"
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - for i in $(seq 1 60); do docker info && break; echo "waiting for dockerd..."; sleep 2; done
+    - |
+      cat > /root/.docker/config.json <<'JSON'
+      {
+        "auths": {
+          "${CI_REGISTRY}": {
+            "username": "${CI_REGISTRY_USER}",
+            "password": "${CI_REGISTRY_PASSWORD}"
+          }
+        }
+      }
+      JSON
+    - sh -c "cd $CI_PROJECT_DIR/server && ./mvnw package -Dmaven.test.skip"
+    - echo "${CI_JOB_ID}" > BUILD_SERVER_JAR_JOB_ID.txt
+  artifacts:
+    paths:
+      - server/target/server-0.0.1-SNAPSHOT.jar
+      - BUILD_SERVER_JAR_JOB_ID.txt
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
+      allow_failure: false
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
 
 release:
   stage: release
-  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  image: harbor.zyzf.space/registry.gitlab/gitlab-org/release-cli:latest
   needs:
     - job: buildClientMachineDeb
       artifacts: true
     - job: buildClientMachineExe
+      artifacts: true
+    - job: buildServerJar
       artifacts: true
   script:
     - echo "release application..."
@@ -347,5 +341,14 @@ release:
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_DEB_JOB_ID.txt`/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
         - name: "Machine client Windows exe"
           url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_WIN_JOB_ID.txt`/artifacts/file/dist/ClientMachine.exe"
-  only:
-    - main
+        - name: "Server jar"
+          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_SERVER_JAR_JOB_ID.txt`/artifacts/file/target/server-0.0.1-SNAPSHOT.jar"
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Release.*/
+      allow_failure: false
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
