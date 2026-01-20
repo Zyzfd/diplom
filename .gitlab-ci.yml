@@ -84,7 +84,6 @@ buildImageClientMachine:
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
-      when: manual
       allow_failure: false
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
@@ -117,7 +116,6 @@ buildImageServer:
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
   rules:
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
-      when: manual
       allow_failure: false
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
@@ -149,6 +147,8 @@ buildImageFrontend:
         --opt build-arg:VITE_API_URL=${VITE_API_URL} \
         --output type=image,name=$CI_REGISTRY_IMAGE:machine-latest,push=true
   rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
     - when: always

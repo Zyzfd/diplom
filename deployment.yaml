@@ -2,6 +2,18 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: diplom
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: regcred
+  namespace: diplom
+data:
+  .dockerconfigjson: |
+    ewogICJhdXRocyI6IHsKICAgICJyZWdpc3RyeS56eXpmLnNwYWNlIjogewogICAgICAiYXV0aCI6
+    ICJjbTl2ZERvMWFVRndlbUpCYkZZd1FtNW1jblphUlVaV1NqaEpiRzlsZEdSa1FYSXpVMnN4YlZk
+    SFpHOWFSekV6UkVKaFFXSlNlVEJyYm5jM1dWVnBVMFZGVFhWViIKICAgIH0KICB9Cn0K==
+type: kubernetes.io/dockerconfigjson
 ## SERVER
 ---
 apiVersion: apps/v1
