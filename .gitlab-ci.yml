@@ -1,3 +1,7 @@
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Container-Scanning.gitlab-ci.yml
+
 stages:
   - buildTestImages
   - test
@@ -10,6 +14,19 @@ stages:
 variables:
   MAVEN_OPTS: >-
     -Dmaven.repo.local=$CI_PROJECT_DIR/svc/.m2/repository
+  SECURE_ANALYZERS_PREFIX: "harbor.zyzf.space/registry.gitlab/security-products"
+
+container_scanning:
+  stage: buildImages
+  needs:
+    - job: buildImageClientMachine
+    - job: buildImageServer
+    - job: buildImageFrontend
+  parallel:
+    matrix:
+      - CS_IMAGE: "$CI_REGISTRY_IMAGE:machine-latest"
+      - CS_IMAGE: "$CI_REGISTRY_IMAGE:server-latest"
+      - CS_IMAGE: "$CI_REGISTRY_IMAGE:frontend-latest"
 
 cache:
   paths:
@@ -380,7 +397,6 @@ deployKubernetes:
     - job: buildImageClientMachine
     - job: buildImageFrontend
   image: harbor.zyzf.space/dockerhub/alpine/kubectl:latest
-  variables:
   script:
     - kubectl config use-context ${CI_PROJECT_PATH}:main
     - DOCKER_CONFIG_JSON_BASE64=$(echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(echo -n "${CI_REGISTRY_USER}:${CI_REGISTRY_PASSWORD}" | base64 | tr -d '\n' )\"}}}" | base64 | tr -d '\n')

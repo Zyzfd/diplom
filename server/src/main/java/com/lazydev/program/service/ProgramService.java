@@ -1,11 +1,15 @@
 package com.lazydev.program.service;
 
 import com.lazydev.pc.model.PC;
+import com.lazydev.pc.service.PCService;
 import com.lazydev.program.model.Program;
+import com.lazydev.program.model.ProgramUpsertDto;
 import com.lazydev.program.repository.ProgramNotFoundException;
 import com.lazydev.program.repository.ProgramRepository;
 import com.lazydev.util.validation.ValidatorUtil;
 import jakarta.transaction.Transactional;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Service;
@@ -15,36 +19,63 @@ import org.springframework.util.StringUtils;
 @Log4j2
 @RequiredArgsConstructor
 public class ProgramService {
-    private final ProgramRepository programRepository;
-    private final ValidatorUtil validatorUtil;
+  private final ProgramRepository programRepository;
+  private final PCService pcService;
+  private final ValidatorUtil validatorUtil;
 
-    @Transactional
-    public Program createProgram(Program program) {
-        validatorUtil.validate(program);
-        return programRepository.save(program);
+  @Transactional
+  public Program createProgram(Program program) {
+    validatorUtil.validate(program);
+    return programRepository.save(program);
+  }
+
+  @Transactional
+  public Program findById(Long id) {
+    return programRepository.findById(id)
+        .orElseThrow(() -> new ProgramNotFoundException(id));
+  }
+
+  @Transactional
+  public Program updateProgram(Program program) {
+    final Program newProgram = findById(program.getId());
+    if (StringUtils.hasText(program.getName())) {
+      newProgram.setName(program.getName());
+    }
+    if (StringUtils.hasText(program.getVersion())) {
+      newProgram.setVersion(program.getVersion());
+    }
+    if (StringUtils.hasText(program.getInstallSource())) {
+      newProgram.setInstallSource(program.getInstallSource());
+    }
+    if (program.getPc() != null) {
+      newProgram.setPc(program.getPc());
+    }
+    validatorUtil.validate(newProgram);
+    return programRepository.save(newProgram);
+  }
+
+  @Transactional
+  public List<Program> upsertProgramsForPc(Long pcId,
+      List<ProgramUpsertDto> programs) {
+    PC pc = pcService.findById(pcId);
+    programRepository.deleteByPcId(pcId);
+
+    List<Program> toSave = new ArrayList<>();
+    for (ProgramUpsertDto dto : programs) {
+      String name = dto.getName().trim();
+      String version = dto.getVersion().trim();
+      String installSource = dto.getInstallSource().trim();
+      Program program = new Program(name, version, installSource, pc);
+      validatorUtil.validate(program);
+      toSave.add(program);
     }
 
-    @Transactional
-    public Program findById(Long id) {
-        return programRepository.findById(id).orElseThrow(() -> new ProgramNotFoundException(id));
-    }
+    return programRepository.saveAll(toSave);
+  }
 
-    @Transactional
-    public Program updateProgram(Program program) {
-        final Program newProgram = findById(program.getId());
-        if (StringUtils.hasText(program.getName())) {
-            newProgram.setName(program.getName());
-        }
-        if (StringUtils.hasText(program.getVersion())) {
-            newProgram.setVersion(program.getVersion());
-        }
-        if (StringUtils.hasText(program.getInstallSource())) {
-            newProgram.setInstallSource(program.getInstallSource());
-        }
-        if (program.getPc() != null) {
-            newProgram.setPc(program.getPc());
-        }
-        validatorUtil.validate(program);
-        return programRepository.save(program);
-    }
+  @Transactional
+  public List<Program> getProgramsForPc(Long pcId) {
+    pcService.findById(pcId);
+    return programRepository.findByPcId(pcId);
+  }
 }

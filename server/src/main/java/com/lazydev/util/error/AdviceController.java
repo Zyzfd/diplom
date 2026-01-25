@@ -1,7 +1,12 @@
 package com.lazydev.util.error;
 
+import com.lazydev.pc.repository.MacNotFoundException;
+import com.lazydev.pc.repository.PCNotFoundException;
+import com.lazydev.program.repository.ProgramNotFoundException;
+import com.lazydev.user.repository.LoginNotFoundException;
+import com.lazydev.user.repository.LoginPasswordFailedException;
+import com.lazydev.util.validation.ValidationException;
 import java.util.stream.Collectors;
-
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -10,27 +15,18 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.lazydev.pc.repository.MacNotFoundException;
-import com.lazydev.pc.repository.PCNotFoundException;
-import com.lazydev.user.repository.LoginNotFoundException;
-import com.lazydev.user.repository.LoginPasswordFailedException;
-import com.lazydev.util.validation.ValidationException;
-
 @ControllerAdvice(annotations = RestController.class)
 public class AdviceController {
-  @ExceptionHandler({
-      ValidationException.class,
-      PCNotFoundException.class,
-      MacNotFoundException.class,
-      LoginNotFoundException.class,
-      LoginPasswordFailedException.class
-  })
+  @ExceptionHandler({ ValidationException.class, PCNotFoundException.class,
+      MacNotFoundException.class, LoginNotFoundException.class,
+      LoginPasswordFailedException.class, ProgramNotFoundException.class })
   public ResponseEntity<Object> handleException(Throwable e) {
     return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
-  public ResponseEntity<Object> handleBindException(MethodArgumentNotValidException e) {
+  public ResponseEntity<Object> handleBindException(
+      MethodArgumentNotValidException e) {
     final ValidationException validationException = new ValidationException(
         e.getBindingResult().getAllErrors().stream()
             .map(DefaultMessageSourceResolvable::getDefaultMessage)
@@ -41,6 +37,7 @@ public class AdviceController {
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Object> handleUnknownException(Throwable e) {
     e.printStackTrace();
-    return new ResponseEntity<>(e.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR);
+    return new ResponseEntity<>(e.getMessage(),
+        HttpStatus.INTERNAL_SERVER_ERROR);
   }
 }

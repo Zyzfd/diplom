@@ -1,10 +1,6 @@
 package com.lazydev.pc.model;
 
-import java.time.LocalDateTime;
-import java.util.Objects;
-
 import com.fasterxml.jackson.annotation.JsonFormat;
-
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -16,6 +12,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
+import java.time.LocalDateTime;
+import java.util.Objects;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -63,10 +61,10 @@ public class PCRegistration {
     if (o == null || getClass() != o.getClass())
       return false;
     PCRegistration pcRegistration = (PCRegistration) o;
-    return Objects.equals(id, pcRegistration.id) &&
-        Objects.equals(pc, pcRegistration.pc) &&
-        Objects.equals(dateTime, pcRegistration.dateTime) &&
-        Objects.equals(alive, pcRegistration.alive);
+    return Objects.equals(id, pcRegistration.id)
+        && Objects.equals(pc, pcRegistration.pc)
+        && Objects.equals(dateTime, pcRegistration.dateTime)
+        && Objects.equals(alive, pcRegistration.alive);
   }
 
   @Override

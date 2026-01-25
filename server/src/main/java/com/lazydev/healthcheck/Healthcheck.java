@@ -1,15 +1,12 @@
 package com.lazydev.healthcheck;
 
-import java.util.List;
-
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
-
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.service.PCService;
-
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
@@ -22,7 +19,8 @@ public class Healthcheck {
     List<PC> pcs = pcService.findAllPCs();
 
     pcs.forEach(pc -> {
-      HealthckeckRunnable healthckeckRunnable = new HealthckeckRunnable(pc, pcService);
+      HealthckeckRunnable healthckeckRunnable = new HealthckeckRunnable(pc,
+          pcService);
       Thread thread = new Thread(healthckeckRunnable);
       log.debug("Send healthcheck for PC: {}", pc);
       thread.start();

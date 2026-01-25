@@ -1,9 +1,7 @@
 package com.lazydev.pc.model;
 
-import java.util.Date;
-
 import com.fasterxml.jackson.annotation.JsonFormat;
-
+import java.util.Date;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -24,9 +22,11 @@ public class PCAlivenessDto {
   private String os;
   @Getter
   private Boolean alive;
+
   @Getter
   @JsonFormat(pattern = "dd-MM-yyyy")
   private Date registrationDate;
+
   @Getter
   @Setter
   private Boolean isUpdate;

@@ -1,10 +1,16 @@
 package com.lazydev.command;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCRegisterDto;
+import com.lazydev.pc.repository.PCRegistrationRepository;
+import com.lazydev.pc.repository.PCRepository;
+import com.lazydev.pc.service.PCService;
 import java.util.List;
-
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -21,16 +27,6 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
-
-import com.lazydev.pc.model.PC;
-import com.lazydev.pc.model.PCRegisterDto;
-import com.lazydev.pc.repository.PCRegistrationRepository;
-import com.lazydev.pc.repository.PCRepository;
-import com.lazydev.pc.service.PCService;
-
-import static org.assertj.core.api.Assertions.assertThat;
-
-import lombok.SneakyThrows;
 
 @Testcontainers
 @SpringBootTest
@@ -51,13 +47,16 @@ class CommandControllerTest {
 
   @Container
   private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-      DockerImageName.parse("postgres:16-alpine"));
+      DockerImageName
+          .parse("harbor.zyzf.space/dockerhub/library/postgres:16-alpine")
+          .asCompatibleSubstituteFor("postgres"));
 
   @Container
   private static final GenericContainer<?> clientMachine = new GenericContainer<>(
-      DockerImageName.parse("registry.zyzf.space/main/diplom:machine-test-latest"))
-      .withExposedPorts(9876)
-      .withAccessToHost(true).waitingFor(Wait.forHealthcheck());
+      DockerImageName
+          .parse("registry.zyzf.space/main/diplom:machine-test-latest"))
+              .withExposedPorts(9876).withAccessToHost(true)
+              .waitingFor(Wait.forHealthcheck());
 
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
@@ -69,8 +68,7 @@ class CommandControllerTest {
 
   @SneakyThrows
   MvcResult request(String url) {
-    return mvc.perform(get(url))
-        .andExpect(status().is2xxSuccessful())
+    return mvc.perform(get(url)).andExpect(status().is2xxSuccessful())
         .andReturn();
   }
 
@@ -79,20 +77,22 @@ class CommandControllerTest {
   void updateCommandTest() {
     RestTemplate restTemplate = new RestTemplate();
     ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(
-        "http://" + clientMachine.getHost() + ":" + clientMachine.getMappedPort(9876) + "/health", PCRegisterDto.class);
+        "http://" + clientMachine.getHost() + ":"
+            + clientMachine.getMappedPort(9876) + "/health",
+        PCRegisterDto.class);
 
     pcService.register(responseEntity.getBody());
 
     List<PC> pcs = pcRepository.findAll();
-    assertThat(pcs)
-        .hasSize(1)
-        .extracting(PC::getName)
+    assertThat(pcs).hasSize(1).extracting(PC::getName)
         .containsExactly("MainPc");
 
     MvcResult result = request(
-        "http://localhost:8080/command/?command=update&pcId=" + pcs.get(0).getId());
+        "http://localhost:8080/command/?command=update&pcId="
+            + pcs.get(0).getId());
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
-    assertThat(result.getResponse().getContentType()).isEqualTo("application/json");
+    assertThat(result.getResponse().getContentType())
+        .isEqualTo("application/json");
 
     pcRegistrationRepository.deleteAll();
     pcRepository.deleteAll();
@@ -103,20 +103,22 @@ class CommandControllerTest {
   void poweroffCommandTest() {
     RestTemplate restTemplate = new RestTemplate();
     ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(
-        "http://" + clientMachine.getHost() + ":" + clientMachine.getMappedPort(9876) + "/health", PCRegisterDto.class);
+        "http://" + clientMachine.getHost() + ":"
+            + clientMachine.getMappedPort(9876) + "/health",
+        PCRegisterDto.class);
 
     pcService.register(responseEntity.getBody());
 
     List<PC> pcs = pcRepository.findAll();
-    assertThat(pcs)
-        .hasSize(1)
-        .extracting(PC::getName)
+    assertThat(pcs).hasSize(1).extracting(PC::getName)
         .containsExactly("MainPc");
 
     MvcResult result = request(
-        "http://localhost:8080/command/?command=poweroff&pcId=" + pcs.get(0).getId());
+        "http://localhost:8080/command/?command=poweroff&pcId="
+            + pcs.get(0).getId());
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
-    assertThat(result.getResponse().getContentType()).isEqualTo("application/json");
+    assertThat(result.getResponse().getContentType())
+        .isEqualTo("application/json");
 
     pcRegistrationRepository.deleteAll();
     pcRepository.deleteAll();
@@ -127,20 +129,22 @@ class CommandControllerTest {
   void getApplicationsCommandTest() {
     RestTemplate restTemplate = new RestTemplate();
     ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(
-        "http://" + clientMachine.getHost() + ":" + clientMachine.getMappedPort(9876) + "/health", PCRegisterDto.class);
+        "http://" + clientMachine.getHost() + ":"
+            + clientMachine.getMappedPort(9876) + "/health",
+        PCRegisterDto.class);
 
     pcService.register(responseEntity.getBody());
 
     List<PC> pcs = pcRepository.findAll();
-    assertThat(pcs)
-        .hasSize(1)
-        .extracting(PC::getName)
+    assertThat(pcs).hasSize(1).extracting(PC::getName)
         .containsExactly("MainPc");
 
     MvcResult result = request(
-        "http://localhost:8080/command/?command=getApplications&pcId=" + pcs.get(0).getId());
+        "http://localhost:8080/command/?command=getApplications&pcId="
+            + pcs.get(0).getId());
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
-    assertThat(result.getResponse().getContentType()).isEqualTo("application/json");
+    assertThat(result.getResponse().getContentType())
+        .isEqualTo("application/json");
 
     pcRegistrationRepository.deleteAll();
     pcRepository.deleteAll();
@@ -151,20 +155,22 @@ class CommandControllerTest {
   void customCommandTest() {
     RestTemplate restTemplate = new RestTemplate();
     ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(
-        "http://" + clientMachine.getHost() + ":" + clientMachine.getMappedPort(9876) + "/health", PCRegisterDto.class);
+        "http://" + clientMachine.getHost() + ":"
+            + clientMachine.getMappedPort(9876) + "/health",
+        PCRegisterDto.class);
 
     pcService.register(responseEntity.getBody());
 
     List<PC> pcs = pcRepository.findAll();
-    assertThat(pcs)
-        .hasSize(1)
-        .extracting(PC::getName)
+    assertThat(pcs).hasSize(1).extracting(PC::getName)
         .containsExactly("MainPc");
 
     MvcResult result = request(
-        "http://localhost:8080/command/custom?command=ls&pcId=" + pcs.get(0).getId() + "&userId=1");
+        "http://localhost:8080/command/custom?command=ls&pcId="
+            + pcs.get(0).getId() + "&userId=1");
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
-    assertThat(result.getResponse().getContentType()).isEqualTo("application/json");
+    assertThat(result.getResponse().getContentType())
+        .isEqualTo("application/json");
 
     pcRegistrationRepository.deleteAll();
     pcRepository.deleteAll();

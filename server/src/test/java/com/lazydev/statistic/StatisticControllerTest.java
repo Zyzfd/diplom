@@ -4,10 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCGroup;
+import com.lazydev.pc.repository.PCGroupRepository;
+import com.lazydev.pc.repository.PCRegistrationRepository;
+import com.lazydev.pc.repository.PCRepository;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -23,14 +28,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import org.testcontainers.utility.DockerImageName;
-
-import com.lazydev.pc.model.PC;
-import com.lazydev.pc.model.PCGroup;
-import com.lazydev.pc.repository.PCGroupRepository;
-import com.lazydev.pc.repository.PCRegistrationRepository;
-import com.lazydev.pc.repository.PCRepository;
-
-import lombok.SneakyThrows;
 
 @Testcontainers
 @SpringBootTest
@@ -51,13 +48,16 @@ class StatisticControllerTest {
 
   @Container
   private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-      DockerImageName.parse("postgres:16-alpine"));
+      DockerImageName
+          .parse("harbor.zyzf.space/dockerhub/library/postgres:16-alpine")
+          .asCompatibleSubstituteFor("postgres"));
 
   @Container
   private static final GenericContainer<?> clientMachine = new GenericContainer<>(
-      DockerImageName.parse("registry.zyzf.space/main/diplom:machine-test-latest"))
-      .withExposedPorts(9876)
-      .withAccessToHost(true).waitingFor(Wait.forHealthcheck());
+      DockerImageName
+          .parse("registry.zyzf.space/main/diplom:machine-test-latest"))
+              .withExposedPorts(9876).withAccessToHost(true)
+              .waitingFor(Wait.forHealthcheck());
 
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
@@ -69,8 +69,7 @@ class StatisticControllerTest {
 
   @SneakyThrows
   MvcResult request(String url) {
-    return mvc.perform(get(url))
-        .andExpect(status().is2xxSuccessful())
+    return mvc.perform(get(url)).andExpect(status().is2xxSuccessful())
         .andReturn();
   }
 
@@ -80,7 +79,8 @@ class StatisticControllerTest {
     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
     MvcResult result = request(
-        "http://localhost:8080/statistic/register?dateFrom=" + LocalDate.now().format(formatter) + "&dateTo="
+        "http://localhost:8080/statistic/register?dateFrom="
+            + LocalDate.now().format(formatter) + "&dateTo="
             + LocalDate.now().format(formatter));
 
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
@@ -94,9 +94,9 @@ class StatisticControllerTest {
   void aliveStatisticTest() {
     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
-    MvcResult result = request(
-        "http://localhost:8080/statistic/alive?dateFrom=" + LocalDate.now().format(formatter) + "&dateTo="
-            + LocalDate.now().format(formatter));
+    MvcResult result = request("http://localhost:8080/statistic/alive?dateFrom="
+        + LocalDate.now().format(formatter) + "&dateTo="
+        + LocalDate.now().format(formatter));
 
     assertThat(result.getResponse().getContentAsString()).isNotBlank();
 

@@ -6,7 +6,10 @@ public class ArchLinux implements OS {
   private String name = "Arch";
   private String poweroffCommand = "systemctl poweroff";
   private String updateCommand = "pacman -Syyu";
-  private String getApplicationsCommand = "pacman -Q";
+  private String getApplicationsCommand = "pacman -Q | awk 'BEGIN{print \"[\"} "
+      + "{printf \"%s{\\\"name\\\":\\\"%s\\\"," + "\\\"version\\\":\\\"%s\\\","
+      + "\\\"installSource\\\":\\\"pacman\\\"}\","
+      + " (NR>1?\",\" : \"\"), $1, $2} " + "END{print \"]\"}'";
 
   @Override
   public String name() {

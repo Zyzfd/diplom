@@ -1,7 +1,6 @@
 package com.lazydev;
 
 import java.util.Base64;
-
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.IvParameterSpec;
@@ -31,7 +30,8 @@ public class PasswordEncoder {
     try {
       Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
       IvParameterSpec iv = new IvParameterSpec(SECRETKEY.getBytes());
-      SecretKeySpec secretKey = new SecretKeySpec(SECRETKEY.getBytes(), ALGORITHM);
+      SecretKeySpec secretKey = new SecretKeySpec(SECRETKEY.getBytes(),
+          ALGORITHM);
 
       cipher.init(Cipher.DECRYPT_MODE, secretKey, iv);
       byte[] cipherBytes = Base64.getDecoder().decode(cipherText);

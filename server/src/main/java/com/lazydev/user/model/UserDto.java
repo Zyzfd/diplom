@@ -15,6 +15,7 @@ public class UserDto {
   private String email;
   @Getter
   private String anotherPassword;
+
   // @Getter
   // private Boolean notify;
 
