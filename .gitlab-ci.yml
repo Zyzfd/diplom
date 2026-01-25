@@ -16,17 +16,161 @@ variables:
     -Dmaven.repo.local=$CI_PROJECT_DIR/svc/.m2/repository
   SECURE_ANALYZERS_PREFIX: "harbor.zyzf.space/registry.gitlab/security-products"
 
-container_scanning:
+container_scanning_machine:
+  extends: .container_scanning
   stage: buildImages
   needs:
     - job: buildImageClientMachine
+  variables:
+    CS_IMAGE: "$CI_REGISTRY_IMAGE:machine-latest"
+    CS_REPORT_NAME: "machine"
+  after_script:
+    - |
+      if [ -f gl-container-scanning-report.json ]; then
+        cp gl-container-scanning-report.json gl-container-scanning-report-${CS_REPORT_NAME}.json
+      fi
+  artifacts:
+    reports:
+      container_scanning: gl-container-scanning-report.json
+    paths:
+      - gl-container-scanning-report.json
+      - gl-container-scanning-report-machine.json
+
+container_scanning_server:
+  extends: .container_scanning
+  stage: buildImages
+  needs:
     - job: buildImageServer
+  variables:
+    CS_IMAGE: "$CI_REGISTRY_IMAGE:server-latest"
+    CS_REPORT_NAME: "server"
+  after_script:
+    - |
+      if [ -f gl-container-scanning-report.json ]; then
+        cp gl-container-scanning-report.json gl-container-scanning-report-${CS_REPORT_NAME}.json
+      fi
+  artifacts:
+    reports:
+      container_scanning: gl-container-scanning-report.json
+    paths:
+      - gl-container-scanning-report.json
+      - gl-container-scanning-report-server.json
+
+container_scanning_frontend:
+  extends: .container_scanning
+  stage: buildImages
+  needs:
     - job: buildImageFrontend
-  parallel:
-    matrix:
-      - CS_IMAGE: "$CI_REGISTRY_IMAGE:machine-latest"
-      - CS_IMAGE: "$CI_REGISTRY_IMAGE:server-latest"
-      - CS_IMAGE: "$CI_REGISTRY_IMAGE:frontend-latest"
+  variables:
+    CS_IMAGE: "$CI_REGISTRY_IMAGE:frontend-latest"
+    CS_REPORT_NAME: "frontend"
+  after_script:
+    - |
+      if [ -f gl-container-scanning-report.json ]; then
+        cp gl-container-scanning-report.json gl-container-scanning-report-${CS_REPORT_NAME}.json
+      fi
+  artifacts:
+    reports:
+      container_scanning: gl-container-scanning-report.json
+    paths:
+      - gl-container-scanning-report.json
+      - gl-container-scanning-report-frontend.json
+
+security_report:
+  stage: release
+  image: harbor.zyzf.space/dockerhub/library/python:3.12-alpine
+  needs:
+    - job: sast
+      artifacts: true
+    - job: container_scanning_machine
+      artifacts: true
+    - job: container_scanning_server
+      artifacts: true
+    - job: container_scanning_frontend
+      artifacts: true
+  script:
+    - |
+      python - <<'PY'
+      import json
+      import os
+      from collections import Counter
+
+      def load(path):
+        if not os.path.exists(path):
+          return None
+        with open(path, "r", encoding="utf-8") as f:
+          return json.load(f)
+
+      def summarize(vulns):
+        counter = Counter(v.get("severity", "unknown").lower() for v in (vulns or []))
+        total = sum(counter.values())
+        return total, counter
+
+      def render_table(vulns, limit=200):
+        if not vulns:
+          return "<p>No vulnerabilities.</p>"
+        rows = []
+        for v in vulns[:limit]:
+          rows.append(
+            "<tr>"
+            f"<td>{v.get('severity','')}</td>"
+            f"<td>{v.get('name','')}</td>"
+            f"<td>{v.get('location',{}).get('file','')}</td>"
+            f"<td>{v.get('location',{}).get('start_line','')}</td>"
+            "</tr>"
+          )
+        return "<table><thead><tr><th>Severity</th><th>Name</th><th>File</th><th>Line</th></tr></thead>" \
+               f"<tbody>{''.join(rows)}</tbody></table>"
+
+      parts = []
+      parts.append("<html><head><meta charset='utf-8'>"
+                   "<style>body{font-family:Arial,Helvetica,sans-serif}"
+                   "table{border-collapse:collapse;width:100%}"
+                   "th,td{border:1px solid #ddd;padding:6px;font-size:12px}"
+                   "th{background:#f5f5f5}</style></head><body>")
+      parts.append("<h1>Security Report</h1>")
+
+      sast = load("gl-sast-report.json")
+      parts.append("<h2>SAST</h2>")
+      if sast:
+        total, counter = summarize(sast.get("vulnerabilities"))
+        parts.append(f"<p>Total: {total} | " +
+                     " | ".join(f"{k}:{v}" for k, v in sorted(counter.items())) + "</p>")
+        parts.append(render_table(sast.get("vulnerabilities")))
+      else:
+        parts.append("<p>gl-sast-report.json not found.</p>")
+
+      for name in ("machine", "server", "frontend"):
+        path = f"gl-container-scanning-report-{name}.json"
+        data = load(path)
+        parts.append(f"<h2>Container Scanning: {name}</h2>")
+        if data:
+          total, counter = summarize(data.get("vulnerabilities"))
+          parts.append(f"<p>Total: {total} | " +
+                       " | ".join(f"{k}:{v}" for k, v in sorted(counter.items())) + "</p>")
+          parts.append(render_table(data.get("vulnerabilities")))
+        else:
+          parts.append(f"<p>{path} not found.</p>")
+
+      parts.append("</body></html>")
+      with open("security-report.html", "w", encoding="utf-8") as f:
+        f.write("".join(parts))
+      PY
+  artifacts:
+    paths:
+      - security-report.html
+
+pages:
+  stage: release
+  needs:
+    - job: security_report
+      artifacts: true
+  script:
+    - mkdir -p public
+    - cp security-report.html public/index.html
+  artifacts:
+    paths:
+      - public
 
 cache:
   paths:
