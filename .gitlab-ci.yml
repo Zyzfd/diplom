@@ -1,3 +1,6 @@
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+
 stages:
   - buildTestImages
   - test
@@ -10,6 +13,7 @@ stages:
 variables:
   MAVEN_OPTS: >-
     -Dmaven.repo.local=$CI_PROJECT_DIR/svc/.m2/repository
+  SECURE_ANALYZERS_PREFIX: "harbor.zyzf.space/registry.gitlab/security-products"
 
 cache:
   paths:
