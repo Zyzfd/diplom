@@ -152,21 +152,28 @@ security_report:
             loc = v.get("location", {}) or {}
             dep = loc.get("dependency", {}) or {}
             pkg = dep.get("package", "") or ""
+            if isinstance(pkg, dict):
+              pkg = pkg.get("name", "") or ""
             ver = dep.get("version", "") or ""
             if not pkg and not ver:
               pkg = v.get("cve") or v.get("identifier") or ""
+            cve = v.get("cve") or v.get("identifier") or ""
+            desc = v.get("description") or ""
             rows.append(
               "<tr>"
               f"<td>{severity}</td>"
+              f"<td>{cve}</td>"
               f"<td>{name}</td>"
               f"<td>{pkg}</td>"
               f"<td>{ver}</td>"
+              f"<td>{desc}</td>"
               "</tr>"
             )
         if mode == "sast":
           return "<table><thead><tr><th>Severity</th><th>Name</th><th>File</th><th>Line</th></tr></thead>" \
                  f"<tbody>{''.join(rows)}</tbody></table>"
-        return "<table><thead><tr><th>Severity</th><th>Name</th><th>Package</th><th>Version</th></tr></thead>" \
+        return "<details open><summary>Show/Hide table</summary>" \
+               "<table><thead><tr><th>Severity</th><th>CVE</th><th>Name</th><th>Package</th><th>Version</th><th>Description</th></tr></thead>" \
                f"<tbody>{''.join(rows)}</tbody></table>"
 
       parts = []
