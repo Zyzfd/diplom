@@ -12,6 +12,7 @@ data:
   .dockerconfigjson: ewogICJhdXRocyI6IHsKICAgICJyZWdpc3RyeS56eXpmLnNwYWNlIjogewogICAgICAiYXV0aCI6ICJjbTl2ZERvMWFVRndlbUpCYkZZd1FtNW1jblphUlVaV1NqaEpiRzlsZEdSa1FYSXpVMnN4YlZkSFpHOWFSekV6UkVKaFFXSlNlVEJyYm5jM1dWVnBVMFZGVFhWViIKICAgIH0KICB9Cn0K
 type: kubernetes.io/dockerconfigjson
 
+
 ## SERVER
 ---
 apiVersion: apps/v1
@@ -34,6 +35,13 @@ spec:
     spec:
       containers:
         - name: server
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1024Mi"
           env:
             - name: DB_URL
               valueFrom:
@@ -51,7 +59,7 @@ spec:
                   name: database-connection
                   key: DB_PASSWORD
             - name: DEBUG
-              value: "false"
+              value: 'false'
           image: registry.zyzf.space/main/diplom:server-latest
           imagePullPolicy: Always
           ports:
@@ -63,21 +71,24 @@ spec:
             failureThreshold: 3
             periodSeconds: 10
             successThreshold: 1
-            tcpSocket:
+            httpGet:
+              path: /actuator/health/liveness
               port: http
             timeoutSeconds: 1
           readinessProbe:
             failureThreshold: 3
             periodSeconds: 10
             successThreshold: 1
-            tcpSocket:
+            httpGet:
+              path: /actuator/health/readiness
               port: http
             timeoutSeconds: 1
           startupProbe:
             failureThreshold: 30
             periodSeconds: 5
             successThreshold: 1
-            tcpSocket:
+            httpGet:
+              path: /actuator/health
               port: http
             timeoutSeconds: 1
       imagePullSecrets:
@@ -145,6 +156,13 @@ spec:
     spec:
       containers:
         - name: frontend
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
           env:
             - name: VITE_API_URL
               value: https://api.remote-administration.zyzf.space
@@ -241,6 +259,13 @@ spec:
     spec:
       containers:
         - name: machineclient
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
           env:
             - name: CONFIG
               value: conf.json

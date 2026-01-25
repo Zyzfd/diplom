@@ -20,12 +20,17 @@ RUN ./mvnw clean:clean compiler:compile resources:testResources compiler:testCom
 FROM harbor.zyzf.space/dockerhub/library/amazoncorretto:21-alpine
 WORKDIR /app
 
+RUN apk add --no-cache curl
+
 COPY --from=build /home/app/target/server-0.0.1-SNAPSHOT.jar app.jar
 
 ARG DB_URL=jdbc:postgresql://109.197.199.134:5432/lazydev
 ARG DB_USER=postgres
 ARG DB_PASSWORD=gAiCyfGGv5TywE
 ARG DEBUG=true
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
+  CMD curl -f http://localhost:8080/actuator/health || exit 1
 
 CMD java -jar /app/app.jar --spring.datasource.username=$DB_USER \
   --spring.datasource.password=$DB_PASSWORD \
