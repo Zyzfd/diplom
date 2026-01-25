@@ -90,7 +90,7 @@ security_report:
   stage: release
   image: harbor.zyzf.space/dockerhub/library/python:3.12-alpine
   needs:
-    - job: sast
+    - job: semgrep-sast
       artifacts: true
       optional: true
     - job: container_scanning_machine
@@ -125,15 +125,26 @@ security_report:
           return "<p>No vulnerabilities.</p>"
         rows = []
         for v in vulns[:limit]:
+          loc = v.get("location", {}) or {}
+          dep = loc.get("dependency", {}) or {}
+          pkg = dep.get("package", "") or ""
+          ver = dep.get("version", "") or ""
+          file = loc.get("file", "") or ""
+          line = loc.get("start_line", "") or ""
+          name = v.get("name") or v.get("id") or ""
+          if not pkg and not ver:
+            pkg = v.get("cve") or v.get("identifier") or ""
           rows.append(
             "<tr>"
             f"<td>{v.get('severity','')}</td>"
-            f"<td>{v.get('name','')}</td>"
-            f"<td>{v.get('location',{}).get('file','')}</td>"
-            f"<td>{v.get('location',{}).get('start_line','')}</td>"
+            f"<td>{name}</td>"
+            f"<td>{pkg}</td>"
+            f"<td>{ver}</td>"
+            f"<td>{file}</td>"
+            f"<td>{line}</td>"
             "</tr>"
           )
-        return "<table><thead><tr><th>Severity</th><th>Name</th><th>File</th><th>Line</th></tr></thead>" \
+        return "<table><thead><tr><th>Severity</th><th>Name</th><th>Package</th><th>Version</th><th>File</th><th>Line</th></tr></thead>" \
                f"<tbody>{''.join(rows)}</tbody></table>"
 
       parts = []
