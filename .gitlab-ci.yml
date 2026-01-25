@@ -129,12 +129,27 @@ security_report:
         total = sum(counter.values())
         return total, counter
 
+      def extract_cve(v):
+        for ident in v.get("identifiers", []) or []:
+          val = ident.get("value") if isinstance(ident, dict) else ""
+          typ = ident.get("type") if isinstance(ident, dict) else ""
+          if val and (val.startswith("CVE-") or typ.lower() == "cve"):
+            return val
+        for key in ("cve", "identifier", "cve_id"):
+          val = v.get(key)
+          if isinstance(val, str) and val.startswith("CVE-"):
+            return val
+        vid = v.get("id")
+        if isinstance(vid, str) and vid.startswith("CVE-"):
+          return vid
+        return ""
+
       def render_table(vulns, mode, limit=200):
         if not vulns:
           return "<p>No vulnerabilities.</p>"
         rows = []
         for v in vulns[:limit]:
-          name = v.get("name") or v.get("id") or ""
+          name = v.get("name") or v.get("title") or v.get("id") or ""
           severity = v.get("severity", "")
           if mode == "sast":
             loc = v.get("location", {}) or {}
@@ -157,8 +172,8 @@ security_report:
             ver = dep.get("version", "") or ""
             if not pkg and not ver:
               pkg = v.get("cve") or v.get("identifier") or ""
-            cve = v.get("cve") or v.get("identifier") or ""
-            desc = v.get("description") or ""
+            cve = extract_cve(v)
+            desc = v.get("description") or v.get("message") or ""
             rows.append(
               "<tr>"
               f"<td>{severity}</td>"
@@ -174,7 +189,7 @@ security_report:
                  f"<tbody>{''.join(rows)}</tbody></table>"
         return "<details open><summary>Show/Hide table</summary>" \
                "<table><thead><tr><th>Severity</th><th>CVE</th><th>Name</th><th>Package</th><th>Version</th><th>Description</th></tr></thead>" \
-               f"<tbody>{''.join(rows)}</tbody></table>"
+               f"<tbody>{''.join(rows)}</tbody></table></details>"
 
       parts = []
       parts.append("<html><head><meta charset='utf-8'>"
