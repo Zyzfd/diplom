@@ -1,5 +1,6 @@
 package com.lazydev.pc.model;
 
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -10,12 +11,8 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-
 import java.util.List;
 import java.util.Objects;
-
-import com.fasterxml.jackson.annotation.JsonManagedReference;
-
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -53,8 +50,7 @@ public class PCGroup {
     if (o == null || getClass() != o.getClass())
       return false;
     PCGroup pcGroup = (PCGroup) o;
-    return Objects.equals(id, pcGroup.id) &&
-        Objects.equals(name, pcGroup.name);
+    return Objects.equals(id, pcGroup.id) && Objects.equals(name, pcGroup.name);
   }
 
   @Override

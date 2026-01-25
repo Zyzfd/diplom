@@ -6,7 +6,11 @@ public class CalculateLinux implements OS {
   private String name = "Calculate";
   private String poweroffCommand = "poweroff";
   private String updateCommand = "cl-update -y";
-  private String getApplicationsCommand = "equery list '*' -F '$category/$name $fullversion'";
+  private String getApplicationsCommand = "equery list '*' -F '$category/$name $fullversion' | "
+      + "awk 'BEGIN{print \"[\"} " + "{printf \"%s{\\\"name\\\":\\\"%s\\\","
+      + "\\\"version\\\":\\\"%s\\\","
+      + "\\\"installSource\\\":\\\"equery\\\"}\","
+      + " (NR>1?\",\" : \"\"), $1, $2} " + "END{print \"]\"}'";
 
   @Override
   public String name() {

@@ -12,19 +12,21 @@ import org.testcontainers.utility.DockerImageName;
 @Testcontainers
 @SpringBootTest
 class ServerApplicationTests {
-	@Container
-	private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-			DockerImageName.parse("postgres:16-alpine"));
+  @Container
+  private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
+      DockerImageName
+          .parse("harbor.zyzf.space/dockerhub/library/postgres:16-alpine")
+          .asCompatibleSubstituteFor("postgres"));
 
-	@DynamicPropertySource
-	static void configureProperties(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.url", postgres::getJdbcUrl);
-		registry.add("spring.datasource.username", postgres::getUsername);
-		registry.add("spring.datasource.password", postgres::getPassword);
-		registry.add("spring.jpa.generate-ddl", () -> true);
-	}
+  @DynamicPropertySource
+  static void configureProperties(DynamicPropertyRegistry registry) {
+    registry.add("spring.datasource.url", postgres::getJdbcUrl);
+    registry.add("spring.datasource.username", postgres::getUsername);
+    registry.add("spring.datasource.password", postgres::getPassword);
+    registry.add("spring.jpa.generate-ddl", () -> true);
+  }
 
-	@Test
-	void contextLoads() {
-	}
+  @Test
+  void contextLoads() {
+  }
 }

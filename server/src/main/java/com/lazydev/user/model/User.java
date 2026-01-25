@@ -2,14 +2,12 @@ package com.lazydev.user.model;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.util.Objects;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
-import java.util.Objects;
 
 @Entity
 @Table(name = "users")
@@ -48,10 +46,11 @@ public class User {
   // private Boolean notify;
 
   public User(String login, String password) {
-    this(login, password, ""/* , false */);
+    this(login, password, "" /* , false */);
   }
 
-  public User(String login, String password, String email/* , Boolean notify */) {
+  public User(String login, String password,
+      String email /* , Boolean notify */) {
     this.login = login;
     this.password = password;
     this.email = email;
@@ -65,7 +64,8 @@ public class User {
     if (o == null || getClass() != o.getClass())
       return false;
     User user = (User) o;
-    return Objects.equals(id, user.id) && Objects.equals(login, user.login) && Objects.equals(email, user.email);
+    return Objects.equals(id, user.id) && Objects.equals(login, user.login)
+        && Objects.equals(email, user.email);
   }
 
   @Override

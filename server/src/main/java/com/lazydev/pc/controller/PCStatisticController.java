@@ -1,22 +1,19 @@
 package com.lazydev.pc.controller;
 
+import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCAlivenessDto;
+import com.lazydev.pc.model.PCGroup;
+import com.lazydev.pc.service.PCService;
 import java.util.Date;
 import java.util.List;
-
+import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import com.lazydev.pc.model.PC;
-import com.lazydev.pc.model.PCAlivenessDto;
-import com.lazydev.pc.model.PCGroup;
-import com.lazydev.pc.service.PCService;
-
-import lombok.RequiredArgsConstructor;
-import lombok.extern.log4j.Log4j2;
 
 @RequestMapping("/statistic")
 @RequiredArgsConstructor
@@ -45,14 +42,16 @@ public class PCStatisticController {
   }
 
   @GetMapping("/register")
-  public List<PC> getRegisterStatistic(@RequestParam @DateTimeFormat(pattern = "dd-MM-yyyy") Date dateFrom,
+  public List<PC> getRegisterStatistic(
+      @RequestParam @DateTimeFormat(pattern = "dd-MM-yyyy") Date dateFrom,
       @RequestParam @DateTimeFormat(pattern = "dd-MM-yyyy") Date dateTo) {
     log.debug("Return register statistic from {} to {}", dateFrom, dateTo);
     return pcService.getRegisterStatistic(dateFrom, dateTo);
   }
 
   @GetMapping("/alive")
-  public List<PCAlivenessDto> getAlivenessStatistic(@RequestParam @DateTimeFormat(pattern = "dd-MM-yyyy") Date dateFrom,
+  public List<PCAlivenessDto> getAlivenessStatistic(
+      @RequestParam @DateTimeFormat(pattern = "dd-MM-yyyy") Date dateFrom,
       @RequestParam @DateTimeFormat(pattern = "dd-MM-yyyy") Date dateTo) {
     log.debug("Return alive statistic from {} to {}", dateFrom, dateTo);
     return pcService.getAlivenessStatistic(dateFrom, dateTo);

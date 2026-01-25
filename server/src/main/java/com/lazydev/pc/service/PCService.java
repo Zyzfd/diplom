@@ -5,11 +5,6 @@ import com.lazydev.pc.repository.*;
 import com.lazydev.user.service.UserService;
 import com.lazydev.util.validation.ValidatorUtil;
 import jakarta.transaction.Transactional;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.log4j.Log4j2;
-import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
-
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -17,11 +12,16 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 @Service
 @Log4j2
 @RequiredArgsConstructor
 public class PCService {
+
   private final PCRepository pcRepository;
   private final PCRegistrationRepository pcRegistrationRepository;
   private final PCGroupRepository pcGroupRepository;
@@ -37,12 +37,14 @@ public class PCService {
 
   @Transactional
   public PC findByMac(String mac) {
-    return pcRepository.findOneByMacIgnoreCase(mac).orElseThrow(() -> new MacNotFoundException(mac));
+    return pcRepository.findOneByMacIgnoreCase(mac)
+        .orElseThrow(() -> new MacNotFoundException(mac));
   }
 
   @Transactional
   public PC findById(Long id) {
-    return pcRepository.findById(id).orElseThrow(() -> new PCNotFoundException(id));
+    return pcRepository.findById(id)
+        .orElseThrow(() -> new PCNotFoundException(id));
   }
 
   @Transactional
@@ -59,12 +61,14 @@ public class PCService {
   public PC createPC(PC pc) {
     pc.setRegistrationDate(new Date());
 
-    // String url = "https://mail.remote-administration.zyzf.space/send-message";
+    // String url =
+    // "https://mail.remote-administration.zyzf.space/send-message";
     // RestTemplate restTemplate = new RestTemplate();
     //
     // HttpHeaders headers = new HttpHeaders();
     // headers.setContentType(MediaType.APPLICATION_JSON);
-    // String requestBody = "{\"name\": \"" + pc.getName() + "\", \"emails\": [";
+    // String requestBody = "{\"name\": \"" + pc.getName() + "\", \"emails\":
+    // [";
     //
     // List<User> users = userService.getUsersByNotify(true);
     // for (int i = 0; i < users.size(); i++) {
@@ -76,8 +80,10 @@ public class PCService {
     // requestBody += "]}";
     //
     // log.debug(requestBody);
-    // HttpEntity<String> requestEntity = new HttpEntity<>(requestBody, headers);
-    // ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.POST,
+    // HttpEntity<String> requestEntity = new HttpEntity<>(requestBody,
+    // headers);
+    // ResponseEntity<String> response = restTemplate.exchange(url,
+    // HttpMethod.POST,
     // requestEntity, String.class);
     //
     // if (response.getStatusCode() == HttpStatus.OK) {
@@ -105,8 +111,8 @@ public class PCService {
       newPc.setMac(pc.getMac());
     }
     newPc.setAlive(pc.getAlive());
-    validatorUtil.validate(pc);
-    return pcRepository.save(pc);
+    validatorUtil.validate(newPc);
+    return pcRepository.save(newPc);
   }
 
   @Transactional
@@ -131,17 +137,19 @@ public class PCService {
   }
 
   @Transactional
-  public List<PCAlivenessDto> getAlivenessStatistic(Date dateFrom, Date dateTo) {
+  public List<PCAlivenessDto> getAlivenessStatistic(Date dateFrom,
+      Date dateTo) {
     List<PC> pcs = findAllPCs();
-    List<PCRegistration> pcRegistrations = pcRegistrationRepository.findPCRegistrationsByDate(dateFrom, dateTo);
+    List<PCRegistration> pcRegistrations = pcRegistrationRepository
+        .findPCRegistrationsByDate(dateFrom, dateTo);
     List<PCAlivenessDto> pcAlivenessDtos = new ArrayList<PCAlivenessDto>();
 
-    pcs.forEach(pc -> {
+    pcs.forEach((pc) -> {
       findingAlive = true;
       List<PCRegistration> firstRegister = new ArrayList<PCRegistration>();
       List<PCRegistration> lastRegister = new ArrayList<PCRegistration>();
 
-      pcRegistrations.forEach(pcRegistration -> {
+      pcRegistrations.forEach((pcRegistration) -> {
         if (pc.getId() == pcRegistration.getPc().getId()) {
           if (findingAlive) {
             if (pcRegistration.getAlive()) {
@@ -159,25 +167,29 @@ public class PCService {
 
       PCAlivenessDto pcAlivenessDto = new PCAlivenessDto(pc);
       for (int i = 0; i < firstRegister.size(); i++) {
-        Instant firstTime = firstRegister.get(i).getDateTime().atZone(ZoneId.systemDefault()).toInstant();
+        Instant firstTime = firstRegister.get(i).getDateTime()
+            .atZone(ZoneId.systemDefault()).toInstant();
         Instant lastTime;
         if (i < lastRegister.size()) {
-          lastTime = lastRegister.get(i).getDateTime().atZone(ZoneId.systemDefault()).toInstant();
-          pcAlivenessDto.setAliveTime(
-              pcAlivenessDto.getAliveTime() + ((lastTime.getEpochSecond() - firstTime.getEpochSecond()) / 60));
+          lastTime = lastRegister.get(i).getDateTime()
+              .atZone(ZoneId.systemDefault()).toInstant();
+          pcAlivenessDto.setAliveTime(pcAlivenessDto.getAliveTime()
+              + ((lastTime.getEpochSecond() - firstTime.getEpochSecond())
+                  / 60));
         } else {
-          pcRegistrations.forEach(pcRegistration -> {
+          pcRegistrations.forEach((pcRegistration) -> {
             if (pc.getId() == pcRegistration.getPc().getId()) {
               if (pcRegistration.getAlive()) {
                 lastRegister.add(pcRegistration);
               }
             }
           });
-          lastTime = lastRegister.getLast().getDateTime().atZone(ZoneId.systemDefault()).toInstant();
-          pcAlivenessDto.setAliveTime(
-              pcAlivenessDto.getAliveTime() + ((lastTime.getEpochSecond() - firstTime.getEpochSecond()) / 60) + 15);
+          lastTime = lastRegister.getLast().getDateTime()
+              .atZone(ZoneId.systemDefault()).toInstant();
+          pcAlivenessDto.setAliveTime(pcAlivenessDto.getAliveTime()
+              + ((lastTime.getEpochSecond() - firstTime.getEpochSecond()) / 60)
+              + 15);
         }
-
       }
       pcAlivenessDtos.add(pcAlivenessDto);
     });
@@ -186,31 +198,38 @@ public class PCService {
   }
 
   @Transactional
-  public void register(PCRegisterDto pcRegisterDto) {
+  public PC register(PCRegisterDto pcRegisterDto) {
     PC currentPc;
-    Optional<PC> currentPcOpt = pcRepository.findOneByMacIgnoreCase(pcRegisterDto.getMac());
-    Optional<PCGroup> currentPcGroupOpt = pcGroupRepository.findPCGroupByName(pcRegisterDto.getPcGroup());
-    PCGroup currentPcGroup = currentPcGroupOpt.orElseGet(() -> pcGroupRepository.save(new PCGroup(pcRegisterDto.getPcGroup())));
+    Optional<PC> currentPcOpt = pcRepository
+        .findOneByMacIgnoreCase(pcRegisterDto.getMac());
+    Optional<PCGroup> currentPcGroupOpt = pcGroupRepository
+        .findPCGroupByName(pcRegisterDto.getPcGroup());
+    PCGroup currentPcGroup = currentPcGroupOpt.orElseGet(
+        () -> pcGroupRepository.save(new PCGroup(pcRegisterDto.getPcGroup())));
     if (currentPcOpt.isEmpty()) {
-      currentPc = createPC(
-          new PC(pcRegisterDto.getName(), pcRegisterDto.getIp(), pcRegisterDto.getMac(), pcRegisterDto.getOs(), true,
-              currentPcGroup));
+      currentPc = createPC(new PC(pcRegisterDto.getName(),
+          pcRegisterDto.getIp(), pcRegisterDto.getMac(), pcRegisterDto.getOs(),
+          true, currentPcGroup));
     } else {
       currentPc = currentPcOpt.get();
-      updatePC(new PC(currentPc.getId(), pcRegisterDto.getName(), pcRegisterDto.getIp(), pcRegisterDto.getMac(),
-          pcRegisterDto.getOs(), true, currentPc.getRegistrationDate(), currentPc.getIsUpdate(),
+      updatePC(new PC(currentPc.getId(), pcRegisterDto.getName(),
+          pcRegisterDto.getIp(), pcRegisterDto.getMac(), pcRegisterDto.getOs(),
+          true, currentPc.getRegistrationDate(), currentPc.getIsUpdate(),
           currentPcGroup));
     }
-    PCRegistration pcRegistration = new PCRegistration(currentPc, LocalDateTime.now(), true);
+    PCRegistration pcRegistration = new PCRegistration(currentPc,
+        LocalDateTime.now(), true);
     validatorUtil.validate(pcRegistration);
     pcRegistrationRepository.save(pcRegistration);
+    return currentPc;
   }
 
   @Transactional
   public void unregister(Long pcId) {
     setPCAliveness(pcId, false);
     PC pc = findById(pcId);
-    PCRegistration pcRegistration = new PCRegistration(pc, LocalDateTime.now(), false);
+    PCRegistration pcRegistration = new PCRegistration(pc, LocalDateTime.now(),
+        false);
     validatorUtil.validate(pcRegistration);
     pcRegistrationRepository.save(pcRegistration);
   }
