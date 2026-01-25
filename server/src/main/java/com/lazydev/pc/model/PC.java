@@ -1,21 +1,24 @@
 package com.lazydev.pc.model;
 
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.lazydev.program.model.Program;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.Date;
+import java.util.List;
 import java.util.Objects;
-
-import com.fasterxml.jackson.annotation.JsonBackReference;
-import com.fasterxml.jackson.annotation.JsonFormat;
-
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -83,7 +86,14 @@ public class PC {
   @JsonBackReference
   private PCGroup pcGroup;
 
-  public PC(String name, String ip, String mac, String os, Boolean alive, PCGroup pcGroup) {
+  @OneToMany(mappedBy = "pc", cascade = CascadeType.ALL, orphanRemoval = true)
+  @Getter
+  @Setter
+  @JsonManagedReference
+  private List<Program> programs;
+
+  public PC(String name, String ip, String mac, String os, Boolean alive,
+      PCGroup pcGroup) {
     this.name = name;
     this.ip = ip;
     this.mac = mac;
@@ -93,6 +103,31 @@ public class PC {
     this.pcGroup = pcGroup;
   }
 
+  public PC(Long id, String name, String ip, String mac, String os,
+      Boolean alive, Date registrationDate, Boolean isUpdate, PCGroup pcGroup) {
+    this.id = id;
+    this.name = name;
+    this.ip = ip;
+    this.mac = mac;
+    this.os = os;
+    this.alive = alive;
+    this.registrationDate = registrationDate;
+    this.isUpdate = isUpdate;
+    this.pcGroup = pcGroup;
+  }
+
+  public PC(String name, String ip, String mac, String os, Boolean alive,
+      PCGroup pcGroup, List<Program> programs) {
+    this.name = name;
+    this.ip = ip;
+    this.mac = mac;
+    this.os = os;
+    this.alive = alive;
+    this.isUpdate = false;
+    this.pcGroup = pcGroup;
+    this.programs = programs;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o)
@@ -100,13 +135,11 @@ public class PC {
     if (o == null || getClass() != o.getClass())
       return false;
     PC pc = (PC) o;
-    return Objects.equals(id, pc.id) &&
-        Objects.equals(name, pc.name) &&
-        Objects.equals(ip, pc.ip) &&
-        Objects.equals(mac, pc.mac) &&
-        Objects.equals(os, pc.os) &&
-        Objects.equals(registrationDate, pc.registrationDate) &&
-        Objects.equals(pcGroup, pc.pcGroup);
+    return Objects.equals(id, pc.id) && Objects.equals(name, pc.name)
+        && Objects.equals(ip, pc.ip) && Objects.equals(mac, pc.mac)
+        && Objects.equals(os, pc.os)
+        && Objects.equals(registrationDate, pc.registrationDate)
+        && Objects.equals(pcGroup, pc.pcGroup);
   }
 
   @Override

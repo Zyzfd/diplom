@@ -1,10 +1,22 @@
 package com.lazydev.pc;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCRegistration;
+import com.lazydev.pc.repository.MacNotFoundException;
+import com.lazydev.pc.repository.PCRegistrationRepository;
+import com.lazydev.pc.repository.PCRepository;
+import java.util.List;
+import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -14,23 +26,10 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import com.lazydev.pc.model.PC;
-import com.lazydev.pc.model.PCRegistration;
-import com.lazydev.pc.repository.MacNotFoundException;
-import com.lazydev.pc.repository.PCRegistrationRepository;
-import com.lazydev.pc.repository.PCRepository;
-
-import lombok.SneakyThrows;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-import java.util.List;
-
 @Testcontainers
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("PCRegistrationControllerTest")
 class PCRegistrationControllerTest {
 
   @Autowired
@@ -44,7 +43,9 @@ class PCRegistrationControllerTest {
 
   @Container
   private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-      DockerImageName.parse("postgres:16-alpine"));
+      DockerImageName
+          .parse("harbor.zyzf.space/dockerhub/library/postgres:16-alpine")
+          .asCompatibleSubstituteFor("postgres"));
 
   @DynamicPropertySource
   static void configureProperties(DynamicPropertyRegistry registry) {
@@ -54,16 +55,16 @@ class PCRegistrationControllerTest {
     registry.add("spring.jpa.generate-ddl", () -> true);
   }
 
-  String pcJson = "{\"name\": \"name\", \"ip\": \"192.168.0.1\", \"mac\": \"00:00:00:00:00:00\", \"os\": \"Debian\", \"alive\": true, \"pcGroup\": \"group1\"}";
+  String pcJson = "{\"name\": \"name\", \"ip\": \"192.168.0.1\", \"mac\": \"00:00:00:00:00:00\", \"os\":"
+      + " \"Debian\", \"alive\": true, \"pcGroup\": \"group1\"}";
 
   @SneakyThrows
   MvcResult requestRegisterPc() {
-    return mvc.perform(post("http://localhost:8080/registration/")
-        .contentType(MediaType.APPLICATION_JSON)
-        .accept(MediaType.APPLICATION_JSON)
-        .content(pcJson))
-        .andExpect(status().is2xxSuccessful())
-        .andReturn();
+    return mvc
+        .perform(post("http://localhost:8080/registration/")
+            .contentType(MediaType.APPLICATION_JSON)
+            .accept(MediaType.APPLICATION_JSON).content(pcJson))
+        .andExpect(status().is2xxSuccessful()).andReturn();
   }
 
   @Test
@@ -73,16 +74,14 @@ class PCRegistrationControllerTest {
     PC pc = pcRepository.findOneByMacIgnoreCase("00:00:00:00:00:00")
         .orElseThrow(() -> new MacNotFoundException("00:00:00:00:00:00"));
 
-    assertThat(pc)
-        .isEqualTo(
-            new PC(pc.getId(), "name", "192.168.0.1", "00:00:00:00:00:00", "Debian", true, pc.getRegistrationDate(),
-                pc.getIsUpdate(), pc.getPcGroup()));
+    assertThat(pc).isEqualTo(
+        new PC(pc.getId(), "name", "192.168.0.1", "00:00:00:00:00:00", "Debian",
+            true, pc.getRegistrationDate(), pc.getIsUpdate(), pc.getPcGroup()));
 
-    List<PCRegistration> pcRegistrations = pcRegistrationRepository.findByPc(pc);
+    List<PCRegistration> pcRegistrations = pcRegistrationRepository
+        .findByPc(pc);
 
-    assertThat(pcRegistrations)
-        .hasSize(1)
-        .extracting(PCRegistration::getPc)
+    assertThat(pcRegistrations).hasSize(1).extracting(PCRegistration::getPc)
         .containsExactly(pc);
 
     pcRegistrationRepository.deleteAll();
@@ -100,16 +99,13 @@ class PCRegistrationControllerTest {
     PC pc = pcRepository.findOneByMacIgnoreCase("00:00:00:00:00:00")
         .orElseThrow(() -> new MacNotFoundException("00:00:00:00:00:00"));
 
-    assertThat(pcs)
-        .hasSize(1)
-        .extracting(PC::getMac)
+    assertThat(pcs).hasSize(1).extracting(PC::getMac)
         .containsExactly("00:00:00:00:00:00");
 
-    List<PCRegistration> pcRegistrations = pcRegistrationRepository.findByPc(pc);
+    List<PCRegistration> pcRegistrations = pcRegistrationRepository
+        .findByPc(pc);
 
-    assertThat(pcRegistrations)
-        .hasSize(2)
-        .extracting(PCRegistration::getPc)
+    assertThat(pcRegistrations).hasSize(2).extracting(PCRegistration::getPc)
         .containsExactlyInAnyOrder(pc, pc);
 
     pcRegistrationRepository.deleteAll();

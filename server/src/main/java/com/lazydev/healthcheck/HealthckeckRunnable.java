@@ -1,5 +1,9 @@
 package com.lazydev.healthcheck;
 
+import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCRegisterDto;
+import com.lazydev.pc.service.PCService;
+import lombok.RequiredArgsConstructor;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
@@ -9,12 +13,6 @@ import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
-
-import com.lazydev.pc.model.PC;
-import com.lazydev.pc.model.PCRegisterDto;
-import com.lazydev.pc.service.PCService;
-
-import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
 public class HealthckeckRunnable implements Runnable {
@@ -26,19 +24,22 @@ public class HealthckeckRunnable implements Runnable {
     RestTemplate restTemplate = new RestTemplate(getClientHttpRequestFactory());
 
     try {
-      ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(uri, PCRegisterDto.class);
+      ResponseEntity<PCRegisterDto> responseEntity = restTemplate
+          .getForEntity(uri, PCRegisterDto.class);
 
       if (responseEntity.getStatusCode().is2xxSuccessful()) {
         PCRegisterDto pcRegisterDto = responseEntity.getBody();
         pcService.register(pcRegisterDto);
       } else {
-        System.err.println("Unexpected HTTP status: " + responseEntity.getStatusCode());
+        System.err.println(
+            "Unexpected HTTP status: " + responseEntity.getStatusCode());
         pcService.unregister(pc.getId());
       }
     } catch (HttpClientErrorException e) {
       // Handle HTTP client errors (4xx status codes)
       if (e.getStatusCode().is4xxClientError()) {
-        System.err.println("Client error: " + e.getStatusCode() + " - " + e.getStatusText());
+        System.err.println(
+            "Client error: " + e.getStatusCode() + " - " + e.getStatusText());
         System.err.println("Response Body: " + e.getResponseBodyAsString());
       } else {
         System.err.println("Unexpected HTTP status: " + e.getStatusCode());
@@ -56,13 +57,10 @@ public class HealthckeckRunnable implements Runnable {
 
     Timeout timeout = Timeout.ofMilliseconds(timeoutMillis);
     RequestConfig requestConfig = RequestConfig.custom()
-        .setConnectTimeout(timeout)
-        .setResponseTimeout(timeout)
-        .build();
+        .setConnectTimeout(timeout).setResponseTimeout(timeout).build();
 
     CloseableHttpClient httpClient = HttpClients.custom()
-        .setDefaultRequestConfig(requestConfig)
-        .build();
+        .setDefaultRequestConfig(requestConfig).build();
 
     return new HttpComponentsClientHttpRequestFactory(httpClient);
   }
