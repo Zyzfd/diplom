@@ -15,11 +15,16 @@ variables:
   MAVEN_OPTS: >-
     -Dmaven.repo.local=$CI_PROJECT_DIR/svc/.m2/repository
   SECURE_ANALYZERS_PREFIX: "harbor.zyzf.space/registry.gitlab/security-products"
-  CONTAINER_SCANNING_DISABLED: "true"
+
+container_scanning:
+  rules:
+    - when: never
 
 container_scanning_machine:
   extends: container_scanning
   stage: buildImages
+  rules:
+    - when: on_success
   needs:
     - job: buildImageClientMachine
   variables:
@@ -40,6 +45,8 @@ container_scanning_machine:
 container_scanning_server:
   extends: container_scanning
   stage: buildImages
+  rules:
+    - when: on_success
   needs:
     - job: buildImageServer
   variables:
@@ -60,6 +67,8 @@ container_scanning_server:
 container_scanning_frontend:
   extends: container_scanning
   stage: buildImages
+  rules:
+    - when: on_success
   needs:
     - job: buildImageFrontend
   variables:
