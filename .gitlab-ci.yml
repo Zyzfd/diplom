@@ -1,6 +1,6 @@
 include:
   - template: Jobs/SAST.gitlab-ci.yml
-  - template: Jobs/Container-Scanning.gitlab-ci.yml
+  - template: Security/Container-Scanning.gitlab-ci.yml
 
 stages:
   - buildTestImages
@@ -15,6 +15,10 @@ variables:
   MAVEN_OPTS: >-
     -Dmaven.repo.local=$CI_PROJECT_DIR/svc/.m2/repository
   SECURE_ANALYZERS_PREFIX: "harbor.zyzf.space/registry.gitlab/security-products"
+
+container_scanning:
+  rules:
+    - when: never
 
 container_scanning_machine:
   extends: .container_scanning
