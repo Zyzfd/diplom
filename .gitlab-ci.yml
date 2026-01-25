@@ -83,12 +83,16 @@ security_report:
   needs:
     - job: sast
       artifacts: true
+      optional: true
     - job: container_scanning_machine
       artifacts: true
+      optional: true
     - job: container_scanning_server
       artifacts: true
+      optional: true
     - job: container_scanning_frontend
       artifacts: true
+      optional: true
   script:
     - |
       python - <<'PY'
