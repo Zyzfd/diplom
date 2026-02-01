@@ -9,15 +9,15 @@
 <style scoped>
 .auth-shell {
   min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 32px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 12px;
 }
 .panel {
-  width: min(520px, 100%);
-  max-height: calc(100vh - 64px);
-  overflow: auto;
-  padding: 32px;
+  width: min(520px, calc(100vw - 24px));
+  max-width: 520px;
+  padding: 28px;
   border-radius: 18px;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4);
   margin: 0 auto;

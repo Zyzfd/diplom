@@ -16,6 +16,7 @@
       </div>
       <div class="actions">
         <button class="btn" @click="sendCommand('update')">Обновить систему</button>
+        <button class="btn secondary" @click="wake">Включить (WOL)</button>
         <button class="btn destructive" @click="sendCommand('poweroff')">Выключить</button>
       </div>
     </div>
@@ -78,7 +79,7 @@
 import { onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import StatusPill from '@/components/StatusPill.vue';
-import { fetchPc, fetchPrograms } from '@/api/pcs';
+import { fetchPc, fetchPrograms, wakePc } from '@/api/pcs';
 import { runCommand, runCustomCommand } from '@/api/commands';
 import { useAuthStore } from '@/stores/auth';
 
@@ -175,6 +176,16 @@ const togglePrograms = async () => {
   }
   await loadPrograms();
   showPrograms.value = true;
+};
+
+const wake = async () => {
+  error.value = '';
+  try {
+    await wakePc(pcId());
+    commandResult.value = 'WOL пакет отправлен.';
+  } catch (e) {
+    error.value = e.message || 'Не удалось отправить WOL';
+  }
 };
 </script>
 

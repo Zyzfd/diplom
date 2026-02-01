@@ -2,8 +2,8 @@
   <AuthLayout>
     <h1>Регистрация</h1>
     <p class="tagline">Создайте учетную запись администратора</p>
-    <form class="grid-2" @submit.prevent="onSubmit">
-      <div class="field" style="grid-column: span 2;">
+    <form class="auth-form" @submit.prevent="onSubmit">
+      <div class="field">
         <label for="login">Логин</label>
         <input id="login" v-model="form.login" required autocomplete="username" />
       </div>
@@ -15,12 +15,14 @@
         <label for="password">Пароль</label>
         <input id="password" v-model="form.password" required type="password" autocomplete="new-password" />
       </div>
-      <div class="field" style="grid-column: span 2;">
+      <div class="field">
         <label for="confirm">Повторите пароль</label>
         <input id="confirm" v-model="form.anotherPassword" required type="password" autocomplete="new-password" />
       </div>
-      <button class="btn" type="submit" :disabled="loading">Зарегистрироваться</button>
-      <RouterLink to="/login" class="btn secondary" style="text-align:center;">У меня есть аккаунт</RouterLink>
+      <div class="auth-actions">
+        <button class="btn" type="submit" :disabled="loading">Зарегистрироваться</button>
+        <RouterLink to="/login" class="btn secondary">У меня есть аккаунт</RouterLink>
+      </div>
     </form>
     <p v-if="error" class="error">{{ error }}</p>
   </AuthLayout>
@@ -63,5 +65,19 @@ const onSubmit = async () => {
 </script>
 
 <style scoped>
+.auth-form {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+.auth-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.auth-actions .btn {
+  flex: 1 1 180px;
+  text-align: center;
+}
 .error { color: var(--danger); margin-top: 12px; }
 </style>

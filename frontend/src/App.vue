@@ -1,34 +1,27 @@
-<script setup>
-import { RouterLink, RouterView } from 'vue-router'
-import SideMenu from './components/SideMenu.vue'
-</script>
-
 <template>
-  <div class="main-container">
-    <header>
-      <!-- <SideMenu /> -->
-    </header>
-    <main>
-      <RouterView />
-    </main>
-  </div>
+  <component
+    :is="isAuth ? AuthLayout : MainLayout"
+    v-bind="layoutProps"
+    class="app-wrapper"
+  >
+    <RouterView />
+  </component>
 </template>
 
+<script setup>
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import MainLayout from '@/layouts/MainLayout.vue';
+import AuthLayout from '@/layouts/AuthLayout.vue';
+
+const route = useRoute();
+const isAuth = computed(() => route.meta?.layout === 'auth');
+const layoutProps = computed(() => ({
+  title: route.meta?.title || 'Обзор',
+  subtitle: route.meta?.subtitle || ''
+}));
+</script>
+
 <style scoped>
-.main-container {
-  display: flex;
-  flex-direction: row;
-  min-height: 100vh;
-}
-
-header {
-  line-height: 1.5;
-  max-width: 10vh;
-  display: flex;
-  align-items: center;
-}
-
-main {
-  width: 100%;
-}
+.app-wrapper { min-height: 100vh; }
 </style>

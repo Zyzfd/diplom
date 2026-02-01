@@ -13,6 +13,9 @@
       <button class="btn" :disabled="!hasSelection" @click="runBatch('update')">
         Обновить системы
       </button>
+      <button class="btn secondary" :disabled="!hasSelection" @click="runBatchWake">
+        Включить (WOL)
+      </button>
       <button class="btn destructive" :disabled="!hasSelection" @click="runBatch('poweroff')">
         Выключить
       </button>
@@ -38,7 +41,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import PcTree from '@/components/PcTree.vue';
-import { fetchGroups } from '@/api/pcs';
+import { fetchGroups, wakePc } from '@/api/pcs';
 import { runBatchCommand, runBatchCustomCommand } from '@/api/commands';
 import { useAuthStore } from '@/stores/auth';
 
@@ -101,6 +104,16 @@ const runBatchCustom = async () => {
     customCommand.value = '';
   } catch (e) {
     error.value = e.message || 'Ошибка при отправке кастомной команды';
+  }
+};
+
+const runBatchWake = async () => {
+  if (!hasSelection.value) return;
+  error.value = '';
+  try {
+    await Promise.all(selectedIds.value.map((id) => wakePc(id)));
+  } catch (e) {
+    error.value = e.message || 'Ошибка при отправке WOL';
   }
 };
 
