@@ -1,0 +1,5 @@
+import api from './http';
+
+export const fetchGroups = () => api.get('/statistic/groups').then((r) => r.data);
+export const fetchPc = (id) => api.get(`/statistic/${id}`).then((r) => r.data);
+export const fetchPrograms = (pcId) => api.get(`/pc/${pcId}/programs`).then((r) => r.data);

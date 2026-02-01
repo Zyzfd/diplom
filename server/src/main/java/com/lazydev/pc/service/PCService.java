@@ -132,6 +132,19 @@ public class PCService {
   }
 
   @Transactional
+  public PC updateWolSettings(Long pcId, String broadcastIp, Integer wolPort) {
+    final PC pc = findById(pcId);
+    if (StringUtils.hasText(broadcastIp)) {
+      pc.setBroadcastIp(broadcastIp);
+    }
+    if (wolPort != null) {
+      pc.setWolPort(wolPort);
+    }
+    validatorUtil.validate(pc);
+    return pcRepository.save(pc);
+  }
+
+  @Transactional
   public List<PC> getRegisterStatistic(Date dateFrom, Date dateTo) {
     return pcRepository.findPCsByRegisterDate(dateFrom, dateTo);
   }
@@ -217,6 +230,16 @@ public class PCService {
           true, currentPc.getRegistrationDate(), currentPc.getIsUpdate(),
           currentPcGroup));
     }
+    String broadcastIp = StringUtils.hasText(pcRegisterDto.getBroadcastIp())
+        ? pcRegisterDto.getBroadcastIp()
+        : "255.255.255.255";
+    Integer wolPort = pcRegisterDto.getWolPort() != null
+        ? pcRegisterDto.getWolPort()
+        : 9;
+    currentPc.setBroadcastIp(broadcastIp);
+    currentPc.setWolPort(wolPort);
+    validatorUtil.validate(currentPc);
+    currentPc = pcRepository.save(currentPc);
     PCRegistration pcRegistration = new PCRegistration(currentPc,
         LocalDateTime.now(), true);
     validatorUtil.validate(pcRegistration);
