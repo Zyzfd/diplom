@@ -9,5 +9,7 @@ import org.springframework.stereotype.Repository;
 public interface ProgramRepository extends JpaRepository<Program, Long> {
   List<Program> findByPcId(Long pcId);
 
+  List<Program> findByPcPcGroupId(Long pcGroupId);
+
   void deleteByPcId(Long pcId);
 }

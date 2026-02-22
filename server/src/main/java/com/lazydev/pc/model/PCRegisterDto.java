@@ -19,6 +19,10 @@ public class PCRegisterDto {
   private String os;
   @Getter
   private String pcGroup;
+  @Getter
+  private String broadcastIp;
+  @Getter
+  private Integer wolPort;
 
   public PCRegisterDto(PC pc) {
     this.id = pc.getId();
@@ -27,5 +31,7 @@ public class PCRegisterDto {
     this.mac = pc.getMac();
     this.os = pc.getOs();
     this.pcGroup = pc.getPcGroup().getName();
+    this.broadcastIp = pc.getBroadcastIp();
+    this.wolPort = pc.getWolPort();
   }
 }

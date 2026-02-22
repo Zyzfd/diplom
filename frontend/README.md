@@ -1,41 +1,30 @@
-# Web-Monitor
+# Admin Console (Vue 3 + Vite)
 
-This template should help get you started developing with Vue 3 in Vite.
+Новая панель администрирования парка ПК. Использует backend из папки `server`.
 
-## Recommended IDE Setup
-
-[VSCode](https://code.visualstudio.com/) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
-
-```sh
+## Быстрый старт
+```bash
+cd frontend-admin
 npm install
+npm run dev -- --host
 ```
+По умолчанию API берётся с `http://localhost:8080`. Можно задать `VITE_API_URL`.
 
-### Compile and Hot-Reload for Development
+## Страницы
+- `/login`, `/register` — аутентификация.
+- `/computers` — дерево групп ПК, массовые действия (update, poweroff, запрос ПО, произвольная команда для выбранных).
+- `/computers/:id` — карточка ПК: IP, MAC, ОС, статус, команды (update/poweroff/getApplications), произвольная команда с выводом, список ПО.
+- `/users` — просмотр пользователей и создание нового.
 
-```sh
-npm run dev
-```
+## Используемые эндпоинты backend
+- `GET /statistic/groups` — группы ПК с устройствами.
+- `GET /statistic/{id}` — детали ПК.
+- `GET /pc/{pcId}/programs` — список ПО.
+- `GET /command/?command=CMD&pcId=ID` — команды `update | poweroff | getApplications`.
+- `POST /command/batch` — массовые команды (то же).
+- `GET /command/custom?command=CMD&pcId=ID&userId=UID` — произвольная команда.
+- `POST /command/batch/custom` — массовые произвольные.
+- `POST /user/login`, `/user/create`, `PUT /user/update`, `GET /user/`.
 
-### Compile and Minify for Production
-
-```sh
-npm run build
-```
-
-### Run Unit Tests with [Vitest](https://vitest.dev/)
-
-```sh
-npm run test:unit
-```
-
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
-npm run lint
-```
+## Стек
+Vue 3, Pinia, Vue Router, Vite, axios. Дизайн — кастомный тёмный UI без сторонних UI-библиотек.

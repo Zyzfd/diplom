@@ -1,46 +1,67 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router';
+import { useAuthStore } from '@/stores/auth';
+
+const ComputersView = () => import('@/views/ComputersView.vue');
+const ComputerDetailView = () => import('@/views/ComputerDetailView.vue');
+const LoginView = () => import('@/views/LoginView.vue');
+const RegisterView = () => import('@/views/RegisterView.vue');
+const UsersView = () => import('@/views/UsersView.vue');
+const SoftwareDiffReportView = () => import('@/views/SoftwareDiffReportView.vue');
 
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  history: createWebHistory(),
   routes: [
+    { path: '/', redirect: '/computers' },
     {
-      path: '/computerlist',
-      name: 'computerlist',
-      component: () => import('../views/ComputerList.vue'),
-      alias: ['/'],
+      path: '/computers',
+      name: 'computers',
+      component: ComputersView,
+      meta: { requiresAuth: true, title: 'Группы компьютеров' }
+    },
+    {
+      path: '/computers/:id',
+      name: 'computer',
+      component: ComputerDetailView,
+      meta: { requiresAuth: true, title: 'Карточка ПК' }
+    },
+    {
+      path: '/users',
+      name: 'users',
+      component: UsersView,
+      meta: { requiresAuth: true, title: 'Пользователи' }
+    },
+    {
+      path: '/reports/software-diff',
+      name: 'software-diff-report',
+      component: SoftwareDiffReportView,
+      meta: { requiresAuth: true, title: 'Отчет по ПО', subtitle: 'Различия ПО в группе ПК' }
     },
     {
       path: '/login',
       name: 'login',
-      component: () => import('../components/LoginComponent.vue'),
+      component: LoginView,
+      meta: { layout: 'auth', title: 'Вход' }
     },
     {
       path: '/register',
       name: 'register',
-      component: () => import('../components/RegisterComponent.vue'),
-    },
-    {
-      path: '/user-edit',
-      name: 'user-edit',
-      component: () => import('../components/UserEdit.vue'),
-    },
-    // {
-    //   path: '/web-resources',
-    //   name: 'web-resources',
-    //   component: () => import('../views/WebResources.vue'),
-    // },
-    {
-      path: '/pc/:pcId',
-      name: 'pc',
-      props: true,
-      component: () => import('../views/ComputerView.vue'),
-    },
-    {
-      path: '/alerting-rules',
-      name: 'alerting-rules',
-      component: () => import('../views/AlertingRules.vue'),
-    },
-  ],
-})
+      component: RegisterView,
+      meta: { layout: 'auth', title: 'Регистрация' }
+    }
+  ]
+});
 
-export default router
+router.beforeEach((to, from, next) => {
+  const auth = useAuthStore();
+  if (to.meta.requiresAuth && !auth.isAuthenticated) {
+    next({ name: 'login', query: { redirect: to.fullPath } });
+    return;
+  }
+  if ((to.name === 'login' || to.name === 'register') && auth.isAuthenticated) {
+    next({ name: 'computers' });
+    return;
+  }
+  next();
+});
+
+export default router;
