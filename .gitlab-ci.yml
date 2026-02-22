@@ -14,7 +14,7 @@ stages:
 variables:
   MAVEN_OPTS: >-
     -Dmaven.repo.local=$CI_PROJECT_DIR/svc/.m2/repository
-  SECURE_ANALYZERS_PREFIX: "harbor.zyzf.space/registry.gitlab/security-products"
+  SECURE_ANALYZERS_PREFIX: 'harbor.zyzf.space/registry.gitlab/security-products'
 
 container_scanning:
   rules:
@@ -25,11 +25,17 @@ container_scanning_machine:
   stage: buildImages
   rules:
     - when: on_success
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
   needs:
     - job: buildImageClientMachine
   variables:
-    CS_IMAGE: "$CI_REGISTRY_IMAGE:machine-latest"
-    CS_REPORT_NAME: "machine"
+    CS_IMAGE: '$CI_REGISTRY_IMAGE:machine-latest'
+    CS_REPORT_NAME: 'machine'
   after_script:
     - |
       if [ -f gl-container-scanning-report.json ]; then
@@ -47,11 +53,17 @@ container_scanning_server:
   stage: buildImages
   rules:
     - when: on_success
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
   needs:
     - job: buildImageServer
   variables:
-    CS_IMAGE: "$CI_REGISTRY_IMAGE:server-latest"
-    CS_REPORT_NAME: "server"
+    CS_IMAGE: '$CI_REGISTRY_IMAGE:server-latest'
+    CS_REPORT_NAME: 'server'
   after_script:
     - |
       if [ -f gl-container-scanning-report.json ]; then
@@ -69,11 +81,17 @@ container_scanning_frontend:
   stage: buildImages
   rules:
     - when: on_success
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
   needs:
     - job: buildImageFrontend
   variables:
-    CS_IMAGE: "$CI_REGISTRY_IMAGE:frontend-latest"
-    CS_REPORT_NAME: "frontend"
+    CS_IMAGE: '$CI_REGISTRY_IMAGE:frontend-latest'
+    CS_REPORT_NAME: 'frontend'
   after_script:
     - |
       if [ -f gl-container-scanning-report.json ]; then
@@ -233,6 +251,14 @@ security_report:
   artifacts:
     paths:
       - security-report.html
+  rules:
+    - when: on_success
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
 
 pages:
   stage: release
@@ -245,6 +271,14 @@ pages:
   artifacts:
     paths:
       - public
+  rules:
+    - when: on_success
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
 
 cache:
   paths:
@@ -254,11 +288,11 @@ buildTestImageClientMachine:
   stage: buildTestImages
   image:
     name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
-    entrypoint: [""]
+    entrypoint: ['']
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
-    CACHE_NS: "clientmachine-test"
-    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+    CACHE_NS: 'clientmachine-test'
+    CACHE_IMAGE: '$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG'
   before_script:
     - mkdir -p ~/.docker
     - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
@@ -281,11 +315,11 @@ buildTestImageServer:
   stage: buildTestImages
   image:
     name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
-    entrypoint: [""]
+    entrypoint: ['']
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
-    CACHE_NS: "server-test"
-    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+    CACHE_NS: 'server-test'
+    CACHE_IMAGE: '$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG'
   before_script:
     - mkdir -p ~/.docker
     - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
@@ -310,11 +344,11 @@ buildImageClientMachine:
     - job: runServerTests
   image:
     name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
-    entrypoint: [""]
+    entrypoint: ['']
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
-    CACHE_NS: "clientmachine"
-    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+    CACHE_NS: 'clientmachine'
+    CACHE_IMAGE: '$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG'
   before_script:
     - mkdir -p ~/.docker
     - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
@@ -334,8 +368,6 @@ buildImageClientMachine:
       when: never
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-      when: never
     - when: always
 
 buildImageServer:
@@ -344,11 +376,11 @@ buildImageServer:
     - job: runServerTests
   image:
     name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
-    entrypoint: [""]
+    entrypoint: ['']
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
-    CACHE_NS: "server"
-    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+    CACHE_NS: 'server'
+    CACHE_IMAGE: '$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG'
   before_script:
     - mkdir -p ~/.docker
     - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
@@ -378,11 +410,11 @@ buildImageFrontend:
     - job: runServerTests
   image:
     name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
-    entrypoint: [""]
+    entrypoint: ['']
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
-    CACHE_NS: "frontend"
-    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+    CACHE_NS: 'frontend'
+    CACHE_IMAGE: '$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG'
   before_script:
     - mkdir -p ~/.docker
     - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
@@ -413,15 +445,15 @@ runServerTests:
     - job: buildTestImageServer
   image:
     name: $CI_REGISTRY_IMAGE:server-test-latest
-    entrypoint: [""]
+    entrypoint: ['']
   services:
     - name: docker:28-dind
       alias: docker
       variables:
-        HEALTHCHECK_TCP_PORT: "2375"
+        HEALTHCHECK_TCP_PORT: '2375'
   variables:
-    DOCKER_HOST: "tcp://docker:2375"
-    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: 'tcp://docker:2375'
+    DOCKER_TLS_CERTDIR: ''
   script:
     - for i in $(seq 1 60); do docker info && break; echo "waiting for dockerd..."; sleep 2; done
     - |
@@ -450,11 +482,11 @@ buildReleaseImageClientMachine:
     - job: runServerTests
   image:
     name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
-    entrypoint: [""]
+    entrypoint: ['']
   variables:
     BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
-    CACHE_NS: "clientmachine-release"
-    CACHE_IMAGE: "$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG"
+    CACHE_NS: 'clientmachine-release'
+    CACHE_IMAGE: '$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG'
   before_script:
     - mkdir -p ~/.docker
     - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
@@ -483,15 +515,15 @@ buildClientMachineDeb:
   stage: buildRelease
   needs:
     - job: buildReleaseImageClientMachine
-  image: 
+  image:
     name: $CI_REGISTRY_IMAGE:machine-release-latest
-    entrypoint: [""]
+    entrypoint: ['']
   script:
     - cd $CI_PROJECT_DIR/ClientMachine && python3 setup.py --command-packages=stdeb.command bdist_deb
     - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
   artifacts:
     paths:
-      - "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
+      - 'ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb'
       - ClientMachine/BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_TAG
@@ -507,7 +539,7 @@ buildClientMachineExe:
   stage: buildRelease
   needs:
     - job: runServerTests
-  tags: [windows]   # тег вашего Windows runner
+  tags: [windows] # тег вашего Windows runner
   script:
     - cd ClientMachine
     - C:\Users\Администратор\AppData\Local\Programs\Python\Python314\python.exe -m venv .venv
@@ -535,15 +567,15 @@ buildServerJar:
     - job: runServerTests
   image:
     name: $CI_REGISTRY_IMAGE:server-test-latest
-    entrypoint: [""]
+    entrypoint: ['']
   services:
     - name: docker:28-dind
       alias: docker
       variables:
-        HEALTHCHECK_TCP_PORT: "2375"
+        HEALTHCHECK_TCP_PORT: '2375'
   variables:
-    DOCKER_HOST: "tcp://docker:2375"
-    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: 'tcp://docker:2375'
+    DOCKER_TLS_CERTDIR: ''
   script:
     - for i in $(seq 1 60); do docker info && break; echo "waiting for dockerd..."; sleep 2; done
     - |
@@ -587,17 +619,17 @@ release:
     - echo "release application..."
     - echo "Application successfully released."
   release:
-    name: "Release $CI_COMMIT_SHORT_SHA"
-    description: "Created using the release-cli"
-    tag_name: "$CI_COMMIT_SHORT_SHA"
+    name: 'Release $CI_COMMIT_SHORT_SHA'
+    description: 'Created using the release-cli'
+    tag_name: '$CI_COMMIT_SHORT_SHA'
     assets:
       links:
-        - name: "Machine client Debian package"
-          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_DEB_JOB_ID.txt`/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb"
-        - name: "Machine client Windows exe"
-          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_WIN_JOB_ID.txt`/artifacts/file/dist/ClientMachine.exe"
-        - name: "Server jar"
-          url: "${CI_PROJECT_URL}/-/jobs/`cat BUILD_SERVER_JAR_JOB_ID.txt`/artifacts/file/target/server-0.0.1-SNAPSHOT.jar"
+        - name: 'Machine client Debian package'
+          url: '${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_DEB_JOB_ID.txt`/artifacts/file/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb'
+        - name: 'Machine client Windows exe'
+          url: '${CI_PROJECT_URL}/-/jobs/`cat BUILD_CLIENTMACHINE_WIN_JOB_ID.txt`/artifacts/file/dist/ClientMachine.exe'
+        - name: 'Server jar'
+          url: '${CI_PROJECT_URL}/-/jobs/`cat BUILD_SERVER_JAR_JOB_ID.txt`/artifacts/file/target/server-0.0.1-SNAPSHOT.jar'
   rules:
     - if: $CI_COMMIT_TAG
       when: never
