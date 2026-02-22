@@ -11,13 +11,15 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface PCRepository extends JpaRepository<PC, Long> {
-    public Optional<PC> findOneByMacIgnoreCase(String mac);
+  public Optional<PC> findOneByMacIgnoreCase(String mac);
 
-    @Query(value = "SELECT * FROM pcs WHERE alive = true ORDER BY name", nativeQuery = true)
-    public List<PC> findAvaliblePCs();
+  public List<PC> findByPcGroupIdOrderByName(Long pcGroupId);
 
-    @Query(value = "SELECT * FROM pcs WHERE registration_date >= :dateFrom AND registration_date <= :dateTo"
-            + " ORDER BY name", nativeQuery = true)
-    public List<PC> findPCsByRegisterDate(@Param("dateFrom") Date dateFrom,
-            @Param("dateTo") Date dateTo);
+  @Query(value = "SELECT * FROM pcs WHERE alive = true ORDER BY name", nativeQuery = true)
+  public List<PC> findAvaliblePCs();
+
+  @Query(value = "SELECT * FROM pcs WHERE registration_date >= :dateFrom AND registration_date <= :dateTo"
+      + " ORDER BY name", nativeQuery = true)
+  public List<PC> findPCsByRegisterDate(@Param("dateFrom") Date dateFrom,
+      @Param("dateTo") Date dateTo);
 }

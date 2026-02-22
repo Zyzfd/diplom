@@ -1,6 +1,7 @@
 package com.lazydev.util.error;
 
 import com.lazydev.pc.repository.MacNotFoundException;
+import com.lazydev.pc.repository.PCGroupNotFoundException;
 import com.lazydev.pc.repository.PCNotFoundException;
 import com.lazydev.program.repository.ProgramNotFoundException;
 import com.lazydev.user.repository.LoginNotFoundException;
@@ -18,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 @ControllerAdvice(annotations = RestController.class)
 public class AdviceController {
   @ExceptionHandler({ ValidationException.class, PCNotFoundException.class,
-      MacNotFoundException.class, LoginNotFoundException.class,
+      PCGroupNotFoundException.class, MacNotFoundException.class, LoginNotFoundException.class,
       LoginPasswordFailedException.class, ProgramNotFoundException.class })
   public ResponseEntity<Object> handleException(Throwable e) {
     return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);

@@ -15,6 +15,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.Date;
 import java.util.List;
@@ -78,6 +79,19 @@ public class PC {
   @Getter
   @Setter
   private Boolean isUpdate;
+
+  @Column(nullable = true, length = 64)
+  @Size(min = 1, max = 64)
+  @Pattern(regexp = "^((25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.|$)){4}$",
+      message = "broadcastIp must be a valid IPv4 address")
+  @Getter
+  @Setter
+  private String broadcastIp;
+
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Integer wolPort;
 
   @NotNull
   @Getter
