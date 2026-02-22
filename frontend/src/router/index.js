@@ -6,6 +6,7 @@ const ComputerDetailView = () => import('@/views/ComputerDetailView.vue');
 const LoginView = () => import('@/views/LoginView.vue');
 const RegisterView = () => import('@/views/RegisterView.vue');
 const UsersView = () => import('@/views/UsersView.vue');
+const SoftwareDiffReportView = () => import('@/views/SoftwareDiffReportView.vue');
 
 const router = createRouter({
   history: createWebHistory(),
@@ -28,6 +29,12 @@ const router = createRouter({
       name: 'users',
       component: UsersView,
       meta: { requiresAuth: true, title: 'Пользователи' }
+    },
+    {
+      path: '/reports/software-diff',
+      name: 'software-diff-report',
+      component: SoftwareDiffReportView,
+      meta: { requiresAuth: true, title: 'Отчет по ПО', subtitle: 'Различия ПО в группе ПК' }
     },
     {
       path: '/login',
