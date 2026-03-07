@@ -37,7 +37,7 @@ public class SshRemoteExecutor {
     Path keyFile = null;
     try {
       keyFile = Files.createTempFile("prov-ssh-", ".key");
-      Files.writeString(keyFile, privateKey, StandardCharsets.UTF_8);
+      Files.writeString(keyFile, normalizePrivateKey(privateKey), StandardCharsets.UTF_8);
       setOwnerOnlyPermissions(keyFile);
 
       List<String> sshCommand = new ArrayList<>();
@@ -73,7 +73,16 @@ public class SshRemoteExecutor {
       }
       reader.join();
 
-      return new RemoteCommandResult(process.exitValue(), output.toString());
+      int exitCode = process.exitValue();
+      String outputText = output.toString();
+      if (exitCode != 0 && looksLikeInvalidPrivateKey(outputText)) {
+        throw new ProvisioningException(
+            "SSH private key cannot be loaded by ssh client. "
+                + "Use raw private key content (not .pub), keep original line breaks, "
+                + "and provide a key without passphrase");
+      }
+
+      return new RemoteCommandResult(exitCode, outputText);
     } catch (IOException e) {
       throw new ProvisioningException("Failed to execute ssh command. Ensure ssh is installed", e);
     } catch (InterruptedException e) {
@@ -109,6 +118,44 @@ public class SshRemoteExecutor {
     } catch (UnsupportedOperationException | IOException ignored) {
       // do nothing for file systems that don't support POSIX permissions
     }
+  }
+
+  private String normalizePrivateKey(String privateKey) {
+    if (privateKey == null) {
+      return "";
+    }
+
+    String normalized = privateKey.trim();
+
+    if (normalized.length() > 1 && normalized.startsWith("\"")
+        && normalized.endsWith("\"")) {
+      normalized = normalized.substring(1, normalized.length() - 1);
+    }
+
+    normalized = normalized.replace("\r\n", "\n").replace("\r", "\n");
+
+    if (!normalized.contains("\n") && normalized.contains("\\n")) {
+      normalized = normalized
+          .replace("\\r\\n", "\n")
+          .replace("\\n", "\n")
+          .replace("\\r", "\n");
+    }
+
+    if (!normalized.endsWith("\n")) {
+      normalized = normalized + "\n";
+    }
+
+    return normalized;
+  }
+
+  private boolean looksLikeInvalidPrivateKey(String output) {
+    if (output == null) {
+      return false;
+    }
+    String lowered = output.toLowerCase();
+    return lowered.contains("load key")
+        && (lowered.contains("error in libcrypto")
+            || lowered.contains("invalid format"));
   }
 
   public record RemoteCommandResult(int exitCode, String output) {

@@ -19,9 +19,6 @@ public class ProvisioningCredentialDto {
   private ProvisioningCredentialAuthType authType;
 
   @Getter
-  private Boolean enabled;
-
-  @Getter
   private Date createdAt;
 
   @Getter

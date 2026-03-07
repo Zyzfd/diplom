@@ -4,8 +4,11 @@ import com.lazydev.provisioning.model.ProvisioningCredential;
 import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
 import com.lazydev.provisioning.model.ProvisioningCredentialCreateDto;
 import com.lazydev.provisioning.model.ProvisioningCredentialDto;
+import com.lazydev.provisioning.model.ProvisioningJob;
+import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.repository.ProvisioningCredentialNotFoundException;
 import com.lazydev.provisioning.repository.ProvisioningCredentialRepository;
+import com.lazydev.provisioning.repository.ProvisioningJobRepository;
 import com.lazydev.util.validation.ValidatorUtil;
 import jakarta.transaction.Transactional;
 import java.util.Date;
@@ -18,7 +21,9 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class ProvisioningCredentialService {
   private final ProvisioningCredentialRepository credentialRepository;
+  private final ProvisioningJobRepository provisioningJobRepository;
   private final SecretCryptoService secretCryptoService;
+  private final EnrollmentTokenService enrollmentTokenService;
   private final ValidatorUtil validatorUtil;
 
   @Transactional
@@ -45,7 +50,7 @@ public class ProvisioningCredentialService {
         request.getUsername().trim(),
         request.getAuthType(),
         secretCryptoService.encrypt(request.getSecret()),
-        request.getEnabled() == null ? true : request.getEnabled(),
+        true,
         now);
     credential.setUpdatedAt(now);
 
@@ -54,12 +59,41 @@ public class ProvisioningCredentialService {
   }
 
   @Transactional
-  public ProvisioningCredentialDto setEnabled(Long id, Boolean enabled) {
+  public void delete(Long id) {
+    delete(id, false);
+  }
+
+  @Transactional
+  public void delete(Long id, boolean deleteJobs) {
     ProvisioningCredential credential = findEntityById(id);
-    credential.setEnabled(enabled);
-    credential.setUpdatedAt(new Date());
-    validatorUtil.validate(credential);
-    return toDto(credentialRepository.save(credential));
+    long jobsCount = provisioningJobRepository.countByCredentialId(id);
+    if (jobsCount > 0 && !deleteJobs) {
+      throw new ProvisioningException(
+          "Cannot delete provisioning credential because it is used by existing jobs: "
+              + credential.getName() + ". Pass deleteJobs=true to delete related jobs.");
+    }
+
+    if (jobsCount > 0) {
+      List<ProvisioningJob> jobs = provisioningJobRepository.findByCredentialIdOrderByCreatedAtDesc(id);
+      boolean hasActiveJobs = jobs.stream()
+          .anyMatch(job -> job.getStatus() == ProvisioningJobStatus.PENDING
+              || job.getStatus() == ProvisioningJobStatus.RUNNING);
+      if (hasActiveJobs) {
+        throw new ProvisioningException(
+            "Cannot delete provisioning credential because it has active provisioning jobs: "
+                + credential.getName());
+      }
+
+      List<Long> jobIds = jobs.stream()
+          .map(ProvisioningJob::getId)
+          .toList();
+      enrollmentTokenService.deleteByProvisioningJobIds(jobIds);
+      provisioningJobRepository.deleteAll(jobs);
+      provisioningJobRepository.flush();
+    }
+
+    credentialRepository.delete(credential);
+    credentialRepository.flush();
   }
 
   @Transactional
@@ -81,7 +115,6 @@ public class ProvisioningCredentialService {
         credential.getName(),
         credential.getUsername(),
         credential.getAuthType(),
-        credential.getEnabled(),
         credential.getCreatedAt(),
         credential.getUpdatedAt());
   }

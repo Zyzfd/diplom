@@ -9,10 +9,12 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Date;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 @Service
@@ -98,6 +100,22 @@ public class EnrollmentTokenService {
 
   public String withTransportPrefix(String rawToken) {
     return TOKEN_PREFIX + rawToken;
+  }
+
+  @Transactional
+  public void deleteByProvisioningJobId(Long provisioningJobId) {
+    if (provisioningJobId == null) {
+      return;
+    }
+    enrollmentTokenRepository.deleteByProvisioningJobId(provisioningJobId);
+  }
+
+  @Transactional
+  public void deleteByProvisioningJobIds(List<Long> provisioningJobIds) {
+    if (provisioningJobIds == null || provisioningJobIds.isEmpty()) {
+      return;
+    }
+    enrollmentTokenRepository.deleteByProvisioningJobIdIn(provisioningJobIds);
   }
 
   private String generateSecret() {

@@ -28,8 +28,4 @@ public class ProvisioningCredentialCreateDto {
   @Setter
   @NotBlank
   private String secret;
-
-  @Getter
-  @Setter
-  private Boolean enabled = true;
 }

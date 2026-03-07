@@ -8,4 +8,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface ProvisioningJobRepository extends JpaRepository<ProvisioningJob, Long> {
   List<ProvisioningJob> findTop50ByOrderByCreatedAtDesc();
+
+  List<ProvisioningJob> findByCredentialIdOrderByCreatedAtDesc(Long credentialId);
+
+  long countByCredentialId(Long credentialId);
 }

@@ -6,9 +6,11 @@ export const fetchProvisioningCredentials = () =>
 export const createProvisioningCredential = (payload) =>
   api.post('/provisioning/credentials/', payload).then((r) => r.data);
 
-export const setProvisioningCredentialEnabled = (id, enabled) =>
+export const deleteProvisioningCredential = (id, deleteJobs = false) =>
   api
-    .patch(`/provisioning/credentials/${id}/enabled`, null, { params: { enabled } })
+    .delete(`/provisioning/credentials/${id}`, {
+      params: { deleteJobs }
+    })
     .then((r) => r.data);
 
 export const fetchProvisioningJobs = () =>
@@ -19,3 +21,6 @@ export const fetchProvisioningJobById = (id) =>
 
 export const startProvisioningJob = (payload) =>
   api.post('/provisioning/jobs/', payload).then((r) => r.data);
+
+export const deleteProvisioningJob = (id) =>
+  api.delete(`/provisioning/jobs/${id}`).then((r) => r.data);

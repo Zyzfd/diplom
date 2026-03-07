@@ -26,7 +26,6 @@
               <th>Имя</th>
               <th>Логин</th>
               <th>Тип</th>
-              <th>Статус</th>
               <th>Действие</th>
             </tr>
           </thead>
@@ -36,18 +35,19 @@
               <td>{{ credential.username }}</td>
               <td><span class="chip">{{ credential.authType }}</span></td>
               <td>
-                <span class="badge" :class="credential.enabled ? 'success' : 'danger'">
-                  {{ credential.enabled ? 'Enabled' : 'Disabled' }}
-                </span>
-              </td>
-              <td>
-                <button class="btn secondary btn-small" @click="toggleCredential(credential)">
-                  {{ credential.enabled ? 'Disable' : 'Enable' }}
-                </button>
+                <div class="inline-actions">
+                  <button
+                    class="btn danger btn-small"
+                    :disabled="deletingCredentialId === credential.id"
+                    @click="removeCredential(credential)"
+                  >
+                    {{ deletingCredentialId === credential.id ? 'Deleting...' : 'Delete' }}
+                  </button>
+                </div>
               </td>
             </tr>
             <tr v-if="!credentials.length">
-              <td colspan="5" class="empty">Credential пока нет</td>
+              <td colspan="4" class="empty">Credential пока нет</td>
             </tr>
           </tbody>
         </table>
@@ -76,10 +76,6 @@
               <option value="SSH_PRIVATE_KEY">SSH_PRIVATE_KEY</option>
             </select>
           </div>
-          <label class="toggle">
-            <input v-model="credentialForm.enabled" type="checkbox" />
-            Включен
-          </label>
           <div class="field full">
             <label for="credSecret">Приватный ключ</label>
             <textarea
@@ -133,7 +129,7 @@
             <select id="credentialId" v-model.number="jobForm.credentialId" required>
               <option :value="null" disabled>Выберите credential</option>
               <option
-                v-for="credential in enabledCredentials"
+                v-for="credential in credentials"
                 :key="credential.id"
                 :value="credential.id"
               >
@@ -191,6 +187,16 @@
             <input v-model="jobForm.useSudo" type="checkbox" />
             useSudo (для Linux)
           </label>
+          <div v-if="jobForm.targetOs === 'LINUX' && jobForm.useSudo" class="field full">
+            <label for="sudoPassword">Sudo password (optional)</label>
+            <input
+              id="sudoPassword"
+              v-model="jobForm.sudoPassword"
+              type="password"
+              autocomplete="new-password"
+              placeholder="Если sudo требует пароль"
+            />
+          </div>
           <button class="btn full" type="submit" :disabled="jobSubmitLoading">
             {{ jobSubmitLoading ? 'Запускаю...' : 'Запустить job' }}
           </button>
@@ -227,6 +233,7 @@
           <th>Создана</th>
           <th>Финиш</th>
           <th>Сообщение</th>
+          <th>Действие</th>
         </tr>
       </thead>
       <tbody>
@@ -252,9 +259,18 @@
           <td>{{ formatDate(job.createdAt) }}</td>
           <td>{{ formatDate(job.finishedAt) }}</td>
           <td class="message">{{ job.statusMessage || '-' }}</td>
+          <td>
+            <button
+              class="btn danger btn-small"
+              :disabled="deletingJobId === job.id"
+              @click.stop="removeJob(job)"
+            >
+              {{ deletingJobId === job.id ? 'Deleting...' : 'Delete' }}
+            </button>
+          </td>
         </tr>
         <tr v-if="!jobs.length">
-          <td colspan="9" class="empty">Job пока нет</td>
+          <td colspan="10" class="empty">Job пока нет</td>
         </tr>
       </tbody>
     </table>
@@ -327,10 +343,11 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { fetchGroups } from '@/api/pcs';
 import {
   createProvisioningCredential,
+  deleteProvisioningCredential,
+  deleteProvisioningJob,
   fetchProvisioningCredentials,
   fetchProvisioningJobById,
   fetchProvisioningJobs,
-  setProvisioningCredentialEnabled,
   startProvisioningJob
 } from '@/api/provisioning';
 
@@ -345,6 +362,8 @@ const credentialSubmitLoading = ref(false);
 const jobsLoading = ref(false);
 const jobDetailLoading = ref(false);
 const jobSubmitLoading = ref(false);
+const deletingCredentialId = ref(null);
+const deletingJobId = ref(null);
 
 const credentialsError = ref('');
 const credentialError = ref('');
@@ -360,8 +379,7 @@ const credentialForm = reactive({
   name: '',
   username: '',
   authType: 'SSH_PRIVATE_KEY',
-  secret: '',
-  enabled: true
+  secret: ''
 });
 
 const apiServerDefault = import.meta.env.VITE_API_URL || window.location.origin;
@@ -379,12 +397,9 @@ const jobForm = reactive({
   serviceName: '',
   clientInstallPath: '',
   configPath: '',
-  useSudo: false
+  useSudo: false,
+  sudoPassword: ''
 });
-
-const enabledCredentials = computed(() =>
-  credentials.value.filter((credential) => credential.enabled)
-);
 
 const credentialNames = computed(() => {
   const names = {};
@@ -458,9 +473,8 @@ const loadCredentials = async () => {
   try {
     credentials.value = await fetchProvisioningCredentials();
     if (!jobForm.credentialId) {
-      const firstEnabled = credentials.value.find((credential) => credential.enabled);
-      if (firstEnabled) {
-        jobForm.credentialId = firstEnabled.id;
+      if (credentials.value.length) {
+        jobForm.credentialId = credentials.value[0].id;
       }
     }
   } catch (e) {
@@ -479,14 +493,12 @@ const createCredential = async () => {
       name: credentialForm.name.trim(),
       username: credentialForm.username.trim(),
       authType: credentialForm.authType,
-      secret: credentialForm.secret,
-      enabled: credentialForm.enabled
+      secret: credentialForm.secret
     });
     credentialSuccess.value = 'Credential создан';
     credentialForm.name = '';
     credentialForm.username = '';
     credentialForm.secret = '';
-    credentialForm.enabled = true;
     await loadCredentials();
   } catch (e) {
     credentialError.value = e.message || 'Не удалось создать credential';
@@ -495,22 +507,61 @@ const createCredential = async () => {
   }
 };
 
-const toggleCredential = async (credential) => {
+const removeCredential = async (credential) => {
   credentialsError.value = '';
+  if (deletingCredentialId.value !== null) return;
+  const accepted = window.confirm(`Удалить credential "${credential.name}"?`);
+  if (!accepted) return;
+  deletingCredentialId.value = credential.id;
   try {
-    const updated = await setProvisioningCredentialEnabled(
-      credential.id,
-      !credential.enabled
-    );
-    credentials.value = credentials.value.map((item) =>
-      item.id === updated.id ? updated : item
-    );
-    if (!updated.enabled && jobForm.credentialId === updated.id) {
-      const another = credentials.value.find((item) => item.enabled);
-      jobForm.credentialId = another ? another.id : null;
+    try {
+      await deleteProvisioningCredential(credential.id);
+    } catch (e) {
+      const blockedByJobs = (e?.message || '').includes(
+        'Cannot delete provisioning credential because it is used by existing jobs'
+      );
+      if (!blockedByJobs) {
+        throw e;
+      }
+      const acceptedCascade = window.confirm(
+        `Credential "${credential.name}" используется в job.\nУдалить credential и все связанные job?`
+      );
+      if (!acceptedCascade) {
+        return;
+      }
+      await deleteProvisioningCredential(credential.id, true);
+      await loadJobs();
+      await syncSelectedJob();
+    }
+
+    credentials.value = credentials.value.filter((item) => item.id !== credential.id);
+    if (jobForm.credentialId === credential.id) {
+      jobForm.credentialId = credentials.value.length ? credentials.value[0].id : null;
     }
   } catch (e) {
-    credentialsError.value = e.message || 'Не удалось изменить статус credential';
+    credentialsError.value = e.message || 'Не удалось удалить credential';
+  } finally {
+    deletingCredentialId.value = null;
+  }
+};
+
+const removeJob = async (job) => {
+  jobsError.value = '';
+  if (deletingJobId.value !== null) return;
+  const accepted = window.confirm(`Удалить job #${job.id}?`);
+  if (!accepted) return;
+  deletingJobId.value = job.id;
+  try {
+    await deleteProvisioningJob(job.id);
+    jobs.value = jobs.value.filter((item) => item.id !== job.id);
+    if (selectedJobId.value === job.id) {
+      selectedJobId.value = null;
+      selectedJobDetail.value = null;
+    }
+  } catch (e) {
+    jobsError.value = e.message || 'Не удалось удалить job';
+  } finally {
+    deletingJobId.value = null;
   }
 };
 
@@ -538,9 +589,14 @@ const startJob = async () => {
       serviceName: normalizeOptional(jobForm.serviceName),
       clientInstallPath: normalizeOptional(jobForm.clientInstallPath),
       configPath: normalizeOptional(jobForm.configPath),
-      useSudo: Boolean(jobForm.useSudo)
+      useSudo: Boolean(jobForm.useSudo),
+      sudoPassword:
+        jobForm.targetOs === 'LINUX' && jobForm.useSudo
+          ? normalizeOptional(jobForm.sudoPassword)
+          : null
     });
     jobSuccess.value = `Job #${job.id} запущена. Токен будет выпущен при переходе job в RUNNING.`;
+    jobForm.sudoPassword = '';
     await loadJobs();
     await selectJob(job.id);
   } catch (e) {
@@ -664,6 +720,11 @@ onUnmounted(() => {
 .btn-small {
   padding: 7px 10px;
   font-size: 12px;
+}
+.inline-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .toggle {
   display: inline-flex;

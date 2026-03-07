@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 @Service
@@ -45,10 +46,6 @@ public class ProvisioningJobService {
   public ProvisioningJobDto start(ProvisioningJobCreateDto request) {
     ProvisioningCredential credential = provisioningCredentialService
         .findEntityById(request.getCredentialId());
-    if (!Boolean.TRUE.equals(credential.getEnabled())) {
-      throw new ProvisioningException(
-          "Provisioning credential is disabled: " + credential.getName());
-    }
 
     Date now = new Date();
     ProvisioningJob job = new ProvisioningJob();
@@ -77,18 +74,33 @@ public class ProvisioningJobService {
     job = provisioningJobRepository.save(job);
 
     Long jobId = job.getId();
-    provisioningExecutor.execute(() -> executeProvisioning(jobId));
+    String sudoPassword = request.getSudoPassword();
+    provisioningExecutor.execute(() -> executeProvisioning(jobId, sudoPassword));
     return toDto(job);
   }
 
+  @Transactional(readOnly = true)
   public ProvisioningJobDto findById(Long id) {
     return toDto(findEntityById(id));
   }
 
+  @Transactional(readOnly = true)
   public List<ProvisioningJobDto> findLastJobs() {
     return provisioningJobRepository.findTop50ByOrderByCreatedAtDesc().stream()
         .map(this::toDto)
         .toList();
+  }
+
+  @Transactional
+  public void delete(Long id) {
+    ProvisioningJob job = findEntityById(id);
+    if (job.getStatus() == ProvisioningJobStatus.PENDING
+        || job.getStatus() == ProvisioningJobStatus.RUNNING) {
+      throw new ProvisioningException(
+          "Cannot delete active provisioning job #" + id + " with status " + job.getStatus());
+    }
+    enrollmentTokenService.deleteByProvisioningJobId(job.getId());
+    provisioningJobRepository.delete(job);
   }
 
   public ProvisioningJob findEntityById(Long id) {
@@ -96,7 +108,7 @@ public class ProvisioningJobService {
         .orElseThrow(() -> new ProvisioningJobNotFoundException(id));
   }
 
-  public void executeProvisioning(Long jobId) {
+  public void executeProvisioning(Long jobId, String sudoPassword) {
     ProvisioningJob job = findEntityById(jobId);
     StringBuilder logBuilder = new StringBuilder(
         StringUtils.hasText(job.getExecutionLog()) ? job.getExecutionLog() : "");
@@ -110,10 +122,6 @@ public class ProvisioningJobService {
 
       ProvisioningCredential credential = provisioningCredentialService
           .findEntityById(job.getCredential().getId());
-      if (!Boolean.TRUE.equals(credential.getEnabled())) {
-        throw new ProvisioningException(
-            "Provisioning credential is disabled: " + credential.getName());
-      }
       String privateKey = provisioningCredentialService.decryptSecret(credential);
       if (!StringUtils.hasText(privateKey)) {
         throw new ProvisioningException("Provisioning credential private key is empty");
@@ -130,7 +138,8 @@ public class ProvisioningJobService {
           .withTransportPrefix(issuedToken.rawToken());
 
       if (job.getTargetOs() == ProvisioningTargetOs.LINUX) {
-        executeLinuxProvisioning(job, credential, privateKey, groupTransportValue, logBuilder);
+        executeLinuxProvisioning(job, credential, privateKey, groupTransportValue, sudoPassword,
+            logBuilder);
       } else if (job.getTargetOs() == ProvisioningTargetOs.WINDOWS) {
         executeWindowsProvisioning(job, credential, privateKey, groupTransportValue, logBuilder);
       } else {
@@ -156,6 +165,7 @@ public class ProvisioningJobService {
 
   private void executeLinuxProvisioning(ProvisioningJob job,
       ProvisioningCredential credential, String privateKey, String groupTransportValue,
+      String sudoPassword,
       StringBuilder logBuilder)
       throws Exception {
     String configJson = buildClientConfigJson(job, groupTransportValue);
@@ -167,7 +177,7 @@ public class ProvisioningJobService {
         "mkdir -p \"" + escapeForDoubleQuotedShell(configDir) + "\""
             + " && echo \"" + encodedConfig + "\" | base64 -d > \""
             + escapeForDoubleQuotedShell(job.getConfigPath()) + "\"",
-        job.getUseSudo());
+        job.getUseSudo(), sudoPassword);
     runCommand(job, credential, privateKey, writeConfig,
         "Write conf.json", logBuilder);
 
@@ -177,7 +187,7 @@ public class ProvisioningJobService {
             + " && curl -fsSL \"" + escapeForDoubleQuotedShell(job.getClientDownloadUrl())
             + "\" -o \"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\""
             + " && chmod +x \"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\"",
-        job.getUseSudo());
+        job.getUseSudo(), sudoPassword);
     runCommand(job, credential, privateKey, downloadClient,
         "Download client binary", logBuilder);
 
@@ -204,7 +214,7 @@ public class ProvisioningJobService {
             + " && systemctl daemon-reload"
             + " && systemctl enable --now \""
             + escapeForDoubleQuotedShell(job.getServiceName()) + ".service\"",
-        job.getUseSudo());
+        job.getUseSudo(), sudoPassword);
     runCommand(job, credential, privateKey, installService,
         "Install and start systemd service", logBuilder);
 
@@ -243,6 +253,13 @@ public class ProvisioningJobService {
       saveLog(job, logBuilder);
     }
     if (result.exitCode() != 0) {
+      String output = result.output() == null ? "" : result.output().toLowerCase();
+      if (output.contains("sudo: a password is required")
+          || output.contains("sudo: no tty present and no askpass program specified")
+          || output.contains("sorry, try again")) {
+        throw new ProvisioningException(
+            "Step failed [" + step + "]: sudo password is required or incorrect");
+      }
       throw new ProvisioningException(
           "Step failed [" + step + "], ssh exit code: " + result.exitCode());
     }
@@ -284,9 +301,15 @@ public class ProvisioningJobService {
     return script.toString();
   }
 
-  private String wrapLinuxCommand(String command, Boolean useSudo) {
+  private String wrapLinuxCommand(String command, Boolean useSudo,
+      String sudoPassword) {
     String escaped = escapeForDoubleQuotedShell(command);
     if (Boolean.TRUE.equals(useSudo)) {
+      if (StringUtils.hasText(sudoPassword)) {
+        String escapedPassword = escapeForSingleQuotedShell(sudoPassword);
+        return "printf '%s\\n' '" + escapedPassword
+            + "' | sudo -S -p '' bash -lc \"" + escaped + "\"";
+      }
       return "sudo -n bash -lc \"" + escaped + "\"";
     }
     return "bash -lc \"" + escaped + "\"";

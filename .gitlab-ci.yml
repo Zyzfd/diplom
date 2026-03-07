@@ -520,11 +520,9 @@ buildClientMachineDeb:
     entrypoint: ['']
   script:
     - cd $CI_PROJECT_DIR/ClientMachine && python3 setup.py --command-packages=stdeb.command bdist_deb
-    - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
   artifacts:
     paths:
       - 'ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb'
-      - ClientMachine/BUILD_CLIENTMACHINE_DEB_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_TAG
       when: never
@@ -545,11 +543,9 @@ buildClientMachineBinary:
   script:
     - pip install "setuptools<82" "pyinstaller>=6.19" --break-system-packages --prefer-binary --no-input --no-cache-dir
     - cd $CI_PROJECT_DIR/ClientMachine && pyinstaller --onefile src/main.py
-    - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_BINARY_JOB_ID.txt
   artifacts:
     paths:
       - 'ClientMachine/dist/main'
-      - ClientMachine/BUILD_CLIENTMACHINE_BINARY_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_TAG
       when: never
@@ -571,11 +567,9 @@ buildClientMachineExe:
     - .venv\Scripts\pip.exe install -r requirements.txt
     - .venv\Scripts\pip.exe install pyinstaller
     - .venv\Scripts\pyinstaller.exe --onefile --name ClientMachine src\main.py
-    - echo "${CI_JOB_ID}" > BUILD_CLIENTMACHINE_WIN_JOB_ID.txt
   artifacts:
     paths:
       - ClientMachine/dist/ClientMachine.exe
-      - ClientMachine/BUILD_CLIENTMACHINE_WIN_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_TAG
       when: never
@@ -615,11 +609,9 @@ buildServerJar:
       }
       JSON
     - sh -c "cd $CI_PROJECT_DIR/server && ./mvnw clean package -Dmaven.test.skip $MAVEN_OPTS"
-    - echo "${CI_JOB_ID}" > BUILD_SERVER_JAR_JOB_ID.txt
   artifacts:
     paths:
       - server/target/server-0.0.1-SNAPSHOT.jar
-      - BUILD_SERVER_JAR_JOB_ID.txt
   rules:
     - if: $CI_COMMIT_TAG
       when: never
@@ -646,20 +638,37 @@ release:
     - |
       set -eu
       echo "release application..."
+      PACKAGE_NAME="diplom-binaries"
+      PACKAGE_VERSION="${CI_COMMIT_SHORT_SHA}"
+      PACKAGE_BASE="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${PACKAGE_VERSION}"
 
-      BIN_JOB_ID="$(tr -cd '0-9' < ClientMachine/BUILD_CLIENTMACHINE_BINARY_JOB_ID.txt)"
-      DEB_JOB_ID="$(tr -cd '0-9' < ClientMachine/BUILD_CLIENTMACHINE_DEB_JOB_ID.txt)"
-      WIN_JOB_ID="$(tr -cd '0-9' < ClientMachine/BUILD_CLIENTMACHINE_WIN_JOB_ID.txt)"
-      SERVER_JOB_ID="$(tr -cd '0-9' < BUILD_SERVER_JAR_JOB_ID.txt)"
+      upload_to_package_registry() {
+        src_path="$1"
+        target_name="$2"
+        echo "Uploading ${src_path} -> ${target_name}"
+        curl --fail --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+          --upload-file "${src_path}" \
+          "${PACKAGE_BASE}/${target_name}"
+      }
+
+      upload_to_package_registry "ClientMachine/dist/main" "ClientMachine-linux"
+      upload_to_package_registry "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb" "python3-clientmachine_1.0.0-1_all.deb"
+      upload_to_package_registry "ClientMachine/dist/ClientMachine.exe" "ClientMachine.exe"
+      upload_to_package_registry "server/target/server-0.0.1-SNAPSHOT.jar" "server-0.0.1-SNAPSHOT.jar"
+
+      BIN_URL="${PACKAGE_BASE}/ClientMachine-linux"
+      DEB_URL="${PACKAGE_BASE}/python3-clientmachine_1.0.0-1_all.deb"
+      WIN_URL="${PACKAGE_BASE}/ClientMachine.exe"
+      SERVER_URL="${PACKAGE_BASE}/server-0.0.1-SNAPSHOT.jar"
 
       release-cli create \
         --name "Release ${CI_COMMIT_SHORT_SHA}" \
         --description "Created using the release-cli" \
         --tag-name "${CI_COMMIT_SHORT_SHA}" \
-        --assets-link "{\"name\":\"Machine client Binary\",\"url\":\"${CI_PROJECT_URL}/-/jobs/${BIN_JOB_ID}/artifacts/raw/ClientMachine/dist/main\"}" \
-        --assets-link "{\"name\":\"Machine client Debian package\",\"url\":\"${CI_PROJECT_URL}/-/jobs/${DEB_JOB_ID}/artifacts/raw/ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb\"}" \
-        --assets-link "{\"name\":\"Machine client Windows exe\",\"url\":\"${CI_PROJECT_URL}/-/jobs/${WIN_JOB_ID}/artifacts/raw/ClientMachine/dist/ClientMachine.exe\"}" \
-        --assets-link "{\"name\":\"Server jar\",\"url\":\"${CI_PROJECT_URL}/-/jobs/${SERVER_JOB_ID}/artifacts/raw/server/target/server-0.0.1-SNAPSHOT.jar\"}"
+        --assets-link "{\"name\":\"Machine client Binary\",\"url\":\"${BIN_URL}\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"Machine client Debian package\",\"url\":\"${DEB_URL}\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"Machine client Windows exe\",\"url\":\"${WIN_URL}\",\"link_type\":\"package\"}" \
+        --assets-link "{\"name\":\"Server jar\",\"url\":\"${SERVER_URL}\",\"link_type\":\"package\"}"
 
       echo "Application successfully released."
   rules:

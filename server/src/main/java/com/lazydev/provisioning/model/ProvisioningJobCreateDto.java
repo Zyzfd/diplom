@@ -87,4 +87,9 @@ public class ProvisioningJobCreateDto {
   @Getter
   @Setter
   private Boolean useSudo = false;
+
+  @Getter
+  @Setter
+  @Size(max = 512)
+  private String sudoPassword;
 }
