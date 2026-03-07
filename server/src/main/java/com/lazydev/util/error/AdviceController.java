@@ -3,9 +3,13 @@ package com.lazydev.util.error;
 import com.lazydev.pc.repository.MacNotFoundException;
 import com.lazydev.pc.repository.PCGroupNotFoundException;
 import com.lazydev.pc.repository.PCNotFoundException;
+import com.lazydev.provisioning.repository.EnrollmentTokenInvalidException;
+import com.lazydev.provisioning.repository.ProvisioningCredentialNotFoundException;
+import com.lazydev.provisioning.repository.ProvisioningJobNotFoundException;
 import com.lazydev.program.repository.ProgramNotFoundException;
 import com.lazydev.user.repository.LoginNotFoundException;
 import com.lazydev.user.repository.LoginPasswordFailedException;
+import com.lazydev.provisioning.service.ProvisioningException;
 import com.lazydev.util.validation.ValidationException;
 import java.util.stream.Collectors;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
@@ -20,7 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdviceController {
   @ExceptionHandler({ ValidationException.class, PCNotFoundException.class,
       PCGroupNotFoundException.class, MacNotFoundException.class, LoginNotFoundException.class,
-      LoginPasswordFailedException.class, ProgramNotFoundException.class })
+      LoginPasswordFailedException.class, ProgramNotFoundException.class,
+      EnrollmentTokenInvalidException.class,
+      ProvisioningCredentialNotFoundException.class,
+      ProvisioningJobNotFoundException.class,
+      ProvisioningException.class })
   public ResponseEntity<Object> handleException(Throwable e) {
     return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
   }

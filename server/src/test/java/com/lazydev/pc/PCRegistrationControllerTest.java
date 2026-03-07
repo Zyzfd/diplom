@@ -1,6 +1,7 @@
 package com.lazydev.pc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -119,5 +120,21 @@ class PCRegistrationControllerTest {
 
     pcRegistrationRepository.deleteAll();
     pcRepository.deleteAll();
+  }
+
+  @Test
+  @SneakyThrows
+  void deletePcByEndpoint() {
+    requestRegisterPc();
+
+    PC pc = pcRepository.findOneByMacIgnoreCase("00:00:00:00:00:00")
+        .orElseThrow(() -> new MacNotFoundException("00:00:00:00:00:00"));
+
+    mvc.perform(delete("http://localhost:8080/pc/" + pc.getId()))
+        .andExpect(status().is2xxSuccessful());
+
+    assertThat(pcRepository.findAll()).isEmpty();
+    assertThat(pcRegistrationRepository.findAll()).isEmpty();
+    assertThat(programRepository.findAll()).isEmpty();
   }
 }

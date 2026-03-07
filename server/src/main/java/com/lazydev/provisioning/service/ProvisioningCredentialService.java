@@ -1,0 +1,88 @@
+package com.lazydev.provisioning.service;
+
+import com.lazydev.provisioning.model.ProvisioningCredential;
+import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
+import com.lazydev.provisioning.model.ProvisioningCredentialCreateDto;
+import com.lazydev.provisioning.model.ProvisioningCredentialDto;
+import com.lazydev.provisioning.repository.ProvisioningCredentialNotFoundException;
+import com.lazydev.provisioning.repository.ProvisioningCredentialRepository;
+import com.lazydev.util.validation.ValidatorUtil;
+import jakarta.transaction.Transactional;
+import java.util.Date;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+@Service
+@RequiredArgsConstructor
+public class ProvisioningCredentialService {
+  private final ProvisioningCredentialRepository credentialRepository;
+  private final SecretCryptoService secretCryptoService;
+  private final ValidatorUtil validatorUtil;
+
+  @Transactional
+  public List<ProvisioningCredentialDto> findAll() {
+    return credentialRepository.findAll().stream()
+        .map(this::toDto)
+        .toList();
+  }
+
+  @Transactional
+  public ProvisioningCredentialDto create(ProvisioningCredentialCreateDto request) {
+    if (request.getAuthType() != ProvisioningCredentialAuthType.SSH_PRIVATE_KEY) {
+      throw new ProvisioningException("Only SSH private key credentials are supported");
+    }
+    credentialRepository.findByNameIgnoreCase(request.getName().trim())
+        .ifPresent(c -> {
+          throw new ProvisioningException("Provisioning credential name already exists: "
+              + request.getName().trim());
+        });
+
+    Date now = new Date();
+    ProvisioningCredential credential = new ProvisioningCredential(
+        request.getName().trim(),
+        request.getUsername().trim(),
+        request.getAuthType(),
+        secretCryptoService.encrypt(request.getSecret()),
+        request.getEnabled() == null ? true : request.getEnabled(),
+        now);
+    credential.setUpdatedAt(now);
+
+    validatorUtil.validate(credential);
+    return toDto(credentialRepository.save(credential));
+  }
+
+  @Transactional
+  public ProvisioningCredentialDto setEnabled(Long id, Boolean enabled) {
+    ProvisioningCredential credential = findEntityById(id);
+    credential.setEnabled(enabled);
+    credential.setUpdatedAt(new Date());
+    validatorUtil.validate(credential);
+    return toDto(credentialRepository.save(credential));
+  }
+
+  @Transactional
+  public ProvisioningCredential findEntityById(Long id) {
+    return credentialRepository.findById(id)
+        .orElseThrow(() -> new ProvisioningCredentialNotFoundException(id));
+  }
+
+  public String decryptSecret(ProvisioningCredential credential) {
+    if (!StringUtils.hasText(credential.getEncryptedSecret())) {
+      throw new ProvisioningException("Provisioning credential secret is empty");
+    }
+    return secretCryptoService.decrypt(credential.getEncryptedSecret());
+  }
+
+  private ProvisioningCredentialDto toDto(ProvisioningCredential credential) {
+    return new ProvisioningCredentialDto(
+        credential.getId(),
+        credential.getName(),
+        credential.getUsername(),
+        credential.getAuthType(),
+        credential.getEnabled(),
+        credential.getCreatedAt(),
+        credential.getUpdatedAt());
+  }
+}

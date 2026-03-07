@@ -19,6 +19,9 @@
       <button class="btn destructive" :disabled="!hasSelection" @click="runBatch('poweroff')">
         Выключить
       </button>
+      <button class="btn destructive" :disabled="!hasSelection" @click="runBatchDelete">
+        Удалить
+      </button>
       <button class="btn secondary" :disabled="!hasSelection" @click="runBatch('getApplications')">
         Запросить ПО
       </button>
@@ -41,7 +44,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import PcTree from '@/components/PcTree.vue';
-import { fetchGroups, wakePc } from '@/api/pcs';
+import { deletePc, fetchGroups, wakePc } from '@/api/pcs';
 import { runBatchCommand, runBatchCustomCommand } from '@/api/commands';
 import { useAuthStore } from '@/stores/auth';
 
@@ -114,6 +117,22 @@ const runBatchWake = async () => {
     await Promise.all(selectedIds.value.map((id) => wakePc(id)));
   } catch (e) {
     error.value = e.message || 'Ошибка при отправке WOL';
+  }
+};
+
+const runBatchDelete = async () => {
+  if (!hasSelection.value) return;
+  const confirmed = window.confirm(
+    `Удалить выбранные ПК (${selectedIds.value.length}) из системы? Это действие необратимо.`
+  );
+  if (!confirmed) return;
+  error.value = '';
+  try {
+    await Promise.all(selectedIds.value.map((id) => deletePc(id)));
+    selectedIds.value = [];
+    await load();
+  } catch (e) {
+    error.value = e.message || 'Ошибка при удалении ПК';
   }
 };
 
