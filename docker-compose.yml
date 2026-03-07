@@ -19,6 +19,7 @@ services:
         DB_URL: jdbc:postgresql://postgres:5432/diplom
         DB_USER: postgres
         DB_PASSWORD: postgres
+        PROVISIONING_CLIENT_LATEST_RELEASE_API_URL: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
     image: registry.zyzf.space/main/diplom:server-latest
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/diplom

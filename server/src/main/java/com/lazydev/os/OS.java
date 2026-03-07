@@ -5,6 +5,8 @@ public interface OS {
 
   public String poweroffCommand();
 
+  public String rebootCommand();
+
   public String updateCommand();
 
   public String getApplicationsCommand();

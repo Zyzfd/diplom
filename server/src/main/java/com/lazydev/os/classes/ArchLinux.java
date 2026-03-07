@@ -5,6 +5,7 @@ import com.lazydev.os.OS;
 public class ArchLinux implements OS {
   private String name = "Arch";
   private String poweroffCommand = "systemctl poweroff";
+  private String rebootCommand = "systemctl reboot";
   private String updateCommand = "pacman -Syyu";
   private String getApplicationsCommand = "pacman -Q | awk 'BEGIN{print \"[\"} "
       + "{printf \"%s{\\\"name\\\":\\\"%s\\\"," + "\\\"version\\\":\\\"%s\\\","
@@ -19,6 +20,11 @@ public class ArchLinux implements OS {
   @Override
   public String poweroffCommand() {
     return poweroffCommand;
+  }
+
+  @Override
+  public String rebootCommand() {
+    return rebootCommand;
   }
 
   @Override

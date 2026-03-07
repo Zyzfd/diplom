@@ -7,6 +7,7 @@ import com.lazydev.pc.service.WakeOnLanService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -35,5 +36,11 @@ public class PCWakeController {
   public PC updateWol(@PathVariable Long pcId, @RequestBody @Valid PCWolDto dto) {
     log.debug("Update WOL settings for PC: {}", pcId);
     return pcService.updateWolSettings(pcId, dto.getBroadcastIp(), dto.getWolPort());
+  }
+
+  @DeleteMapping("/{pcId}")
+  public void deletePc(@PathVariable Long pcId) {
+    pcService.deletePC(pcId);
+    log.debug("Deleted PC: {}", pcId);
   }
 }

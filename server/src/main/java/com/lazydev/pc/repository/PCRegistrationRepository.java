@@ -24,4 +24,6 @@ public interface PCRegistrationRepository
             @Param("dateFrom") Date dateFrom, @Param("dateTo") Date dateTo);
 
     public List<PCRegistration> findByPc(PC pc);
+
+    public void deleteByPcId(Long pcId);
 }

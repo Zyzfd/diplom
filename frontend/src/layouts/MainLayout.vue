@@ -60,6 +60,7 @@ const props = defineProps({
 
 const items = [
   { to: '/computers', label: 'Компьютеры', icon: '▢' },
+  { to: '/provisioning', label: 'Провижининг', icon: '⚙' },
   { to: '/reports/software-diff', label: 'Отчет ПО', icon: '▤' },
   { to: '/users', label: 'Пользователи', icon: '👤' }
 ];

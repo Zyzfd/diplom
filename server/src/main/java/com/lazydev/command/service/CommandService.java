@@ -53,6 +53,9 @@ public class CommandService {
     case "poweroff":
       command = os.poweroffCommand();
       break;
+    case "reboot":
+      command = os.rebootCommand();
+      break;
     case "getApplications":
       command = os.getApplicationsCommand();
       isGetApplications = true;

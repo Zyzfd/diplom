@@ -37,11 +37,11 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: "250m"
-              memory: "512Mi"
+              cpu: '250m'
+              memory: '512Mi'
             limits:
-              cpu: "1"
-              memory: "1024Mi"
+              cpu: '1'
+              memory: '1024Mi'
           env:
             - name: DB_URL
               valueFrom:
@@ -60,6 +60,8 @@ spec:
                   key: DB_PASSWORD
             - name: DEBUG
               value: 'false'
+            - name: PROVISIONING_CLIENT_LATEST_RELEASE_API_URL
+              value: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
           image: registry.zyzf.space/main/diplom:server-latest
           imagePullPolicy: Always
           ports:
@@ -158,11 +160,11 @@ spec:
         - name: frontend
           resources:
             requests:
-              cpu: "50m"
-              memory: "64Mi"
+              cpu: '50m'
+              memory: '64Mi'
             limits:
-              cpu: "200m"
-              memory: "256Mi"
+              cpu: '200m'
+              memory: '256Mi'
           env:
             - name: VITE_API_URL
               value: https://api.remote-administration.zyzf.space
@@ -261,11 +263,11 @@ spec:
         - name: machineclient
           resources:
             requests:
-              cpu: "100m"
-              memory: "128Mi"
+              cpu: '100m'
+              memory: '128Mi'
             limits:
-              cpu: "500m"
-              memory: "512Mi"
+              cpu: '500m'
+              memory: '512Mi'
           env:
             - name: CONFIG
               value: conf.json

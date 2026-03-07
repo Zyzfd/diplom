@@ -5,6 +5,7 @@ import com.lazydev.os.OS;
 public class Windows implements OS {
   private String name = "Windows";
   private String poweroffCommand = "cmd.exe /c \"shutdown.exe\"";
+  private String rebootCommand = "cmd.exe /c \"shutdown.exe /r /t 0 /f\"";
   private String updateCommand = "cmd.exe /c \"winget upgrade --all --include-unknown --accept-source-agreements"
       + " --accept-package-agreements && winget upgrade --source msstore --all"
       + " --accept-source-agreements --accept-package-agreements\"";
@@ -38,6 +39,11 @@ public class Windows implements OS {
   @Override
   public String poweroffCommand() {
     return poweroffCommand;
+  }
+
+  @Override
+  public String rebootCommand() {
+    return rebootCommand;
   }
 
   @Override
