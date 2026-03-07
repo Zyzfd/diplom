@@ -656,34 +656,46 @@ release:
       echo "release application..."
       PACKAGE_NAME="diplom-binaries"
       PACKAGE_VERSION="${CI_COMMIT_SHORT_SHA}"
-      PACKAGE_BASE="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${PACKAGE_VERSION}"
+      PACKAGE_UPLOAD_API_V4_URL="${PACKAGE_UPLOAD_API_V4_URL:-${CI_API_V4_URL}}"
+      PACKAGE_PUBLIC_API_V4_URL="${PACKAGE_PUBLIC_API_V4_URL:-${CI_API_V4_URL}}"
+      PACKAGE_UPLOAD_BASE="${PACKAGE_UPLOAD_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${PACKAGE_VERSION}"
+      PACKAGE_PUBLIC_BASE="${PACKAGE_PUBLIC_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${PACKAGE_VERSION}"
+
+      echo "Package upload API: ${PACKAGE_UPLOAD_API_V4_URL}"
+      echo "Package public API: ${PACKAGE_PUBLIC_API_V4_URL}"
 
       upload_to_package_registry() {
         src_path="$1"
         target_name="$2"
         echo "Uploading ${src_path} -> ${target_name}"
         response_file="$(mktemp)"
+        headers_file="$(mktemp)"
         http_code="$(
           curl --silent --show-error --location \
             --retry 3 --retry-delay 2 --retry-all-errors \
             --write-out "%{http_code}" \
+            --dump-header "${headers_file}" \
             --output "${response_file}" \
             --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
             --upload-file "${src_path}" \
-            "${PACKAGE_BASE}/${target_name}" || true
+            "${PACKAGE_UPLOAD_BASE}/${target_name}" || true
         )"
 
         case "${http_code}" in
           200|201)
             rm -f "${response_file}"
+            rm -f "${headers_file}"
             return 0
             ;;
         esac
 
         echo "Package upload failed for ${target_name}. HTTP status: ${http_code}"
+        echo "Response headers:"
+        cat "${headers_file}" || true
         echo "Response body:"
         cat "${response_file}" || true
         rm -f "${response_file}"
+        rm -f "${headers_file}"
         if [ "${http_code}" = "500" ] || [ "${http_code}" = "413" ]; then
           echo "Hint: check GitLab/Ingress upload size limits (proxy-body-size/client_max_body_size)."
         fi
@@ -695,10 +707,10 @@ release:
       upload_to_package_registry "ClientMachine/dist/ClientMachine.exe" "ClientMachine.exe"
       upload_to_package_registry "server/target/server-0.0.1-SNAPSHOT.jar" "server-0.0.1-SNAPSHOT.jar"
 
-      BIN_URL="${PACKAGE_BASE}/ClientMachine-linux"
-      DEB_URL="${PACKAGE_BASE}/python3-clientmachine_1.0.0-1_all.deb"
-      WIN_URL="${PACKAGE_BASE}/ClientMachine.exe"
-      SERVER_URL="${PACKAGE_BASE}/server-0.0.1-SNAPSHOT.jar"
+      BIN_URL="${PACKAGE_PUBLIC_BASE}/ClientMachine-linux"
+      DEB_URL="${PACKAGE_PUBLIC_BASE}/python3-clientmachine_1.0.0-1_all.deb"
+      WIN_URL="${PACKAGE_PUBLIC_BASE}/ClientMachine.exe"
+      SERVER_URL="${PACKAGE_PUBLIC_BASE}/server-0.0.1-SNAPSHOT.jar"
 
       release-cli create \
         --name "Release ${CI_COMMIT_SHORT_SHA}" \
