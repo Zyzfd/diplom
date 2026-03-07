@@ -58,7 +58,7 @@
         <div class="section-head">
           <div>
             <div class="overline">Новый credential</div>
-            <h3>Добавить SSH ключ</h3>
+            <h3>Добавить SSH credential</h3>
           </div>
         </div>
         <form class="form-grid" @submit.prevent="createCredential">
@@ -73,19 +73,33 @@
           <div class="field">
             <label for="credType">Тип auth</label>
             <select id="credType" v-model="credentialForm.authType" required>
+              <option value="SSH_PASSWORD">SSH_PASSWORD</option>
               <option value="SSH_PRIVATE_KEY">SSH_PRIVATE_KEY</option>
             </select>
           </div>
           <div class="field full">
-            <label for="credSecret">Приватный ключ</label>
+            <label for="credSecret">{{ credentialSecretLabel }}</label>
+            <input
+              v-if="credentialForm.authType === 'SSH_PASSWORD'"
+              id="credSecret"
+              v-model="credentialForm.secret"
+              type="password"
+              autocomplete="new-password"
+              required
+              :placeholder="credentialSecretPlaceholder"
+            />
             <textarea
+              v-else
               id="credSecret"
               v-model="credentialForm.secret"
               rows="7"
               required
-              placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+              :placeholder="credentialSecretPlaceholder"
             />
           </div>
+          <p class="hint full">
+            {{ credentialSecretHint }}
+          </p>
           <button class="btn full" type="submit" :disabled="credentialSubmitLoading">
             {{ credentialSubmitLoading ? 'Сохраняю...' : 'Создать credential' }}
           </button>
@@ -340,7 +354,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { fetchGroups } from '@/api/pcs';
 import {
   createProvisioningCredential,
@@ -379,7 +393,7 @@ let pollTimer = null;
 const credentialForm = reactive({
   name: '',
   username: '',
-  authType: 'SSH_PRIVATE_KEY',
+  authType: 'SSH_PASSWORD',
   secret: ''
 });
 
@@ -408,6 +422,31 @@ const credentialNames = computed(() => {
 });
 
 const credentialName = (id) => credentialNames.value[id] || `#${id}`;
+
+const credentialSecretLabel = computed(() =>
+  credentialForm.authType === 'SSH_PASSWORD' ? 'Пароль' : 'Приватный ключ'
+);
+
+const credentialSecretPlaceholder = computed(() =>
+  credentialForm.authType === 'SSH_PASSWORD'
+    ? 'Введите SSH пароль'
+    : '-----BEGIN OPENSSH PRIVATE KEY-----'
+);
+
+const credentialSecretHint = computed(() =>
+  credentialForm.authType === 'SSH_PASSWORD'
+    ? 'Пароль хранится на сервере в зашифрованном виде и используется для password-based SSH.'
+    : 'Указывай именно приватный ключ, не .pub, без passphrase и с сохраненными переносами строк.'
+);
+
+watch(
+  () => credentialForm.authType,
+  () => {
+    credentialForm.secret = '';
+    credentialError.value = '';
+    credentialSuccess.value = '';
+  }
+);
 
 const formatDate = (value) => {
   if (!value) return '-';

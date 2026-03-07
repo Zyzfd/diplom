@@ -35,9 +35,7 @@ public class ProvisioningCredentialService {
 
   @Transactional
   public ProvisioningCredentialDto create(ProvisioningCredentialCreateDto request) {
-    if (request.getAuthType() != ProvisioningCredentialAuthType.SSH_PRIVATE_KEY) {
-      throw new ProvisioningException("Only SSH private key credentials are supported");
-    }
+    validateAuthType(request);
     credentialRepository.findByNameIgnoreCase(request.getName().trim())
         .ifPresent(c -> {
           throw new ProvisioningException("Provisioning credential name already exists: "
@@ -107,6 +105,15 @@ public class ProvisioningCredentialService {
       throw new ProvisioningException("Provisioning credential secret is empty");
     }
     return secretCryptoService.decrypt(credential.getEncryptedSecret());
+  }
+
+  private void validateAuthType(ProvisioningCredentialCreateDto request) {
+    if (request.getAuthType() == ProvisioningCredentialAuthType.SSH_PRIVATE_KEY
+        || request.getAuthType() == ProvisioningCredentialAuthType.SSH_PASSWORD) {
+      return;
+    }
+    throw new ProvisioningException(
+        "Unsupported provisioning credential authType: " + request.getAuthType());
   }
 
   private ProvisioningCredentialDto toDto(ProvisioningCredential credential) {

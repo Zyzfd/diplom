@@ -20,7 +20,7 @@ RUN ./mvnw clean:clean compiler:compile resources:testResources compiler:testCom
 FROM harbor.zyzf.space/dockerhub/library/amazoncorretto:21-alpine
 WORKDIR /app
 
-RUN apk add --no-cache curl openssh
+RUN apk add --no-cache curl openssh sshpass
 
 COPY --from=build /home/app/target/server-0.0.1-SNAPSHOT.jar app.jar
 

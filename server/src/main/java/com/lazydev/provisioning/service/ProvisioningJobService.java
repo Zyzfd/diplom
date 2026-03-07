@@ -186,11 +186,15 @@ public class ProvisioningJobService {
 
       ProvisioningCredential credential = provisioningCredentialService
           .findEntityById(job.getCredential().getId());
-      String privateKey = provisioningCredentialService.decryptSecret(credential);
-      if (!StringUtils.hasText(privateKey)) {
-        throw new ProvisioningException("Provisioning credential private key is empty");
+      String credentialSecret = provisioningCredentialService.decryptSecret(credential);
+      if (!StringUtils.hasText(credentialSecret)) {
+        String secretLabel = credential.getAuthType() == com.lazydev.provisioning.model.ProvisioningCredentialAuthType.SSH_PASSWORD
+            ? "password"
+            : "private key";
+        throw new ProvisioningException(
+            "Provisioning credential " + secretLabel + " is empty");
       }
-      resolveRuntimeClientSettings(job, credential, privateKey, logBuilder);
+      resolveRuntimeClientSettings(job, credential, credentialSecret, logBuilder);
 
       ensureNotCancelled(job.getId(), "Provisioning cancelled before token issuing");
       EnrollmentTokenService.IssuedEnrollmentToken issuedToken = enrollmentTokenService
@@ -205,10 +209,10 @@ public class ProvisioningJobService {
 
       ensureNotCancelled(job.getId(), "Provisioning cancelled before OS setup");
       if (job.getTargetOs() == ProvisioningTargetOs.LINUX) {
-        executeLinuxProvisioning(job, credential, privateKey, groupTransportValue, sudoPassword,
+        executeLinuxProvisioning(job, credential, credentialSecret, groupTransportValue, sudoPassword,
             logBuilder);
       } else if (job.getTargetOs() == ProvisioningTargetOs.WINDOWS) {
-        executeWindowsProvisioning(job, credential, privateKey, groupTransportValue, logBuilder);
+        executeWindowsProvisioning(job, credential, credentialSecret, groupTransportValue, logBuilder);
       } else {
         throw new ProvisioningException("Unsupported target OS: " + job.getTargetOs());
       }
@@ -238,7 +242,7 @@ public class ProvisioningJobService {
   }
 
   private void executeLinuxProvisioning(ProvisioningJob job,
-      ProvisioningCredential credential, String privateKey, String groupTransportValue,
+      ProvisioningCredential credential, String credentialSecret, String groupTransportValue,
       String sudoPassword,
       StringBuilder logBuilder)
       throws Exception {
@@ -252,7 +256,7 @@ public class ProvisioningJobService {
             + " && echo \"" + encodedConfig + "\" | base64 -d > \""
             + escapeForDoubleQuotedShell(job.getConfigPath()) + "\"",
         job.getUseSudo(), sudoPassword);
-    runCommand(job, credential, privateKey, writeConfig,
+    runCommand(job, credential, credentialSecret, writeConfig,
         "Write conf.json", logBuilder);
 
     String installDir = parentPath(job.getClientInstallPath(), ProvisioningTargetOs.LINUX);
@@ -262,7 +266,7 @@ public class ProvisioningJobService {
             + "\" -o \"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\""
             + " && chmod +x \"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\"",
         job.getUseSudo(), sudoPassword);
-    runCommand(job, credential, privateKey, downloadClient,
+    runCommand(job, credential, credentialSecret, downloadClient,
         "Download client binary", logBuilder);
 
     String execCommand = "\"" + job.getClientInstallPath() + "\" --config \""
@@ -291,27 +295,27 @@ public class ProvisioningJobService {
             + " && systemctl start \""
             + escapeForDoubleQuotedShell(job.getServiceName()) + ".service\"",
         job.getUseSudo(), sudoPassword);
-    runCommand(job, credential, privateKey, installService,
+    runCommand(job, credential, credentialSecret, installService,
         "Install, enable and start systemd service", logBuilder);
 
     appendLog(logBuilder, "Linux provisioning finished");
   }
 
   private void executeWindowsProvisioning(ProvisioningJob job,
-      ProvisioningCredential credential, String privateKey, String groupTransportValue,
+      ProvisioningCredential credential, String credentialSecret, String groupTransportValue,
       StringBuilder logBuilder)
       throws Exception {
     String configJson = buildClientConfigJson(job, groupTransportValue);
     String script = buildWindowsScript(job, configJson);
     String command = powershellEncodedCommand(script);
 
-    runCommand(job, credential, privateKey, command,
+    runCommand(job, credential, credentialSecret, command,
         "Configure and install Windows service", logBuilder);
     appendLog(logBuilder, "Windows provisioning finished");
   }
 
   private void runCommand(ProvisioningJob job, ProvisioningCredential credential,
-      String privateKey, String command, String step, StringBuilder logBuilder) {
+      String credentialSecret, String command, String step, StringBuilder logBuilder) {
     ensureNotCancelled(job.getId(), "Provisioning cancelled before step: " + step);
     appendLog(logBuilder, "STEP: " + step);
     saveLog(job, logBuilder);
@@ -319,7 +323,8 @@ public class ProvisioningJobService {
         job.getTargetHost(),
         job.getTargetPort(),
         credential.getUsername(),
-        privateKey,
+        credential.getAuthType(),
+        credentialSecret,
         command);
     ensureNotCancelled(job.getId(), "Provisioning cancelled during step: " + step);
 
@@ -378,10 +383,10 @@ public class ProvisioningJobService {
 
   private void resolveRuntimeClientSettings(ProvisioningJob job,
       ProvisioningCredential credential,
-      String privateKey,
+      String credentialSecret,
       StringBuilder logBuilder) {
-    int detectedPort = detectAvailableMachinePort(job, credential, privateKey, logBuilder);
-    String detectedAdapter = detectAdapterName(job, credential, privateKey, logBuilder);
+    int detectedPort = detectAvailableMachinePort(job, credential, credentialSecret, logBuilder);
+    String detectedAdapter = detectAdapterName(job, credential, credentialSecret, logBuilder);
 
     boolean changed = false;
     if (job.getMachinePort() == null || job.getMachinePort() != detectedPort) {
@@ -402,7 +407,7 @@ public class ProvisioningJobService {
 
   private int detectAvailableMachinePort(ProvisioningJob job,
       ProvisioningCredential credential,
-      String privateKey,
+      String credentialSecret,
       StringBuilder logBuilder) {
     int startPort = resolveMachinePort(job.getMachinePort());
     String output;
@@ -419,7 +424,7 @@ public class ProvisioningJobService {
       script.append("  if (-not $used.ContainsKey($p)) { Write-Output $p; exit 0 }\n");
       script.append("}\n");
       script.append("exit 1\n");
-      output = runProbeCommand(job, credential, privateKey,
+      output = runProbeCommand(job, credential, credentialSecret,
           powershellEncodedCommand(script.toString()),
           "Detect free machine port", logBuilder);
     } else {
@@ -428,7 +433,7 @@ public class ProvisioningJobService {
           + "echo \"$ports\" | awk -v start=" + startPort + " -v max=" + MAX_PORT + " "
           + "'BEGIN{cand=start} {p=$1+0; if(p<cand) next; else if(p==cand) cand++; "
           + "else if(p>cand){print cand; exit}} END{if(cand<=max) print cand}'";
-      output = runProbeCommand(job, credential, privateKey, bashCommand(command),
+      output = runProbeCommand(job, credential, credentialSecret, bashCommand(command),
           "Detect free machine port", logBuilder);
     }
     return parsePortFromOutput(output, startPort);
@@ -436,7 +441,7 @@ public class ProvisioningJobService {
 
   private String detectAdapterName(ProvisioningJob job,
       ProvisioningCredential credential,
-      String privateKey,
+      String credentialSecret,
       StringBuilder logBuilder) {
     String output;
     String targetIp = resolveTargetIpv4(job.getTargetHost());
@@ -458,7 +463,7 @@ public class ProvisioningJobService {
       script.append("}\n");
       script.append("if (-not $adapter) { exit 1 }\n");
       script.append("Write-Output $adapter\n");
-      output = runProbeCommand(job, credential, privateKey,
+      output = runProbeCommand(job, credential, credentialSecret,
           powershellEncodedCommand(script.toString()),
           "Detect network adapter", logBuilder);
     } else {
@@ -479,7 +484,7 @@ public class ProvisioningJobService {
       command.append("if [ -z \"$iface\" ]; then iface=$(ip route show default 2>/dev/null | awk '{print $5; exit}'); fi; ")
           .append("if [ -z \"$iface\" ]; then iface=$(ip -o link show | awk -F': ' '$2 !~ /lo/ {print $2; exit}'); fi; ")
           .append("[ -n \"$iface\" ] && echo \"$iface\" || exit 1");
-      output = runProbeCommand(job, credential, privateKey, bashCommand(command.toString()),
+      output = runProbeCommand(job, credential, credentialSecret, bashCommand(command.toString()),
           "Detect network adapter", logBuilder);
     }
 
@@ -492,7 +497,7 @@ public class ProvisioningJobService {
 
   private String runProbeCommand(ProvisioningJob job,
       ProvisioningCredential credential,
-      String privateKey,
+      String credentialSecret,
       String command,
       String step,
       StringBuilder logBuilder) {
@@ -503,7 +508,8 @@ public class ProvisioningJobService {
         job.getTargetHost(),
         job.getTargetPort(),
         credential.getUsername(),
-        privateKey,
+        credential.getAuthType(),
+        credentialSecret,
         command);
     ensureNotCancelled(job.getId(), "Provisioning cancelled during step: " + step);
 
