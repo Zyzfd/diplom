@@ -70,6 +70,7 @@ class RemoteDesktopServiceTest {
 
     assertThat(launch.getProtocol()).isEqualTo(RemoteDesktopProtocol.RDP);
     assertThat(launch.getLaunchUrl()).startsWith("/guacamole/?data=");
+    assertThat(launch.getAuthData()).isNotBlank();
     assertThat(launch.getExpiresAt()).isAfter(new java.util.Date());
   }
 
@@ -103,6 +104,7 @@ class RemoteDesktopServiceTest {
 
     assertThat(launch.getProtocol()).isEqualTo(RemoteDesktopProtocol.SSH);
     assertThat(launch.getLaunchUrl()).startsWith("/guacamole/?data=");
+    assertThat(launch.getAuthData()).isNotBlank();
     assertThat(launch.getExpiresAt()).isAfter(new java.util.Date());
   }
 

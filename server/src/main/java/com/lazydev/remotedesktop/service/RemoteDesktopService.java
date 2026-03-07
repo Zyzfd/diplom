@@ -111,7 +111,7 @@ public class RemoteDesktopService {
     String launchUrl = LAUNCH_BASE_PATH + "?data="
         + URLEncoder.encode(authData, StandardCharsets.UTF_8);
 
-    return new RemoteDesktopLaunchDto(launchUrl, new Date(expiresAtMillis), protocol);
+    return new RemoteDesktopLaunchDto(launchUrl, authData, new Date(expiresAtMillis), protocol);
   }
 
   private void ensureFeatureEnabled() {

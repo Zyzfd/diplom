@@ -8,6 +8,7 @@ import lombok.Getter;
 @AllArgsConstructor
 public class RemoteDesktopLaunchDto {
   private String launchUrl;
+  private String authData;
   private Date expiresAt;
   private RemoteDesktopProtocol protocol;
 }

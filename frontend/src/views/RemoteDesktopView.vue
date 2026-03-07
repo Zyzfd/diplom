@@ -35,7 +35,11 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { createRemoteDesktopSession, fetchPc } from '@/api/pcs';
+import {
+  createGuacamoleLaunchUrl,
+  createRemoteDesktopSession,
+  fetchPc
+} from '@/api/pcs';
 
 const route = useRoute();
 const router = useRouter();
@@ -66,7 +70,9 @@ const startSession = async () => {
       createRemoteDesktopSession(pcId.value)
     ]);
     pc.value = pcData;
-    launchUrl.value = launch.launchUrl;
+    launchUrl.value = launch.authData
+      ? await createGuacamoleLaunchUrl(launch.authData)
+      : launch.launchUrl;
     protocol.value = launch.protocol || 'VNC';
   } catch (e) {
     error.value = e.message || 'Не удалось открыть удаленный доступ';
