@@ -136,7 +136,7 @@ metadata:
   name: server
   namespace: diplom
 spec:
-  ingressClassName: nginx
+  ingressClassName: haproxy
   rules:
     - host: api.remote-administration.zyzf.space
       http:
@@ -241,7 +241,7 @@ metadata:
   name: frontend
   namespace: diplom
 spec:
-  ingressClassName: nginx
+  ingressClassName: haproxy
   rules:
     - host: remote-administration.zyzf.space
       http:

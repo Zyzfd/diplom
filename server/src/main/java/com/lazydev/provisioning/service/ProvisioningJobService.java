@@ -11,6 +11,7 @@ import com.lazydev.provisioning.model.ProvisioningTargetOs;
 import com.lazydev.provisioning.repository.ProvisioningJobNotFoundException;
 import com.lazydev.provisioning.repository.ProvisioningJobRepository;
 import com.lazydev.util.validation.ValidatorUtil;
+import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
@@ -32,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -58,6 +60,7 @@ public class ProvisioningJobService {
   private final SshRemoteExecutor sshRemoteExecutor;
   private final ValidatorUtil validatorUtil;
   private final ObjectMapper objectMapper;
+  private final Environment environment;
   private final Set<Long> cancelledJobIds = ConcurrentHashMap.newKeySet();
   private final HttpClient httpClient = HttpClient.newBuilder()
       .connectTimeout(Duration.ofSeconds(LATEST_RELEASE_HTTP_TIMEOUT_SEC))
@@ -81,6 +84,12 @@ public class ProvisioningJobService {
 
   @Value("${provisioning.client.download.file-name-windows:clientmachine.exe}")
   private String latestReleaseWindowsFileName;
+
+  @PostConstruct
+  void logResolvedProvisioningConfig() {
+    log.info("Provisioning latest release API configured: {}",
+        StringUtils.hasText(configuredLatestReleaseApiUrl()));
+  }
 
   public ProvisioningJobDto start(ProvisioningJobCreateDto request) {
     ProvisioningCredential credential = provisioningCredentialService
@@ -645,7 +654,8 @@ public class ProvisioningJobService {
   }
 
   private String resolveLatestReleaseClientDownloadUrl(ProvisioningTargetOs targetOs) {
-    if (!StringUtils.hasText(latestReleaseApiUrl)) {
+    String resolvedLatestReleaseApiUrl = configuredLatestReleaseApiUrl();
+    if (!StringUtils.hasText(resolvedLatestReleaseApiUrl)) {
       throw new ProvisioningException(
           "clientDownloadUrl is not provided and latest release API is not configured. "
               + "Set provisioning.client.download.latest-release-api-url");
@@ -653,12 +663,13 @@ public class ProvisioningJobService {
 
     try {
       HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-          .uri(URI.create(latestReleaseApiUrl.trim()))
+          .uri(URI.create(resolvedLatestReleaseApiUrl))
           .timeout(Duration.ofSeconds(LATEST_RELEASE_HTTP_TIMEOUT_SEC))
           .header("Accept", "application/json")
           .GET();
-      if (StringUtils.hasText(latestReleasePrivateToken)) {
-        requestBuilder.header("PRIVATE-TOKEN", latestReleasePrivateToken.trim());
+      String resolvedPrivateToken = configuredLatestReleasePrivateToken();
+      if (StringUtils.hasText(resolvedPrivateToken)) {
+        requestBuilder.header("PRIVATE-TOKEN", resolvedPrivateToken);
       }
 
       HttpResponse<String> response = httpClient.send(
@@ -684,11 +695,11 @@ public class ProvisioningJobService {
 
   private String findClientAssetUrl(JsonNode releaseJson, ProvisioningTargetOs targetOs) {
     String targetAssetName = targetOs == ProvisioningTargetOs.WINDOWS
-        ? latestReleaseWindowsAssetName
-        : latestReleaseLinuxAssetName;
+        ? configuredLatestReleaseWindowsAssetName()
+        : configuredLatestReleaseLinuxAssetName();
     String targetFileName = targetOs == ProvisioningTargetOs.WINDOWS
-        ? latestReleaseWindowsFileName
-        : latestReleaseLinuxFileName;
+        ? configuredLatestReleaseWindowsFileName()
+        : configuredLatestReleaseLinuxFileName();
 
     JsonNode links = releaseJson.path("assets").path("links");
     if (!links.isArray()) {
@@ -736,7 +747,12 @@ public class ProvisioningJobService {
     if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
       return trimmed;
     }
-    URI baseUri = URI.create(latestReleaseApiUrl.trim());
+    String resolvedLatestReleaseApiUrl = configuredLatestReleaseApiUrl();
+    if (!StringUtils.hasText(resolvedLatestReleaseApiUrl)) {
+      throw new ProvisioningException(
+          "Relative release asset URL cannot be resolved because latest release API URL is empty");
+    }
+    URI baseUri = URI.create(resolvedLatestReleaseApiUrl);
     return baseUri.resolve(trimmed).toString();
   }
 
@@ -828,6 +844,63 @@ public class ProvisioningJobService {
       return DEFAULT_WINDOWS_CONFIG_PATH;
     }
     return DEFAULT_LINUX_CONFIG_PATH;
+  }
+
+  private String configuredLatestReleaseApiUrl() {
+    return configuredProperty(
+        latestReleaseApiUrl,
+        "provisioning.client.download.latest-release-api-url",
+        "PROVISIONING_CLIENT_LATEST_RELEASE_API_URL");
+  }
+
+  private String configuredLatestReleasePrivateToken() {
+    return configuredProperty(
+        latestReleasePrivateToken,
+        "provisioning.client.download.private-token",
+        "PROVISIONING_CLIENT_RELEASE_PRIVATE_TOKEN");
+  }
+
+  private String configuredLatestReleaseLinuxAssetName() {
+    return configuredProperty(
+        latestReleaseLinuxAssetName,
+        "provisioning.client.download.asset-name-linux",
+        "PROVISIONING_CLIENT_RELEASE_ASSET_LINUX");
+  }
+
+  private String configuredLatestReleaseWindowsAssetName() {
+    return configuredProperty(
+        latestReleaseWindowsAssetName,
+        "provisioning.client.download.asset-name-windows",
+        "PROVISIONING_CLIENT_RELEASE_ASSET_WINDOWS");
+  }
+
+  private String configuredLatestReleaseLinuxFileName() {
+    return configuredProperty(
+        latestReleaseLinuxFileName,
+        "provisioning.client.download.file-name-linux",
+        "PROVISIONING_CLIENT_RELEASE_FILE_LINUX");
+  }
+
+  private String configuredLatestReleaseWindowsFileName() {
+    return configuredProperty(
+        latestReleaseWindowsFileName,
+        "provisioning.client.download.file-name-windows",
+        "PROVISIONING_CLIENT_RELEASE_FILE_WINDOWS");
+  }
+
+  private String configuredProperty(String injectedValue, String propertyName, String envName) {
+    if (StringUtils.hasText(injectedValue)) {
+      return injectedValue.trim();
+    }
+    String propertyValue = environment.getProperty(propertyName);
+    if (StringUtils.hasText(propertyValue)) {
+      return propertyValue.trim();
+    }
+    String envValue = environment.getProperty(envName);
+    if (StringUtils.hasText(envValue)) {
+      return envValue.trim();
+    }
+    return null;
   }
 
   private void appendLog(StringBuilder logBuilder, String text) {
