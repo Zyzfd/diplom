@@ -674,12 +674,24 @@ release:
       echo "Package upload API: ${PACKAGE_UPLOAD_API_V4_URL}"
       echo "Package public API: ${PACKAGE_PUBLIC_API_V4_URL}"
 
+      AUTH_MODE="JOB-TOKEN"
+      AUTH_ARGS="--header JOB-TOKEN:${CI_JOB_TOKEN}"
+      if [ -n "${PACKAGE_REGISTRY_PRIVATE_TOKEN:-}" ]; then
+        AUTH_MODE="PRIVATE-TOKEN"
+        AUTH_ARGS="--header PRIVATE-TOKEN:${PACKAGE_REGISTRY_PRIVATE_TOKEN}"
+      elif [ -n "${PACKAGE_REGISTRY_DEPLOY_USER:-}" ] && [ -n "${PACKAGE_REGISTRY_DEPLOY_TOKEN:-}" ]; then
+        AUTH_MODE="DEPLOY-TOKEN"
+        AUTH_ARGS="--user ${PACKAGE_REGISTRY_DEPLOY_USER}:${PACKAGE_REGISTRY_DEPLOY_TOKEN}"
+      fi
+      echo "Package auth mode: ${AUTH_MODE}"
+
       upload_to_package_registry() {
         src_path="$1"
         target_name="$2"
         echo "Uploading ${src_path} -> ${target_name}"
         response_file="$(mktemp)"
         headers_file="$(mktemp)"
+        request_id="pkg-upload-${CI_PIPELINE_ID}-${CI_JOB_ID}-$(echo "${target_name}" | tr -cd 'a-zA-Z0-9._-')"
         http_code="$(
           curl --silent --show-error --location \
             --http1.1 \
@@ -688,9 +700,11 @@ release:
             --write-out "%{http_code}" \
             --dump-header "${headers_file}" \
             --output "${response_file}" \
-            --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
             --header "Expect:" \
-            --upload-file "${src_path}" \
+            --header "Content-Type: application/octet-stream" \
+            --header "X-Request-Id: ${request_id}" \
+            ${AUTH_ARGS} \
+            --data-binary "@${src_path}" \
             "${PACKAGE_UPLOAD_BASE}/${target_name}" || true
         )"
 
@@ -712,17 +726,18 @@ release:
         if [ "${http_code}" = "500" ] || [ "${http_code}" = "413" ]; then
           echo "Hint: check GitLab/Ingress upload size limits (proxy-body-size/client_max_body_size)."
         fi
+        echo "Hint: grep GitLab webservice/workhorse logs by X-Request-Id=${request_id}"
         exit 1
       }
 
-      upload_to_package_registry "ClientMachine/dist/main" "ClientMachine-linux"
+      upload_to_package_registry "ClientMachine/dist/main" "clientmachine-linux"
       upload_to_package_registry "ClientMachine/deb_dist/python3-clientmachine_1.0.0-1_all.deb" "python3-clientmachine_1.0.0-1_all.deb"
-      upload_to_package_registry "ClientMachine/dist/ClientMachine.exe" "ClientMachine.exe"
+      upload_to_package_registry "ClientMachine/dist/ClientMachine.exe" "clientmachine.exe"
       upload_to_package_registry "server/target/server-0.0.1-SNAPSHOT.jar" "server-0.0.1-SNAPSHOT.jar"
 
-      BIN_URL="${PACKAGE_PUBLIC_BASE}/ClientMachine-linux"
+      BIN_URL="${PACKAGE_PUBLIC_BASE}/clientmachine-linux"
       DEB_URL="${PACKAGE_PUBLIC_BASE}/python3-clientmachine_1.0.0-1_all.deb"
-      WIN_URL="${PACKAGE_PUBLIC_BASE}/ClientMachine.exe"
+      WIN_URL="${PACKAGE_PUBLIC_BASE}/clientmachine.exe"
       SERVER_URL="${PACKAGE_PUBLIC_BASE}/server-0.0.1-SNAPSHOT.jar"
 
       release-cli create \
