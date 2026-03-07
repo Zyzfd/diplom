@@ -8,6 +8,7 @@ const RegisterView = () => import('@/views/RegisterView.vue');
 const UsersView = () => import('@/views/UsersView.vue');
 const SoftwareDiffReportView = () => import('@/views/SoftwareDiffReportView.vue');
 const ProvisioningView = () => import('@/views/ProvisioningView.vue');
+const RemoteDesktopView = () => import('@/views/RemoteDesktopView.vue');
 
 const router = createRouter({
   history: createWebHistory(),
@@ -24,6 +25,16 @@ const router = createRouter({
       name: 'computer',
       component: ComputerDetailView,
       meta: { requiresAuth: true, title: 'Карточка ПК' }
+    },
+    {
+      path: '/computers/:id/remote-desktop',
+      name: 'computer-remote-desktop',
+      component: RemoteDesktopView,
+      meta: {
+        requiresAuth: true,
+        title: 'Удаленный доступ',
+        subtitle: 'VNC для Linux и RDP для Windows через браузер'
+      }
     },
     {
       path: '/users',

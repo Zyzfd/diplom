@@ -1,0 +1,291 @@
+package com.lazydev.remotedesktop.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lazydev.pc.model.PC;
+import com.lazydev.pc.repository.PCRepository;
+import com.lazydev.pc.service.PCService;
+import com.lazydev.provisioning.service.SecretCryptoService;
+import com.lazydev.remotedesktop.model.RemoteDesktopLaunchDto;
+import com.lazydev.remotedesktop.model.RemoteDesktopProtocol;
+import com.lazydev.remotedesktop.model.RemoteDesktopSettingsDto;
+import com.lazydev.remotedesktop.model.RemoteDesktopSettingsUpdateDto;
+import com.lazydev.util.validation.ValidatorUtil;
+import jakarta.transaction.Transactional;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import javax.crypto.Cipher;
+import javax.crypto.Mac;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+@Service
+@RequiredArgsConstructor
+public class RemoteDesktopService {
+  private static final String CIPHER_ALGORITHM = "AES/CBC/PKCS5Padding";
+  private static final String HMAC_ALGORITHM = "HmacSHA256";
+  private static final String HMAC_KEY_TYPE = "HmacSHA256";
+  private static final String AES_KEY_TYPE = "AES";
+  private static final String LAUNCH_BASE_PATH = "/guacamole/";
+  private static final byte[] ZERO_IV = new byte[16];
+
+  private final PCService pcService;
+  private final PCRepository pcRepository;
+  private final ValidatorUtil validatorUtil;
+  private final SecretCryptoService secretCryptoService;
+  private final ObjectMapper objectMapper;
+
+  @Value("${remote.desktop.enabled:false}")
+  private boolean enabled;
+
+  @Value("${remote.desktop.json-secret-key:}")
+  private String jsonSecretKey;
+
+  @Value("${remote.desktop.session-ttl-sec:300}")
+  private long sessionTtlSec;
+
+  @Transactional
+  public RemoteDesktopSettingsDto getSettings(Long pcId) {
+    return toSettingsDto(pcService.findById(pcId));
+  }
+
+  @Transactional
+  public RemoteDesktopSettingsDto updateSettings(Long pcId,
+      RemoteDesktopSettingsUpdateDto request) {
+    PC pc = pcService.findById(pcId);
+    RemoteDesktopProtocol protocol = resolveProtocol(pc);
+
+    pc.setRemoteDesktopEnabled(Boolean.TRUE.equals(request.getEnabled()));
+    pc.setRemoteDesktopProtocol(protocol);
+    pc.setRemoteDesktopHost(normalizeHost(request.getHost(), pc.getIp()));
+    pc.setRemoteDesktopPort(request.getPort() == null ? defaultPort(protocol) : request.getPort());
+
+    if (protocol == RemoteDesktopProtocol.RDP) {
+      pc.setRemoteDesktopUsername(normalize(request.getUsername()));
+      pc.setRemoteDesktopDomain(normalize(request.getDomain()));
+      pc.setRemoteDesktopReadOnly(false);
+    } else {
+      pc.setRemoteDesktopUsername(null);
+      pc.setRemoteDesktopDomain(null);
+      pc.setRemoteDesktopReadOnly(Boolean.TRUE.equals(request.getReadOnly()));
+    }
+
+    if (Boolean.TRUE.equals(request.getClearPassword())) {
+      pc.setRemoteDesktopEncryptedPassword(null);
+    }
+    String password = normalize(request.getPassword());
+    if (password != null) {
+      pc.setRemoteDesktopEncryptedPassword(secretCryptoService.encrypt(password));
+    }
+
+    validateSettings(pc, protocol);
+    validatorUtil.validate(pc);
+    return toSettingsDto(pcRepository.save(pc));
+  }
+
+  @Transactional
+  public RemoteDesktopLaunchDto createLaunch(Long pcId) {
+    ensureFeatureEnabled();
+
+    PC pc = pcService.findById(pcId);
+    RemoteDesktopProtocol protocol = resolveProtocol(pc);
+    if (!Boolean.TRUE.equals(pc.getRemoteDesktopEnabled())) {
+      throw new RemoteDesktopException("Remote desktop is disabled for PC #" + pcId);
+    }
+
+    validateSettings(pc, protocol);
+    String password = decryptPassword(pc);
+    long expiresAtMillis = System.currentTimeMillis() + (Math.max(sessionTtlSec, 30) * 1000L);
+    String authData = buildEncryptedAuthData(pc, protocol, password, expiresAtMillis);
+    String launchUrl = LAUNCH_BASE_PATH + "?data="
+        + URLEncoder.encode(authData, StandardCharsets.UTF_8);
+
+    return new RemoteDesktopLaunchDto(launchUrl, new Date(expiresAtMillis), protocol);
+  }
+
+  private void ensureFeatureEnabled() {
+    if (!enabled) {
+      throw new RemoteDesktopException(
+          "Remote desktop feature is disabled. Set REMOTE_DESKTOP_ENABLED=true");
+    }
+    if (!StringUtils.hasText(jsonSecretKey)) {
+      throw new RemoteDesktopException(
+          "REMOTE_DESKTOP_JSON_SECRET_KEY is not configured");
+    }
+  }
+
+  private void validateSettings(PC pc, RemoteDesktopProtocol protocol) {
+    if (!Boolean.TRUE.equals(pc.getRemoteDesktopEnabled())) {
+      return;
+    }
+
+    String host = resolvedHost(pc);
+    if (!StringUtils.hasText(host)) {
+      throw new RemoteDesktopException("Remote desktop host is empty");
+    }
+
+    if (protocol == RemoteDesktopProtocol.RDP) {
+      if (!StringUtils.hasText(pc.getRemoteDesktopUsername())) {
+        throw new RemoteDesktopException("RDP username is required");
+      }
+      if (!StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword())) {
+        throw new RemoteDesktopException("RDP password is required");
+      }
+      return;
+    }
+
+    if (!StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword())) {
+      throw new RemoteDesktopException("VNC password is required");
+    }
+  }
+
+  private RemoteDesktopSettingsDto toSettingsDto(PC pc) {
+    RemoteDesktopProtocol protocol = resolveProtocol(pc);
+    Integer port = pc.getRemoteDesktopPort() == null
+        ? defaultPort(protocol)
+        : pc.getRemoteDesktopPort();
+    return new RemoteDesktopSettingsDto(
+        pc.getId(),
+        Boolean.TRUE.equals(pc.getRemoteDesktopEnabled()),
+        protocol,
+        normalize(pc.getRemoteDesktopHost()),
+        resolvedHost(pc),
+        port,
+        normalize(pc.getRemoteDesktopUsername()),
+        normalize(pc.getRemoteDesktopDomain()),
+        protocol == RemoteDesktopProtocol.VNC && Boolean.TRUE.equals(pc.getRemoteDesktopReadOnly()),
+        StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword()));
+  }
+
+  private RemoteDesktopProtocol resolveProtocol(PC pc) {
+    String os = pc.getOs() == null ? "" : pc.getOs().toLowerCase();
+    if (os.contains("windows")) {
+      return RemoteDesktopProtocol.RDP;
+    }
+    return RemoteDesktopProtocol.VNC;
+  }
+
+  private Integer defaultPort(RemoteDesktopProtocol protocol) {
+    return protocol == RemoteDesktopProtocol.RDP ? 3389 : 5900;
+  }
+
+  private String resolvedHost(PC pc) {
+    String configured = normalize(pc.getRemoteDesktopHost());
+    return configured != null ? configured : pc.getIp();
+  }
+
+  private String normalizeHost(String host, String pcIp) {
+    String normalized = normalize(host);
+    if (normalized != null && normalized.equals(pcIp)) {
+      return null;
+    }
+    return normalized;
+  }
+
+  private String normalize(String value) {
+    if (!StringUtils.hasText(value)) {
+      return null;
+    }
+    return value.trim();
+  }
+
+  private String decryptPassword(PC pc) {
+    if (!StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword())) {
+      return null;
+    }
+    return secretCryptoService.decrypt(pc.getRemoteDesktopEncryptedPassword());
+  }
+
+  private String buildEncryptedAuthData(PC pc, RemoteDesktopProtocol protocol,
+      String password, long expiresAtMillis) {
+    try {
+      Map<String, Object> root = new LinkedHashMap<>();
+      root.put("username", "pc-" + pc.getId() + "-" + expiresAtMillis);
+      root.put("expires", expiresAtMillis);
+
+      Map<String, Object> connection = new LinkedHashMap<>();
+      connection.put("protocol", protocol.name().toLowerCase());
+      connection.put("parameters", buildConnectionParameters(pc, protocol, password));
+
+      Map<String, Object> connections = new LinkedHashMap<>();
+      connections.put(pc.getName(), connection);
+      root.put("connections", connections);
+
+      byte[] jsonBytes = objectMapper.writeValueAsBytes(root);
+      byte[] key = resolveJsonSecretKey();
+      byte[] signedBytes = prependHmac(jsonBytes, key);
+
+      Cipher cipher = Cipher.getInstance(CIPHER_ALGORITHM);
+      cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, AES_KEY_TYPE),
+          new IvParameterSpec(ZERO_IV));
+      return java.util.Base64.getEncoder().encodeToString(cipher.doFinal(signedBytes));
+    } catch (RemoteDesktopException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new RemoteDesktopException("Failed to create remote desktop launch payload", e);
+    }
+  }
+
+  private Map<String, String> buildConnectionParameters(PC pc,
+      RemoteDesktopProtocol protocol,
+      String password) {
+    Map<String, String> parameters = new LinkedHashMap<>();
+    parameters.put("hostname", resolvedHost(pc));
+    parameters.put("port", String.valueOf(
+        pc.getRemoteDesktopPort() == null ? defaultPort(protocol) : pc.getRemoteDesktopPort()));
+
+    if (protocol == RemoteDesktopProtocol.RDP) {
+      parameters.put("username", pc.getRemoteDesktopUsername());
+      parameters.put("password", password);
+      parameters.put("security", "any");
+      parameters.put("ignore-cert", "true");
+      if (StringUtils.hasText(pc.getRemoteDesktopDomain())) {
+        parameters.put("domain", pc.getRemoteDesktopDomain().trim());
+      }
+      return parameters;
+    }
+
+    parameters.put("password", password);
+    if (Boolean.TRUE.equals(pc.getRemoteDesktopReadOnly())) {
+      parameters.put("read-only", "true");
+    }
+    return parameters;
+  }
+
+  private byte[] prependHmac(byte[] jsonBytes, byte[] key) throws Exception {
+    Mac mac = Mac.getInstance(HMAC_ALGORITHM);
+    mac.init(new SecretKeySpec(key, HMAC_KEY_TYPE));
+    byte[] signature = mac.doFinal(jsonBytes);
+    byte[] result = Arrays.copyOf(signature, signature.length + jsonBytes.length);
+    System.arraycopy(jsonBytes, 0, result, signature.length, jsonBytes.length);
+    return result;
+  }
+
+  private byte[] resolveJsonSecretKey() {
+    String normalized = jsonSecretKey.trim();
+    if (normalized.matches("(?i)^[0-9a-f]{32}$")) {
+      return hexToBytes(normalized);
+    }
+    byte[] raw = normalized.getBytes(StandardCharsets.UTF_8);
+    if (raw.length == 16 || raw.length == 24 || raw.length == 32) {
+      return raw;
+    }
+    throw new RemoteDesktopException(
+        "REMOTE_DESKTOP_JSON_SECRET_KEY must be 32 hex chars or 16/24/32-byte text");
+  }
+
+  private byte[] hexToBytes(String value) {
+    byte[] result = new byte[value.length() / 2];
+    for (int i = 0; i < value.length(); i += 2) {
+      result[i / 2] = (byte) Integer.parseInt(value.substring(i, i + 2), 16);
+    }
+    return result;
+  }
+}
