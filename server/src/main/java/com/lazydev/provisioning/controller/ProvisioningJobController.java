@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -40,8 +41,13 @@ public class ProvisioningJobController {
   }
 
   @DeleteMapping("/{id}")
-  public void delete(@PathVariable Long id) {
-    provisioningJobService.delete(id);
+  public void delete(@PathVariable Long id,
+      @RequestParam(defaultValue = "false") boolean force) {
+    provisioningJobService.delete(id, force);
+    if (force) {
+      log.debug("Deleted provisioning job {} with force", id);
+      return;
+    }
     log.debug("Deleted provisioning job {}", id);
   }
 }

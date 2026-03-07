@@ -49,6 +49,8 @@ public class SshRemoteExecutor {
       sshCommand.add("-o");
       sshCommand.add("UserKnownHostsFile=/dev/null");
       sshCommand.add("-o");
+      sshCommand.add("LogLevel=ERROR");
+      sshCommand.add("-o");
       sshCommand.add("ConnectTimeout=" + connectTimeoutSec);
       sshCommand.add("-p");
       sshCommand.add(String.valueOf(port));

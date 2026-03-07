@@ -16,6 +16,7 @@
       </div>
       <div class="actions">
         <button class="btn" @click="sendCommand('update')">Обновить систему</button>
+        <button class="btn secondary" @click="sendCommand('reboot')">Перезагрузить</button>
         <button class="btn secondary" @click="wake">Включить (WOL)</button>
         <button class="btn destructive" @click="sendCommand('poweroff')">Выключить</button>
         <button class="btn destructive ghost-danger" :disabled="deleteLoading" @click="removePc">

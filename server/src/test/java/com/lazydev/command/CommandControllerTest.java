@@ -126,6 +126,32 @@ class CommandControllerTest {
 
   @Test
   @SneakyThrows
+  void rebootCommandTest() {
+    RestTemplate restTemplate = new RestTemplate();
+    ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(
+        "http://" + clientMachine.getHost() + ":"
+            + clientMachine.getMappedPort(9876) + "/health",
+        PCRegisterDto.class);
+
+    pcService.register(responseEntity.getBody());
+
+    List<PC> pcs = pcRepository.findAll();
+    assertThat(pcs).hasSize(1).extracting(PC::getName)
+        .containsExactly("MainPc");
+
+    MvcResult result = request(
+        "http://localhost:8080/command/?command=reboot&pcId="
+            + pcs.get(0).getId());
+    assertThat(result.getResponse().getContentAsString()).isNotBlank();
+    assertThat(result.getResponse().getContentType())
+        .isEqualTo("application/json");
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
+  }
+
+  @Test
+  @SneakyThrows
   void getApplicationsCommandTest() {
     RestTemplate restTemplate = new RestTemplate();
     ResponseEntity<PCRegisterDto> responseEntity = restTemplate.getForEntity(

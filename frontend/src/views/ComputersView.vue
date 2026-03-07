@@ -13,6 +13,9 @@
       <button class="btn" :disabled="!hasSelection" @click="runBatch('update')">
         Обновить системы
       </button>
+      <button class="btn secondary" :disabled="!hasSelection" @click="runBatch('reboot')">
+        Перезагрузить
+      </button>
       <button class="btn secondary" :disabled="!hasSelection" @click="runBatchWake">
         Включить (WOL)
       </button>

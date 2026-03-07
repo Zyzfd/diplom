@@ -4,5 +4,6 @@ public enum ProvisioningJobStatus {
   PENDING,
   RUNNING,
   SUCCEEDED,
-  FAILED
+  FAILED,
+  CANCELLED
 }

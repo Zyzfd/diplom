@@ -46,8 +46,7 @@ public class ProvisioningJobCreateDto {
 
   @Getter
   @Setter
-  @NotBlank
-  @Size(min = 1, max = 64)
+  @Size(max = 64)
   private String adapter;
 
   @Getter
@@ -63,8 +62,7 @@ public class ProvisioningJobCreateDto {
 
   @Getter
   @Setter
-  @NotBlank
-  @Size(min = 1, max = 512)
+  @Size(max = 512)
   private String clientDownloadUrl;
 
   @Getter

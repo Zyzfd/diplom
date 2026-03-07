@@ -1,6 +1,7 @@
 package com.lazydev.provisioning.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.lazydev.provisioning.model.ProvisioningCredential;
 import com.lazydev.provisioning.model.ProvisioningJob;
 import com.lazydev.provisioning.model.ProvisioningJobCreateDto;
@@ -10,15 +11,26 @@ import com.lazydev.provisioning.model.ProvisioningTargetOs;
 import com.lazydev.provisioning.repository.ProvisioningJobNotFoundException;
 import com.lazydev.provisioning.repository.ProvisioningJobRepository;
 import com.lazydev.util.validation.ValidatorUtil;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +45,10 @@ public class ProvisioningJobService {
   private static final String DEFAULT_WINDOWS_CONFIG_PATH = "C:\\ProgramData\\remote-administration\\conf.json";
   private static final String DEFAULT_LINUX_INSTALL_PATH = "/opt/clientmachine/clientmachine";
   private static final String DEFAULT_WINDOWS_INSTALL_PATH = "C:\\ProgramData\\ClientMachine\\ClientMachine.exe";
+  private static final String AUTO_ADAPTER_PLACEHOLDER = "auto";
+  private static final int DEFAULT_MACHINE_PORT = 9876;
+  private static final int MAX_PORT = 65535;
+  private static final int LATEST_RELEASE_HTTP_TIMEOUT_SEC = 15;
 
   private final ProvisioningJobRepository provisioningJobRepository;
   private final ProvisioningCredentialService provisioningCredentialService;
@@ -42,6 +58,29 @@ public class ProvisioningJobService {
   private final SshRemoteExecutor sshRemoteExecutor;
   private final ValidatorUtil validatorUtil;
   private final ObjectMapper objectMapper;
+  private final Set<Long> cancelledJobIds = ConcurrentHashMap.newKeySet();
+  private final HttpClient httpClient = HttpClient.newBuilder()
+      .connectTimeout(Duration.ofSeconds(LATEST_RELEASE_HTTP_TIMEOUT_SEC))
+      .followRedirects(HttpClient.Redirect.NORMAL)
+      .build();
+
+  @Value("${provisioning.client.download.latest-release-api-url:}")
+  private String latestReleaseApiUrl;
+
+  @Value("${provisioning.client.download.private-token:}")
+  private String latestReleasePrivateToken;
+
+  @Value("${provisioning.client.download.asset-name-linux:Machine client Binary}")
+  private String latestReleaseLinuxAssetName;
+
+  @Value("${provisioning.client.download.asset-name-windows:Machine client Windows exe}")
+  private String latestReleaseWindowsAssetName;
+
+  @Value("${provisioning.client.download.file-name-linux:clientmachine-linux}")
+  private String latestReleaseLinuxFileName;
+
+  @Value("${provisioning.client.download.file-name-windows:clientmachine.exe}")
+  private String latestReleaseWindowsFileName;
 
   public ProvisioningJobDto start(ProvisioningJobCreateDto request) {
     ProvisioningCredential credential = provisioningCredentialService
@@ -60,10 +99,10 @@ public class ProvisioningJobService {
     job.setFinishedAt(null);
     job.setServerUrl(request.getServerUrl().trim());
     job.setPcGroup(request.getPcGroup().trim());
-    job.setAdapter(request.getAdapter().trim());
+    job.setAdapter(resolveAdapter(request));
     job.setPcName(StringUtils.hasText(request.getPcName()) ? request.getPcName().trim() : null);
-    job.setMachinePort(request.getMachinePort() == null ? 9876 : request.getMachinePort());
-    job.setClientDownloadUrl(request.getClientDownloadUrl().trim());
+    job.setMachinePort(resolveMachinePort(request.getMachinePort()));
+    job.setClientDownloadUrl(resolveClientDownloadUrl(request));
     job.setServiceName(resolveServiceName(request.getServiceName()));
     job.setClientInstallPath(resolveInstallPath(request));
     job.setConfigPath(resolveConfigPath(request));
@@ -93,11 +132,20 @@ public class ProvisioningJobService {
 
   @Transactional
   public void delete(Long id) {
+    delete(id, false);
+  }
+
+  @Transactional
+  public void delete(Long id, boolean force) {
     ProvisioningJob job = findEntityById(id);
-    if (job.getStatus() == ProvisioningJobStatus.PENDING
-        || job.getStatus() == ProvisioningJobStatus.RUNNING) {
+    boolean isActive = job.getStatus() == ProvisioningJobStatus.PENDING
+        || job.getStatus() == ProvisioningJobStatus.RUNNING;
+    if (isActive && !force) {
       throw new ProvisioningException(
           "Cannot delete active provisioning job #" + id + " with status " + job.getStatus());
+    }
+    if (isActive) {
+      cancelledJobIds.add(id);
     }
     enrollmentTokenService.deleteByProvisioningJobId(job.getId());
     provisioningJobRepository.delete(job);
@@ -109,11 +157,18 @@ public class ProvisioningJobService {
   }
 
   public void executeProvisioning(Long jobId, String sudoPassword) {
-    ProvisioningJob job = findEntityById(jobId);
+    ProvisioningJob job;
+    try {
+      job = findEntityById(jobId);
+    } catch (ProvisioningJobNotFoundException e) {
+      cancelledJobIds.remove(jobId);
+      return;
+    }
     StringBuilder logBuilder = new StringBuilder(
         StringUtils.hasText(job.getExecutionLog()) ? job.getExecutionLog() : "");
 
     try {
+      ensureNotCancelled(job.getId(), "Provisioning cancelled before start");
       job.setStatus(ProvisioningJobStatus.RUNNING);
       job.setStatusMessage("Running");
       job.setStartedAt(new Date());
@@ -126,7 +181,9 @@ public class ProvisioningJobService {
       if (!StringUtils.hasText(privateKey)) {
         throw new ProvisioningException("Provisioning credential private key is empty");
       }
+      resolveRuntimeClientSettings(job, credential, privateKey, logBuilder);
 
+      ensureNotCancelled(job.getId(), "Provisioning cancelled before token issuing");
       EnrollmentTokenService.IssuedEnrollmentToken issuedToken = enrollmentTokenService
           .issueSingleUseForGroup(job.getPcGroup(), job.getId());
       job.setEnrollmentTokenId(issuedToken.id());
@@ -137,6 +194,7 @@ public class ProvisioningJobService {
       String groupTransportValue = enrollmentTokenService
           .withTransportPrefix(issuedToken.rawToken());
 
+      ensureNotCancelled(job.getId(), "Provisioning cancelled before OS setup");
       if (job.getTargetOs() == ProvisioningTargetOs.LINUX) {
         executeLinuxProvisioning(job, credential, privateKey, groupTransportValue, sudoPassword,
             logBuilder);
@@ -149,6 +207,10 @@ public class ProvisioningJobService {
       job.setStatus(ProvisioningJobStatus.SUCCEEDED);
       job.setStatusMessage("Provisioning completed");
       appendLog(logBuilder, "Provisioning finished successfully");
+    } catch (ProvisioningJobCancelledException e) {
+      job.setStatus(ProvisioningJobStatus.CANCELLED);
+      job.setStatusMessage(cut(e.getMessage(), 512));
+      appendLog(logBuilder, "Provisioning cancelled: " + e.getMessage());
     } catch (Exception e) {
       job.setStatus(ProvisioningJobStatus.FAILED);
       String message = StringUtils.hasText(e.getMessage())
@@ -158,8 +220,11 @@ public class ProvisioningJobService {
       appendLog(logBuilder, "Provisioning failed: " + message);
       log.error("Provisioning job {} failed", jobId, e);
     } finally {
-      job.setFinishedAt(new Date());
-      saveLog(job, logBuilder);
+      if (jobExists(job.getId())) {
+        job.setFinishedAt(new Date());
+        saveLog(job, logBuilder);
+      }
+      cancelledJobIds.remove(jobId);
     }
   }
 
@@ -212,11 +277,13 @@ public class ProvisioningJobService {
         "echo \"" + encodedServiceUnit + "\" | base64 -d > \"/etc/systemd/system/"
             + escapeForDoubleQuotedShell(job.getServiceName()) + ".service\""
             + " && systemctl daemon-reload"
-            + " && systemctl enable --now \""
+            + " && systemctl enable \""
+            + escapeForDoubleQuotedShell(job.getServiceName()) + ".service\""
+            + " && systemctl start \""
             + escapeForDoubleQuotedShell(job.getServiceName()) + ".service\"",
         job.getUseSudo(), sudoPassword);
     runCommand(job, credential, privateKey, installService,
-        "Install and start systemd service", logBuilder);
+        "Install, enable and start systemd service", logBuilder);
 
     appendLog(logBuilder, "Linux provisioning finished");
   }
@@ -227,10 +294,7 @@ public class ProvisioningJobService {
       throws Exception {
     String configJson = buildClientConfigJson(job, groupTransportValue);
     String script = buildWindowsScript(job, configJson);
-    String encodedScript = Base64.getEncoder()
-        .encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
-    String command = "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass"
-        + " -EncodedCommand " + encodedScript;
+    String command = powershellEncodedCommand(script);
 
     runCommand(job, credential, privateKey, command,
         "Configure and install Windows service", logBuilder);
@@ -239,6 +303,7 @@ public class ProvisioningJobService {
 
   private void runCommand(ProvisioningJob job, ProvisioningCredential credential,
       String privateKey, String command, String step, StringBuilder logBuilder) {
+    ensureNotCancelled(job.getId(), "Provisioning cancelled before step: " + step);
     appendLog(logBuilder, "STEP: " + step);
     saveLog(job, logBuilder);
     SshRemoteExecutor.RemoteCommandResult result = sshRemoteExecutor.execute(
@@ -247,6 +312,7 @@ public class ProvisioningJobService {
         credential.getUsername(),
         privateKey,
         command);
+    ensureNotCancelled(job.getId(), "Provisioning cancelled during step: " + step);
 
     if (StringUtils.hasText(result.output())) {
       appendLog(logBuilder, result.output().trim());
@@ -301,6 +367,212 @@ public class ProvisioningJobService {
     return script.toString();
   }
 
+  private void resolveRuntimeClientSettings(ProvisioningJob job,
+      ProvisioningCredential credential,
+      String privateKey,
+      StringBuilder logBuilder) {
+    int detectedPort = detectAvailableMachinePort(job, credential, privateKey, logBuilder);
+    String detectedAdapter = detectAdapterName(job, credential, privateKey, logBuilder);
+
+    boolean changed = false;
+    if (job.getMachinePort() == null || job.getMachinePort() != detectedPort) {
+      job.setMachinePort(detectedPort);
+      changed = true;
+    }
+    if (!StringUtils.hasText(job.getAdapter()) || !job.getAdapter().equals(detectedAdapter)) {
+      job.setAdapter(detectedAdapter);
+      changed = true;
+    }
+
+    appendLog(logBuilder, "Auto-resolved machine settings: adapter="
+        + job.getAdapter() + ", machinePort=" + job.getMachinePort());
+    if (changed) {
+      saveLog(job, logBuilder);
+    }
+  }
+
+  private int detectAvailableMachinePort(ProvisioningJob job,
+      ProvisioningCredential credential,
+      String privateKey,
+      StringBuilder logBuilder) {
+    int startPort = resolveMachinePort(job.getMachinePort());
+    String output;
+    if (job.getTargetOs() == ProvisioningTargetOs.WINDOWS) {
+      StringBuilder script = new StringBuilder();
+      script.append("$start=").append(startPort).append("\n");
+      script.append("$used = @{}\n");
+      script.append("netstat -ano -p tcp | ForEach-Object {\n");
+      script.append("  if ($_ -match '^\\s*TCP\\s+\\S+:(\\d+)\\s+\\S+\\s+LISTENING\\s+\\d+\\s*$') {\n");
+      script.append("    $used[[int]$Matches[1]] = $true\n");
+      script.append("  }\n");
+      script.append("}\n");
+      script.append("for ($p = $start; $p -le ").append(MAX_PORT).append("; $p++) {\n");
+      script.append("  if (-not $used.ContainsKey($p)) { Write-Output $p; exit 0 }\n");
+      script.append("}\n");
+      script.append("exit 1\n");
+      output = runProbeCommand(job, credential, privateKey,
+          powershellEncodedCommand(script.toString()),
+          "Detect free machine port", logBuilder);
+    } else {
+      String command = "ports=$(ss -H -ltn 2>/dev/null | awk '{print $4}' | "
+          + "sed -E 's/.*[:.]([0-9]+)$/\\1/' | sort -n -u); "
+          + "echo \"$ports\" | awk -v start=" + startPort + " -v max=" + MAX_PORT + " "
+          + "'BEGIN{cand=start} {p=$1+0; if(p<cand) next; else if(p==cand) cand++; "
+          + "else if(p>cand){print cand; exit}} END{if(cand<=max) print cand}'";
+      output = runProbeCommand(job, credential, privateKey, bashCommand(command),
+          "Detect free machine port", logBuilder);
+    }
+    return parsePortFromOutput(output, startPort);
+  }
+
+  private String detectAdapterName(ProvisioningJob job,
+      ProvisioningCredential credential,
+      String privateKey,
+      StringBuilder logBuilder) {
+    String output;
+    String targetIp = resolveTargetIpv4(job.getTargetHost());
+    if (job.getTargetOs() == ProvisioningTargetOs.WINDOWS) {
+      StringBuilder script = new StringBuilder();
+      script.append("$adapter = $null\n");
+      if (StringUtils.hasText(targetIp)) {
+        script.append("$adapter = (Get-NetIPAddress -AddressFamily IPv4 -IPAddress '")
+            .append(targetIp)
+            .append("' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty InterfaceAlias)\n");
+      }
+      script.append("if (-not $adapter) {\n");
+      script.append("  $adapter = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | ");
+      script.append("Sort-Object RouteMetric,InterfaceMetric | Select-Object -First 1 -ExpandProperty InterfaceAlias)\n");
+      script.append("}\n");
+      script.append("if (-not $adapter) {\n");
+      script.append("  $adapter = (Get-NetAdapter -ErrorAction SilentlyContinue | ");
+      script.append("Where-Object { $_.Status -eq 'Up' } | Select-Object -First 1 -ExpandProperty Name)\n");
+      script.append("}\n");
+      script.append("if (-not $adapter) { exit 1 }\n");
+      script.append("Write-Output $adapter\n");
+      output = runProbeCommand(job, credential, privateKey,
+          powershellEncodedCommand(script.toString()),
+          "Detect network adapter", logBuilder);
+    } else {
+      String routeHost = safeServerHostForRoute(job.getServerUrl());
+      StringBuilder command = new StringBuilder("iface=\"\"; ");
+      if (StringUtils.hasText(targetIp)) {
+        command.append("iface=$(ip -o -4 addr show | awk '$4 ~ /^")
+            .append(targetIp)
+            .append("\\// {print $2; exit}'); ");
+      }
+      if (StringUtils.hasText(routeHost)) {
+        command.append("if [ -z \"$iface\" ]; then ")
+            .append("iface=$(ip route get ")
+            .append(routeHost)
+            .append(" 2>/dev/null | awk '/dev/ {for(i=1;i<=NF;i++) if($i==\"dev\"){print $(i+1); exit}}'); ")
+            .append("fi; ");
+      }
+      command.append("if [ -z \"$iface\" ]; then iface=$(ip route show default 2>/dev/null | awk '{print $5; exit}'); fi; ")
+          .append("if [ -z \"$iface\" ]; then iface=$(ip -o link show | awk -F': ' '$2 !~ /lo/ {print $2; exit}'); fi; ")
+          .append("[ -n \"$iface\" ] && echo \"$iface\" || exit 1");
+      output = runProbeCommand(job, credential, privateKey, bashCommand(command.toString()),
+          "Detect network adapter", logBuilder);
+    }
+
+    String adapter = extractAdapterFromOutput(output);
+    if (!StringUtils.hasText(adapter)) {
+      throw new ProvisioningException("Failed to detect network adapter");
+    }
+    return adapter;
+  }
+
+  private String runProbeCommand(ProvisioningJob job,
+      ProvisioningCredential credential,
+      String privateKey,
+      String command,
+      String step,
+      StringBuilder logBuilder) {
+    ensureNotCancelled(job.getId(), "Provisioning cancelled before step: " + step);
+    appendLog(logBuilder, "STEP: " + step);
+    saveLog(job, logBuilder);
+    SshRemoteExecutor.RemoteCommandResult result = sshRemoteExecutor.execute(
+        job.getTargetHost(),
+        job.getTargetPort(),
+        credential.getUsername(),
+        privateKey,
+        command);
+    ensureNotCancelled(job.getId(), "Provisioning cancelled during step: " + step);
+
+    if (StringUtils.hasText(result.output())) {
+      appendLog(logBuilder, result.output().trim());
+      saveLog(job, logBuilder);
+    }
+    if (result.exitCode() != 0) {
+      throw new ProvisioningException(
+          "Step failed [" + step + "], ssh exit code: " + result.exitCode());
+    }
+    return result.output();
+  }
+
+  private int parsePortFromOutput(String output, int fallbackStart) {
+    if (StringUtils.hasText(output)) {
+      String[] lines = output.split("\\R");
+      for (String line : lines) {
+        String trimmed = line.trim();
+        if (trimmed.matches("\\d+")) {
+          int parsed = Integer.parseInt(trimmed);
+          if (parsed >= fallbackStart && parsed <= MAX_PORT) {
+            return parsed;
+          }
+        }
+      }
+    }
+    throw new ProvisioningException(
+        "Failed to detect free machine port in range " + fallbackStart + "-" + MAX_PORT);
+  }
+
+  private String extractFirstNonBlankLine(String output) {
+    if (!StringUtils.hasText(output)) {
+      return "";
+    }
+    String[] lines = output.split("\\R");
+    for (String line : lines) {
+      String trimmed = line.trim();
+      if (StringUtils.hasText(trimmed)) {
+        return trimmed;
+      }
+    }
+    return "";
+  }
+
+  private String extractAdapterFromOutput(String output) {
+    if (!StringUtils.hasText(output)) {
+      return "";
+    }
+    String[] lines = output.split("\\R");
+    String candidate = "";
+    for (String line : lines) {
+      String trimmed = line.trim();
+      if (!StringUtils.hasText(trimmed)) {
+        continue;
+      }
+      String lower = trimmed.toLowerCase();
+      if (lower.startsWith("warning:")
+          || lower.contains("permanently added")
+          || lower.contains("known hosts")) {
+        continue;
+      }
+      candidate = trimmed;
+    }
+    return candidate;
+  }
+
+  private String bashCommand(String command) {
+    return "bash -lc \"" + escapeForDoubleQuotedShell(command) + "\"";
+  }
+
+  private String powershellEncodedCommand(String script) {
+    String encodedScript = Base64.getEncoder()
+        .encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
+    return "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass"
+        + " -EncodedCommand " + encodedScript;
+  }
+
   private String wrapLinuxCommand(String command, Boolean useSudo,
       String sudoPassword) {
     String escaped = escapeForDoubleQuotedShell(command);
@@ -348,6 +620,189 @@ public class ProvisioningJobService {
     return port == null ? 22 : port;
   }
 
+  private int resolveMachinePort(Integer machinePort) {
+    if (machinePort == null) {
+      return DEFAULT_MACHINE_PORT;
+    }
+    if (machinePort < 1 || machinePort > MAX_PORT) {
+      throw new ProvisioningException("machinePort must be between 1 and " + MAX_PORT);
+    }
+    return machinePort;
+  }
+
+  private String resolveAdapter(ProvisioningJobCreateDto request) {
+    if (StringUtils.hasText(request.getAdapter())) {
+      return request.getAdapter().trim();
+    }
+    return AUTO_ADAPTER_PLACEHOLDER;
+  }
+
+  private String resolveClientDownloadUrl(ProvisioningJobCreateDto request) {
+    if (StringUtils.hasText(request.getClientDownloadUrl())) {
+      return request.getClientDownloadUrl().trim();
+    }
+    return resolveLatestReleaseClientDownloadUrl(request.getTargetOs());
+  }
+
+  private String resolveLatestReleaseClientDownloadUrl(ProvisioningTargetOs targetOs) {
+    if (!StringUtils.hasText(latestReleaseApiUrl)) {
+      throw new ProvisioningException(
+          "clientDownloadUrl is not provided and latest release API is not configured. "
+              + "Set provisioning.client.download.latest-release-api-url");
+    }
+
+    try {
+      HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+          .uri(URI.create(latestReleaseApiUrl.trim()))
+          .timeout(Duration.ofSeconds(LATEST_RELEASE_HTTP_TIMEOUT_SEC))
+          .header("Accept", "application/json")
+          .GET();
+      if (StringUtils.hasText(latestReleasePrivateToken)) {
+        requestBuilder.header("PRIVATE-TOKEN", latestReleasePrivateToken.trim());
+      }
+
+      HttpResponse<String> response = httpClient.send(
+          requestBuilder.build(),
+          HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+      if (response.statusCode() < 200 || response.statusCode() >= 300) {
+        throw new ProvisioningException(
+            "Failed to fetch latest release metadata. HTTP " + response.statusCode());
+      }
+
+      JsonNode releaseJson = objectMapper.readTree(response.body());
+      return findClientAssetUrl(releaseJson, targetOs);
+    } catch (IOException | InterruptedException e) {
+      if (e instanceof InterruptedException) {
+        Thread.currentThread().interrupt();
+      }
+      throw new ProvisioningException("Failed to resolve clientDownloadUrl from latest release", e);
+    } catch (IllegalArgumentException e) {
+      throw new ProvisioningException(
+          "Invalid provisioning.client.download.latest-release-api-url", e);
+    }
+  }
+
+  private String findClientAssetUrl(JsonNode releaseJson, ProvisioningTargetOs targetOs) {
+    String targetAssetName = targetOs == ProvisioningTargetOs.WINDOWS
+        ? latestReleaseWindowsAssetName
+        : latestReleaseLinuxAssetName;
+    String targetFileName = targetOs == ProvisioningTargetOs.WINDOWS
+        ? latestReleaseWindowsFileName
+        : latestReleaseLinuxFileName;
+
+    JsonNode links = releaseJson.path("assets").path("links");
+    if (!links.isArray()) {
+      throw new ProvisioningException("Latest release response does not contain assets.links");
+    }
+
+    String matchedByName = null;
+    String matchedByFile = null;
+    for (JsonNode link : links) {
+      String name = link.path("name").asText("");
+      String url = link.path("url").asText("");
+      String directAssetUrl = link.path("direct_asset_url").asText("");
+      String candidateUrl = StringUtils.hasText(directAssetUrl) ? directAssetUrl : url;
+      if (!StringUtils.hasText(candidateUrl)) {
+        continue;
+      }
+      String absoluteUrl = normalizeReleaseAssetUrl(candidateUrl);
+      if (StringUtils.hasText(targetAssetName)
+          && name.equalsIgnoreCase(targetAssetName.trim())) {
+        matchedByName = absoluteUrl;
+        break;
+      }
+      if (StringUtils.hasText(targetFileName)
+          && absoluteUrl.endsWith("/" + targetFileName.trim())) {
+        matchedByFile = absoluteUrl;
+      }
+    }
+
+    if (StringUtils.hasText(matchedByName)) {
+      return matchedByName;
+    }
+    if (StringUtils.hasText(matchedByFile)) {
+      return matchedByFile;
+    }
+
+    throw new ProvisioningException(
+        "Latest release does not contain required client asset for " + targetOs);
+  }
+
+  private String normalizeReleaseAssetUrl(String rawUrl) {
+    if (!StringUtils.hasText(rawUrl)) {
+      return rawUrl;
+    }
+    String trimmed = rawUrl.trim();
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+      return trimmed;
+    }
+    URI baseUri = URI.create(latestReleaseApiUrl.trim());
+    return baseUri.resolve(trimmed).toString();
+  }
+
+  private String resolveTargetIpv4(String targetHost) {
+    if (!StringUtils.hasText(targetHost)) {
+      return null;
+    }
+    String normalized = targetHost.trim();
+    if (normalized.matches("^\\d{1,3}(\\.\\d{1,3}){3}$")) {
+      return normalized;
+    }
+    try {
+      InetAddress address = InetAddress.getByName(normalized);
+      String hostAddress = address.getHostAddress();
+      if (hostAddress != null && hostAddress.matches("^\\d{1,3}(\\.\\d{1,3}){3}$")) {
+        return hostAddress;
+      }
+    } catch (Exception ignored) {
+      // Best effort only.
+    }
+    return null;
+  }
+
+  private String safeServerHostForRoute(String serverUrl) {
+    if (!StringUtils.hasText(serverUrl)) {
+      return null;
+    }
+    String host = null;
+    try {
+      URI uri = new URI(serverUrl.trim());
+      host = uri.getHost();
+      if (!StringUtils.hasText(host)) {
+        host = uri.getAuthority();
+      }
+    } catch (URISyntaxException ignored) {
+      // Fallback below.
+    }
+    if (!StringUtils.hasText(host)) {
+      host = serverUrl.trim();
+      int schemeDelimiter = host.indexOf("://");
+      if (schemeDelimiter >= 0 && schemeDelimiter + 3 < host.length()) {
+        host = host.substring(schemeDelimiter + 3);
+      }
+      int pathDelimiter = host.indexOf('/');
+      if (pathDelimiter > 0) {
+        host = host.substring(0, pathDelimiter);
+      }
+      int atDelimiter = host.lastIndexOf('@');
+      if (atDelimiter >= 0 && atDelimiter + 1 < host.length()) {
+        host = host.substring(atDelimiter + 1);
+      }
+      int colonDelimiter = host.lastIndexOf(':');
+      if (colonDelimiter > 0 && host.indexOf(':') == colonDelimiter) {
+        host = host.substring(0, colonDelimiter);
+      }
+    }
+    if (!StringUtils.hasText(host)) {
+      return null;
+    }
+    String normalized = host.trim();
+    if (!normalized.matches("^[A-Za-z0-9.-]+$")) {
+      return null;
+    }
+    return normalized;
+  }
+
   private String resolveServiceName(String serviceName) {
     if (!StringUtils.hasText(serviceName)) {
       return DEFAULT_SERVICE_NAME;
@@ -386,8 +841,28 @@ public class ProvisioningJobService {
   }
 
   private void saveLog(ProvisioningJob job, StringBuilder logBuilder) {
+    if (isCancelledOrDeleted(job.getId())) {
+      return;
+    }
     job.setExecutionLog(logBuilder.toString());
     provisioningJobRepository.save(job);
+  }
+
+  private void ensureNotCancelled(Long jobId, String message) {
+    if (isCancelledOrDeleted(jobId)) {
+      throw new ProvisioningJobCancelledException(message);
+    }
+  }
+
+  private boolean jobExists(Long jobId) {
+    return jobId != null && provisioningJobRepository.existsById(jobId);
+  }
+
+  private boolean isCancelledOrDeleted(Long jobId) {
+    if (jobId == null) {
+      return false;
+    }
+    return cancelledJobIds.contains(jobId) || !jobExists(jobId);
   }
 
   private String cut(String value, int maxLength) {
@@ -422,5 +897,13 @@ public class ProvisioningJobService {
         job.getFinishedAt(),
         job.getEnrollmentTokenId(),
         job.getEnrollmentTokenExpiresAt());
+  }
+
+  private static class ProvisioningJobCancelledException extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    ProvisioningJobCancelledException(String message) {
+      super(message);
+    }
   }
 }

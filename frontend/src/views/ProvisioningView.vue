@@ -149,27 +149,16 @@
             </datalist>
           </div>
           <div class="field">
-            <label for="adapter">Adapter</label>
-            <input id="adapter" v-model.trim="jobForm.adapter" required />
-          </div>
-          <div class="field">
             <label for="pcName">PC name (optional)</label>
             <input id="pcName" v-model.trim="jobForm.pcName" />
           </div>
-          <div class="field">
-            <label for="machinePort">Machine port</label>
-            <input
-              id="machinePort"
-              v-model.number="jobForm.machinePort"
-              type="number"
-              min="1"
-              max="65535"
-              required
-            />
-          </div>
           <div class="field full">
-            <label for="clientDownloadUrl">Client download URL</label>
-            <input id="clientDownloadUrl" v-model.trim="jobForm.clientDownloadUrl" required />
+            <label>Auto settings</label>
+            <input
+              type="text"
+              value="Adapter, machine port и client download URL определяются автоматически"
+              disabled
+            />
           </div>
           <div class="field">
             <label for="serviceName">Service name (optional)</label>
@@ -320,6 +309,18 @@
         <span>{{ selectedJobDetail.serviceName }}</span>
       </div>
       <div class="meta-item">
+        <span class="meta-label">Adapter</span>
+        <span>{{ selectedJobDetail.adapter }}</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Machine port</span>
+        <span>{{ selectedJobDetail.machinePort }}</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">Client download URL</span>
+        <span>{{ selectedJobDetail.clientDownloadUrl }}</span>
+      </div>
+      <div class="meta-item">
         <span class="meta-label">useSudo</span>
         <span>{{ selectedJobDetail.useSudo ? 'true' : 'false' }}</span>
       </div>
@@ -390,10 +391,7 @@ const jobForm = reactive({
   credentialId: null,
   serverUrl: apiServerDefault,
   pcGroup: '',
-  adapter: 'eth0',
   pcName: '',
-  machinePort: 9876,
-  clientDownloadUrl: '',
   serviceName: '',
   clientInstallPath: '',
   configPath: '',
@@ -552,7 +550,21 @@ const removeJob = async (job) => {
   if (!accepted) return;
   deletingJobId.value = job.id;
   try {
-    await deleteProvisioningJob(job.id);
+    try {
+      await deleteProvisioningJob(job.id);
+    } catch (e) {
+      const activeJob = (e?.message || '').includes('Cannot delete active provisioning job');
+      if (!activeJob) {
+        throw e;
+      }
+      const forceAccepted = window.confirm(
+        `Job #${job.id} сейчас активна (${job.status}).\nОстановить и удалить принудительно?`
+      );
+      if (!forceAccepted) {
+        return;
+      }
+      await deleteProvisioningJob(job.id, true);
+    }
     jobs.value = jobs.value.filter((item) => item.id !== job.id);
     if (selectedJobId.value === job.id) {
       selectedJobId.value = null;
@@ -582,10 +594,7 @@ const startJob = async () => {
       credentialId: jobForm.credentialId,
       serverUrl: jobForm.serverUrl.trim(),
       pcGroup: jobForm.pcGroup.trim(),
-      adapter: jobForm.adapter.trim(),
       pcName: normalizeOptional(jobForm.pcName),
-      machinePort: Number(jobForm.machinePort),
-      clientDownloadUrl: jobForm.clientDownloadUrl.trim(),
       serviceName: normalizeOptional(jobForm.serviceName),
       clientInstallPath: normalizeOptional(jobForm.clientInstallPath),
       configPath: normalizeOptional(jobForm.configPath),

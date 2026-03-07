@@ -22,5 +22,9 @@ export const fetchProvisioningJobById = (id) =>
 export const startProvisioningJob = (payload) =>
   api.post('/provisioning/jobs/', payload).then((r) => r.data);
 
-export const deleteProvisioningJob = (id) =>
-  api.delete(`/provisioning/jobs/${id}`).then((r) => r.data);
+export const deleteProvisioningJob = (id, force = false) =>
+  api
+    .delete(`/provisioning/jobs/${id}`, {
+      params: { force }
+    })
+    .then((r) => r.data);
