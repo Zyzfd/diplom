@@ -45,6 +45,7 @@ public class ProvisioningJobService {
   private static final String DEFAULT_SERVICE_NAME = "ClientMachine";
   private static final String DEFAULT_LINUX_CONFIG_PATH = "/etc/remote-administration/conf.json";
   private static final String DEFAULT_WINDOWS_CONFIG_PATH = "C:\\ProgramData\\remote-administration\\conf.json";
+  private static final String DEFAULT_CONFIG_FILE_NAME = "conf.json";
   private static final String DEFAULT_LINUX_INSTALL_PATH = "/opt/clientmachine/clientmachine";
   private static final String DEFAULT_WINDOWS_INSTALL_PATH = "C:\\ProgramData\\ClientMachine\\ClientMachine.exe";
   private static final String AUTO_ADAPTER_PLACEHOLDER = "auto";
@@ -246,6 +247,7 @@ public class ProvisioningJobService {
       String sudoPassword,
       StringBuilder logBuilder)
       throws Exception {
+    resolveRuntimeConfigPath(job, credential, credentialSecret, logBuilder);
     String configJson = buildClientConfigJson(job, groupTransportValue);
     String encodedConfig = Base64.getEncoder()
         .encodeToString(configJson.getBytes(StandardCharsets.UTF_8));
@@ -305,6 +307,7 @@ public class ProvisioningJobService {
       ProvisioningCredential credential, String credentialSecret, String groupTransportValue,
       StringBuilder logBuilder)
       throws Exception {
+    resolveRuntimeConfigPath(job, credential, credentialSecret, logBuilder);
     String configJson = buildClientConfigJson(job, groupTransportValue);
     String script = buildWindowsScript(job, configJson);
     String command = powershellEncodedCommand(script);
@@ -403,6 +406,53 @@ public class ProvisioningJobService {
     if (changed) {
       saveLog(job, logBuilder);
     }
+  }
+
+  private void resolveRuntimeConfigPath(ProvisioningJob job,
+      ProvisioningCredential credential,
+      String credentialSecret,
+      StringBuilder logBuilder) {
+    String normalizedByInput = normalizeConfiguredConfigPath(job.getConfigPath(), job.getTargetOs());
+    if (!normalizedByInput.equals(job.getConfigPath())) {
+      job.setConfigPath(normalizedByInput);
+    }
+
+    String resolvedPath = detectEffectiveConfigPath(job, credential, credentialSecret, logBuilder);
+    if (!StringUtils.hasText(resolvedPath)) {
+      return;
+    }
+    if (!resolvedPath.equals(job.getConfigPath())) {
+      job.setConfigPath(resolvedPath);
+      appendLog(logBuilder, "Resolved config path to " + resolvedPath);
+      saveLog(job, logBuilder);
+    }
+  }
+
+  private String detectEffectiveConfigPath(ProvisioningJob job,
+      ProvisioningCredential credential,
+      String credentialSecret,
+      StringBuilder logBuilder) {
+    String configuredPath = job.getConfigPath();
+    String output;
+    if (job.getTargetOs() == ProvisioningTargetOs.WINDOWS) {
+      StringBuilder script = new StringBuilder();
+      script.append("$path = '").append(escapePowershellSingleQuote(configuredPath)).append("'\n");
+      script.append("if (Test-Path -LiteralPath $path -PathType Container) {\n");
+      script.append("  Write-Output (Join-Path $path '").append(DEFAULT_CONFIG_FILE_NAME).append("')\n");
+      script.append("} else {\n");
+      script.append("  Write-Output $path\n");
+      script.append("}\n");
+      output = runProbeCommand(job, credential, credentialSecret,
+          powershellEncodedCommand(script.toString()),
+          "Resolve config path", logBuilder);
+    } else {
+      String command = "path=\"" + escapeForDoubleQuotedShell(configuredPath) + "\"; "
+          + "if [ -d \"$path\" ]; then printf '%s/" + DEFAULT_CONFIG_FILE_NAME + "\\n' \"$path\"; "
+          + "else printf '%s\\n' \"$path\"; fi";
+      output = runProbeCommand(job, credential, credentialSecret, bashCommand(command),
+          "Resolve config path", logBuilder);
+    }
+    return extractFirstNonBlankLine(output);
   }
 
   private int detectAvailableMachinePort(ProvisioningJob job,
@@ -616,6 +666,23 @@ public class ProvisioningJobService {
 
   private String escapeForSingleQuotedShell(String value) {
     return value.replace("'", "'\"'\"'");
+  }
+
+  private String normalizeConfiguredConfigPath(String path, ProvisioningTargetOs targetOs) {
+    if (!StringUtils.hasText(path)) {
+      return path;
+    }
+    String trimmed = path.trim();
+    if (targetOs == ProvisioningTargetOs.WINDOWS) {
+      if (trimmed.endsWith("\\") || trimmed.endsWith("/")) {
+        return trimmed + DEFAULT_CONFIG_FILE_NAME;
+      }
+      return trimmed;
+    }
+    if (trimmed.endsWith("/")) {
+      return trimmed + DEFAULT_CONFIG_FILE_NAME;
+    }
+    return trimmed;
   }
 
   private String parentPath(String path, ProvisioningTargetOs targetOs) {
