@@ -689,6 +689,7 @@ release:
             --dump-header "${headers_file}" \
             --output "${response_file}" \
             --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+            --header "Expect:" \
             --upload-file "${src_path}" \
             "${PACKAGE_UPLOAD_BASE}/${target_name}" || true
         )"
