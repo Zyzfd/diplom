@@ -656,11 +656,17 @@ release:
       echo "release application..."
       PACKAGE_NAME="diplom-binaries"
       PACKAGE_VERSION="${CI_COMMIT_SHORT_SHA}"
-      INTERNAL_API_CANDIDATES="${INTERNAL_GITLAB_API_V4_CANDIDATES:-http://gitlab-webservice-default.gitlab.svc:8181/api/v4 http://gitlab-webservice-default.gitlab.svc.cluster.local:8181/api/v4}"
+      INTERNAL_API_CANDIDATES="${INTERNAL_GITLAB_API_V4_CANDIDATES:-http://gitlab-webservice-default:8181/api/v4 http://gitlab-webservice-default.gitlab:8181/api/v4 http://gitlab-webservice-default.gitlab.svc:8181/api/v4 http://gitlab-webservice-default.gitlab.svc.cluster.local:8181/api/v4 http://gitlab-webservice-default:8080/api/v4 http://gitlab-webservice-default.gitlab:8080/api/v4 http://gitlab-webservice-default.gitlab.svc:8080/api/v4 http://gitlab-webservice-default.gitlab.svc.cluster.local:8080/api/v4}"
       PACKAGE_UPLOAD_API_V4_URL="${PACKAGE_UPLOAD_API_V4_URL:-}"
       if [ -z "${PACKAGE_UPLOAD_API_V4_URL}" ]; then
+        echo "Probing internal GitLab API candidates..."
         for candidate in ${INTERNAL_API_CANDIDATES}; do
-          if curl --silent --show-error --fail --connect-timeout 2 "${candidate}/version" >/dev/null 2>&1; then
+          probe_code="$(
+            curl --silent --output /dev/null --write-out "%{http_code}" \
+              --connect-timeout 2 "${candidate}/version" || true
+          )"
+          echo "  ${candidate} -> ${probe_code}"
+          if [ "${probe_code}" = "200" ]; then
             PACKAGE_UPLOAD_API_V4_URL="${candidate}"
             break
           fi
