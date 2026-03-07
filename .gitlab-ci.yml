@@ -656,6 +656,16 @@ release:
       echo "release application..."
       PACKAGE_NAME="diplom-binaries"
       PACKAGE_VERSION="${CI_COMMIT_SHORT_SHA}"
+      INTERNAL_API_CANDIDATES="${INTERNAL_GITLAB_API_V4_CANDIDATES:-http://gitlab-webservice-default.gitlab.svc:8181/api/v4 http://gitlab-webservice-default.gitlab.svc.cluster.local:8181/api/v4}"
+      PACKAGE_UPLOAD_API_V4_URL="${PACKAGE_UPLOAD_API_V4_URL:-}"
+      if [ -z "${PACKAGE_UPLOAD_API_V4_URL}" ]; then
+        for candidate in ${INTERNAL_API_CANDIDATES}; do
+          if curl --silent --show-error --fail --connect-timeout 2 "${candidate}/version" >/dev/null 2>&1; then
+            PACKAGE_UPLOAD_API_V4_URL="${candidate}"
+            break
+          fi
+        done
+      fi
       PACKAGE_UPLOAD_API_V4_URL="${PACKAGE_UPLOAD_API_V4_URL:-${CI_API_V4_URL}}"
       PACKAGE_PUBLIC_API_V4_URL="${PACKAGE_PUBLIC_API_V4_URL:-${CI_API_V4_URL}}"
       PACKAGE_UPLOAD_BASE="${PACKAGE_UPLOAD_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${PACKAGE_VERSION}"
@@ -672,6 +682,8 @@ release:
         headers_file="$(mktemp)"
         http_code="$(
           curl --silent --show-error --location \
+            --http1.1 \
+            --request PUT \
             --retry 3 --retry-delay 2 --retry-all-errors \
             --write-out "%{http_code}" \
             --dump-header "${headers_file}" \
