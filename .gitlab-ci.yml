@@ -687,13 +687,14 @@ release:
       fi
 
       AUTH_MODE="JOB-TOKEN"
-      AUTH_ARGS="--header JOB-TOKEN:${CI_JOB_TOKEN}"
+      AUTH_HEADER_NAME="JOB-TOKEN"
+      AUTH_HEADER_VALUE="${CI_JOB_TOKEN}"
       if [ -n "${PACKAGE_REGISTRY_PRIVATE_TOKEN:-}" ]; then
         AUTH_MODE="PRIVATE-TOKEN"
-        AUTH_ARGS="--header PRIVATE-TOKEN:${PACKAGE_REGISTRY_PRIVATE_TOKEN}"
+        AUTH_HEADER_NAME="PRIVATE-TOKEN"
+        AUTH_HEADER_VALUE="${PACKAGE_REGISTRY_PRIVATE_TOKEN}"
       elif [ -n "${PACKAGE_REGISTRY_DEPLOY_USER:-}" ] && [ -n "${PACKAGE_REGISTRY_DEPLOY_TOKEN:-}" ]; then
         AUTH_MODE="DEPLOY-TOKEN"
-        AUTH_ARGS="--user ${PACKAGE_REGISTRY_DEPLOY_USER}:${PACKAGE_REGISTRY_DEPLOY_TOKEN}"
       fi
       echo "Package auth mode: ${AUTH_MODE}"
 
@@ -701,41 +702,81 @@ release:
         src_path="$1"
         target_name="$2"
         echo "Uploading ${src_path} -> ${target_name}"
-        response_file="$(mktemp)"
-        headers_file="$(mktemp)"
         request_id="pkg-upload-${CI_PIPELINE_ID}-${CI_JOB_ID}-$(echo "${target_name}" | tr -cd 'a-zA-Z0-9._-')"
-        http_code="$(
-          curl --silent --show-error --location \
+        last_http_code=""
+        last_profile=""
+        last_response_file=""
+        last_headers_file=""
+
+        for profile in forwarded host plain; do
+          if [ -z "${GITLAB_HOST_HEADER}" ] && [ "${profile}" != "plain" ]; then
+            continue
+          fi
+
+          response_file="$(mktemp)"
+          headers_file="$(mktemp)"
+
+          set -- curl --silent --show-error \
             --http1.1 \
+            --connect-timeout 10 \
             --retry 3 --retry-delay 2 --retry-all-errors \
             --write-out "%{http_code}" \
             --dump-header "${headers_file}" \
             --output "${response_file}" \
             --header "Expect:" \
+            --header "Content-Type: application/octet-stream" \
             --header "X-Request-Id: ${request_id}" \
-            ${GITLAB_HOST_HEADER:+--header "Host: ${GITLAB_HOST_HEADER}"} \
-            ${AUTH_ARGS} \
-            --upload-file "${src_path}" \
-            "${PACKAGE_UPLOAD_BASE}/${target_name}" || true
-        )"
+            --request PUT
 
-        case "${http_code}" in
-          200|201)
-            rm -f "${response_file}"
-            rm -f "${headers_file}"
-            return 0
-            ;;
-        esac
+          if [ "${AUTH_MODE}" = "DEPLOY-TOKEN" ]; then
+            set -- "$@" --user "${PACKAGE_REGISTRY_DEPLOY_USER}:${PACKAGE_REGISTRY_DEPLOY_TOKEN}"
+          else
+            set -- "$@" --header "${AUTH_HEADER_NAME}: ${AUTH_HEADER_VALUE}"
+          fi
 
-        echo "Package upload failed for ${target_name}. HTTP status: ${http_code}"
+          case "${profile}" in
+            forwarded)
+              set -- "$@" \
+                --header "Host: ${GITLAB_HOST_HEADER}" \
+                --header "X-Forwarded-Host: ${GITLAB_HOST_HEADER}" \
+                --header "X-Forwarded-Proto: https" \
+                --header "X-Forwarded-Ssl: on" \
+                --header "X-Forwarded-Port: 443"
+              ;;
+            host)
+              set -- "$@" --header "Host: ${GITLAB_HOST_HEADER}"
+              ;;
+          esac
+
+          set -- "$@" --upload-file "${src_path}" "${PACKAGE_UPLOAD_BASE}/${target_name}"
+          echo "  Attempt profile=${profile}"
+          http_code="$("$@" || true)"
+
+          case "${http_code}" in
+            200|201)
+              rm -f "${response_file}" "${headers_file}"
+              return 0
+              ;;
+          esac
+
+          echo "  Attempt failed, HTTP status: ${http_code}"
+          rm -f "${last_response_file}" "${last_headers_file}" || true
+          last_http_code="${http_code}"
+          last_profile="${profile}"
+          last_response_file="${response_file}"
+          last_headers_file="${headers_file}"
+        done
+
+        echo "Package upload failed for ${target_name}. Last profile=${last_profile}, HTTP status=${last_http_code}"
         echo "Response headers:"
-        cat "${headers_file}" || true
+        cat "${last_headers_file}" || true
         echo "Response body:"
-        cat "${response_file}" || true
-        rm -f "${response_file}"
-        rm -f "${headers_file}"
-        if [ "${http_code}" = "500" ] || [ "${http_code}" = "413" ]; then
-          echo "Hint: check GitLab/Ingress upload size limits (proxy-body-size/client_max_body_size)."
+        cat "${last_response_file}" || true
+        rm -f "${last_response_file}" "${last_headers_file}" || true
+        if [ "${last_http_code}" = "500" ] || [ "${last_http_code}" = "413" ]; then
+          echo "Hint: upload likely fails in GitLab workhorse/webservice path, not in CI auth."
+          echo "Hint: check gitlab-workhorse and webservice logs with X-Request-Id."
+          echo "Hint: for HAProxy also validate backend timeout/body settings for GitLab service."
         fi
         echo "Hint: grep GitLab webservice/workhorse logs by X-Request-Id=${request_id}"
         exit 1
