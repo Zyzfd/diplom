@@ -656,35 +656,11 @@ release:
       echo "release application..."
       PACKAGE_NAME="diplom-binaries"
       PACKAGE_VERSION="${CI_COMMIT_SHORT_SHA}"
-      INTERNAL_API_CANDIDATES="${INTERNAL_GITLAB_API_V4_CANDIDATES:-http://gitlab-webservice-default:8181/api/v4 http://gitlab-webservice-default.gitlab:8181/api/v4 http://gitlab-webservice-default.gitlab.svc:8181/api/v4 http://gitlab-webservice-default.gitlab.svc.cluster.local:8181/api/v4}"
-      GITLAB_HOST_HEADER="${PACKAGE_UPLOAD_HOST_HEADER:-${CI_SERVER_HOST:-}}"
-      PACKAGE_UPLOAD_API_V4_URL="${PACKAGE_UPLOAD_API_V4_URL:-}"
-      if [ -z "${PACKAGE_UPLOAD_API_V4_URL}" ]; then
-        echo "Probing internal GitLab API candidates..."
-        for candidate in ${INTERNAL_API_CANDIDATES}; do
-          probe_code="$(
-            curl --silent --output /dev/null --write-out "%{http_code}" \
-              --connect-timeout 2 \
-              ${GITLAB_HOST_HEADER:+--header "Host: ${GITLAB_HOST_HEADER}"} \
-              "${candidate}/version" || true
-          )"
-          echo "  ${candidate} -> ${probe_code}"
-          if [ "${probe_code}" = "200" ]; then
-            PACKAGE_UPLOAD_API_V4_URL="${candidate}"
-            break
-          fi
-        done
-      fi
       PACKAGE_UPLOAD_API_V4_URL="${PACKAGE_UPLOAD_API_V4_URL:-${CI_API_V4_URL}}"
       PACKAGE_PUBLIC_API_V4_URL="${PACKAGE_PUBLIC_API_V4_URL:-${CI_API_V4_URL}}"
+      GITLAB_HOST_HEADER="${PACKAGE_UPLOAD_HOST_HEADER:-}"
       PACKAGE_UPLOAD_BASE="${PACKAGE_UPLOAD_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${PACKAGE_VERSION}"
       PACKAGE_PUBLIC_BASE="${PACKAGE_PUBLIC_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${PACKAGE_VERSION}"
-
-      echo "Package upload API: ${PACKAGE_UPLOAD_API_V4_URL}"
-      echo "Package public API: ${PACKAGE_PUBLIC_API_V4_URL}"
-      if [ -n "${GITLAB_HOST_HEADER}" ]; then
-        echo "Package upload Host header: ${GITLAB_HOST_HEADER}"
-      fi
 
       AUTH_MODE="JOB-TOKEN"
       AUTH_HEADER_NAME="JOB-TOKEN"
@@ -696,90 +672,34 @@ release:
       elif [ -n "${PACKAGE_REGISTRY_DEPLOY_USER:-}" ] && [ -n "${PACKAGE_REGISTRY_DEPLOY_TOKEN:-}" ]; then
         AUTH_MODE="DEPLOY-TOKEN"
       fi
-      echo "Package auth mode: ${AUTH_MODE}"
-
       upload_to_package_registry() {
         src_path="$1"
         target_name="$2"
-        echo "Uploading ${src_path} -> ${target_name}"
-        request_id="pkg-upload-${CI_PIPELINE_ID}-${CI_JOB_ID}-$(echo "${target_name}" | tr -cd 'a-zA-Z0-9._-')"
-        last_http_code=""
-        last_profile=""
-        last_response_file=""
-        last_headers_file=""
-
-        for profile in forwarded host plain; do
-          if [ -z "${GITLAB_HOST_HEADER}" ] && [ "${profile}" != "plain" ]; then
-            continue
-          fi
-
-          response_file="$(mktemp)"
-          headers_file="$(mktemp)"
-
-          set -- curl --silent --show-error \
-            --http1.1 \
-            --connect-timeout 10 \
-            --retry 3 --retry-delay 2 --retry-all-errors \
-            --write-out "%{http_code}" \
-            --dump-header "${headers_file}" \
-            --output "${response_file}" \
-            --header "Expect:" \
-            --header "Content-Type: application/octet-stream" \
-            --header "X-Request-Id: ${request_id}" \
-            --request PUT
-
-          if [ "${AUTH_MODE}" = "DEPLOY-TOKEN" ]; then
-            set -- "$@" --user "${PACKAGE_REGISTRY_DEPLOY_USER}:${PACKAGE_REGISTRY_DEPLOY_TOKEN}"
-          else
-            set -- "$@" --header "${AUTH_HEADER_NAME}: ${AUTH_HEADER_VALUE}"
-          fi
-
-          case "${profile}" in
-            forwarded)
-              set -- "$@" \
-                --header "Host: ${GITLAB_HOST_HEADER}" \
-                --header "X-Forwarded-Host: ${GITLAB_HOST_HEADER}" \
-                --header "X-Forwarded-Proto: https" \
-                --header "X-Forwarded-Ssl: on" \
-                --header "X-Forwarded-Port: 443"
-              ;;
-            host)
-              set -- "$@" --header "Host: ${GITLAB_HOST_HEADER}"
-              ;;
-          esac
-
-          set -- "$@" --upload-file "${src_path}" "${PACKAGE_UPLOAD_BASE}/${target_name}"
-          echo "  Attempt profile=${profile}"
-          http_code="$("$@" || true)"
-
-          case "${http_code}" in
-            200|201)
-              rm -f "${response_file}" "${headers_file}"
-              return 0
-              ;;
-          esac
-
-          echo "  Attempt failed, HTTP status: ${http_code}"
-          rm -f "${last_response_file}" "${last_headers_file}" || true
-          last_http_code="${http_code}"
-          last_profile="${profile}"
-          last_response_file="${response_file}"
-          last_headers_file="${headers_file}"
-        done
-
-        echo "Package upload failed for ${target_name}. Last profile=${last_profile}, HTTP status=${last_http_code}"
-        echo "Response headers:"
-        cat "${last_headers_file}" || true
-        echo "Response body:"
-        cat "${last_response_file}" || true
-        rm -f "${last_response_file}" "${last_headers_file}" || true
-        if [ "${last_http_code}" = "500" ] || [ "${last_http_code}" = "413" ]; then
-          echo "Hint: upload likely fails in GitLab workhorse/webservice path, not in CI auth."
-          echo "Hint: check gitlab-workhorse and webservice logs with X-Request-Id."
-          echo "Hint: for HAProxy also validate backend timeout/body settings for GitLab service."
+        if [ ! -f "${src_path}" ]; then
+          echo "Release file not found: ${src_path}"
+          exit 1
         fi
-        echo "Hint: grep GitLab webservice/workhorse logs by X-Request-Id=${request_id}"
-        exit 1
+
+        set -- curl --fail --silent --show-error \
+          --http1.1 \
+          --connect-timeout 15 \
+          --retry 3 --retry-delay 2 --retry-all-errors \
+          --header "Expect:" \
+          --header "Content-Type: application/octet-stream" \
+          --request PUT
+
+        if [ -n "${GITLAB_HOST_HEADER}" ]; then
+          set -- "$@" --header "Host: ${GITLAB_HOST_HEADER}"
+        fi
+
+        if [ "${AUTH_MODE}" = "DEPLOY-TOKEN" ]; then
+          set -- "$@" --user "${PACKAGE_REGISTRY_DEPLOY_USER}:${PACKAGE_REGISTRY_DEPLOY_TOKEN}"
+        else
+          set -- "$@" --header "${AUTH_HEADER_NAME}: ${AUTH_HEADER_VALUE}"
+        fi
+
+        set -- "$@" --upload-file "${src_path}" "${PACKAGE_UPLOAD_BASE}/${target_name}"
+        "$@"
       }
 
       upload_to_package_registry "ClientMachine/dist/main" "clientmachine-linux"
