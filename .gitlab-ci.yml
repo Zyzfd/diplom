@@ -662,9 +662,32 @@ release:
         src_path="$1"
         target_name="$2"
         echo "Uploading ${src_path} -> ${target_name}"
-        curl --fail --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-          --upload-file "${src_path}" \
-          "${PACKAGE_BASE}/${target_name}"
+        response_file="$(mktemp)"
+        http_code="$(
+          curl --silent --show-error --location \
+            --retry 3 --retry-delay 2 --retry-all-errors \
+            --write-out "%{http_code}" \
+            --output "${response_file}" \
+            --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+            --upload-file "${src_path}" \
+            "${PACKAGE_BASE}/${target_name}" || true
+        )"
+
+        case "${http_code}" in
+          200|201)
+            rm -f "${response_file}"
+            return 0
+            ;;
+        esac
+
+        echo "Package upload failed for ${target_name}. HTTP status: ${http_code}"
+        echo "Response body:"
+        cat "${response_file}" || true
+        rm -f "${response_file}"
+        if [ "${http_code}" = "500" ] || [ "${http_code}" = "413" ]; then
+          echo "Hint: check GitLab/Ingress upload size limits (proxy-body-size/client_max_body_size)."
+        fi
+        exit 1
       }
 
       upload_to_package_registry "ClientMachine/dist/main" "ClientMachine-linux"
