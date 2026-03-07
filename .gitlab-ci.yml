@@ -701,16 +701,14 @@ release:
         http_code="$(
           curl --silent --show-error --location \
             --http1.1 \
-            --request PUT \
             --retry 3 --retry-delay 2 --retry-all-errors \
             --write-out "%{http_code}" \
             --dump-header "${headers_file}" \
             --output "${response_file}" \
             --header "Expect:" \
-            --header "Content-Type: application/octet-stream" \
             --header "X-Request-Id: ${request_id}" \
             ${AUTH_ARGS} \
-            --data-binary "@${src_path}" \
+            --upload-file "${src_path}" \
             "${PACKAGE_UPLOAD_BASE}/${target_name}" || true
         )"
 
