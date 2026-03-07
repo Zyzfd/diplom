@@ -33,7 +33,7 @@ const router = createRouter({
       meta: {
         requiresAuth: true,
         title: 'Удаленный доступ',
-        subtitle: 'VNC для Linux и RDP для Windows через браузер'
+        subtitle: 'VNC, RDP и SSH через браузер'
       }
     },
     {

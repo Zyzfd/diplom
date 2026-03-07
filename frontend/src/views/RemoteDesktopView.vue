@@ -5,8 +5,9 @@
         <div class="overline">Удаленный доступ</div>
         <h2>{{ pc?.name || `ПК #${pcId}` }}</h2>
         <p class="tagline">
-          {{ protocolLabel }} сессия открывается через Guacamole. Если внутри появится одна карточка
-          подключения, просто откройте ее.
+          {{ protocolLabel }} сессия открывается через Guacamole.
+          <span v-if="protocol === 'SSH'">Внутри откроется браузерный терминал.</span>
+          <span v-else>Если внутри появится одна карточка подключения, просто откройте ее.</span>
         </p>
       </div>
       <div class="actions">
@@ -46,7 +47,11 @@ const error = ref('');
 const loading = ref(false);
 
 const pcId = computed(() => Number(route.params.id));
-const protocolLabel = computed(() => (protocol.value === 'RDP' ? 'RDP' : 'VNC'));
+const protocolLabel = computed(() => {
+  if (protocol.value === 'RDP') return 'RDP';
+  if (protocol.value === 'SSH') return 'SSH';
+  return 'VNC';
+});
 
 const goBack = () => {
   router.push({ name: 'computer', params: { id: pcId.value } });

@@ -73,6 +73,39 @@ class RemoteDesktopServiceTest {
     assertThat(launch.getExpiresAt()).isAfter(new java.util.Date());
   }
 
+  @Test
+  void createLaunchReturnsSshProtocolWhenConfigured() {
+    SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
+    cryptoService.init();
+
+    PC pc = new PC();
+    ReflectionTestUtils.setField(pc, "id", 12L);
+    pc.setName("Server");
+    pc.setIp("10.0.0.25");
+    pc.setOs("Debian Linux");
+    pc.setRemoteDesktopEnabled(true);
+    pc.setRemoteDesktopProtocol(RemoteDesktopProtocol.SSH);
+    pc.setRemoteDesktopPort(22);
+    pc.setRemoteDesktopUsername("root");
+    pc.setRemoteDesktopEncryptedPassword(cryptoService.encrypt("ssh-password"));
+
+    RemoteDesktopService service = new RemoteDesktopService(
+        pcServiceReturning(pc),
+        null,
+        new ValidatorUtil(),
+        cryptoService,
+        new ObjectMapper());
+    ReflectionTestUtils.setField(service, "enabled", true);
+    ReflectionTestUtils.setField(service, "jsonSecretKey", "00112233445566778899aabbccddeeff");
+    ReflectionTestUtils.setField(service, "sessionTtlSec", 180L);
+
+    RemoteDesktopLaunchDto launch = service.createLaunch(12L);
+
+    assertThat(launch.getProtocol()).isEqualTo(RemoteDesktopProtocol.SSH);
+    assertThat(launch.getLaunchUrl()).startsWith("/guacamole/?data=");
+    assertThat(launch.getExpiresAt()).isAfter(new java.util.Date());
+  }
+
   private PCService pcServiceReturning(PC pc) {
     return new PCService(null, null, null, null, null, null, null) {
       @Override

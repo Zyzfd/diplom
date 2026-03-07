@@ -60,7 +60,7 @@ public class RemoteDesktopService {
   public RemoteDesktopSettingsDto updateSettings(Long pcId,
       RemoteDesktopSettingsUpdateDto request) {
     PC pc = pcService.findById(pcId);
-    RemoteDesktopProtocol protocol = resolveProtocol(pc);
+    RemoteDesktopProtocol protocol = resolveRequestedProtocol(pc, request);
 
     pc.setRemoteDesktopEnabled(Boolean.TRUE.equals(request.getEnabled()));
     pc.setRemoteDesktopProtocol(protocol);
@@ -70,6 +70,10 @@ public class RemoteDesktopService {
     if (protocol == RemoteDesktopProtocol.RDP) {
       pc.setRemoteDesktopUsername(normalize(request.getUsername()));
       pc.setRemoteDesktopDomain(normalize(request.getDomain()));
+      pc.setRemoteDesktopReadOnly(false);
+    } else if (protocol == RemoteDesktopProtocol.SSH) {
+      pc.setRemoteDesktopUsername(normalize(request.getUsername()));
+      pc.setRemoteDesktopDomain(null);
       pc.setRemoteDesktopReadOnly(false);
     } else {
       pc.setRemoteDesktopUsername(null);
@@ -131,12 +135,12 @@ public class RemoteDesktopService {
       throw new RemoteDesktopException("Remote desktop host is empty");
     }
 
-    if (protocol == RemoteDesktopProtocol.RDP) {
+    if (protocol == RemoteDesktopProtocol.RDP || protocol == RemoteDesktopProtocol.SSH) {
       if (!StringUtils.hasText(pc.getRemoteDesktopUsername())) {
-        throw new RemoteDesktopException("RDP username is required");
+        throw new RemoteDesktopException(protocol.name() + " username is required");
       }
       if (!StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword())) {
-        throw new RemoteDesktopException("RDP password is required");
+        throw new RemoteDesktopException(protocol.name() + " password is required");
       }
       return;
     }
@@ -165,6 +169,21 @@ public class RemoteDesktopService {
   }
 
   private RemoteDesktopProtocol resolveProtocol(PC pc) {
+    if (pc.getRemoteDesktopProtocol() != null) {
+      return pc.getRemoteDesktopProtocol();
+    }
+    return defaultProtocolForPc(pc);
+  }
+
+  private RemoteDesktopProtocol resolveRequestedProtocol(PC pc,
+      RemoteDesktopSettingsUpdateDto request) {
+    if (request.getProtocol() != null) {
+      return request.getProtocol();
+    }
+    return resolveProtocol(pc);
+  }
+
+  private RemoteDesktopProtocol defaultProtocolForPc(PC pc) {
     String os = pc.getOs() == null ? "" : pc.getOs().toLowerCase();
     if (os.contains("windows")) {
       return RemoteDesktopProtocol.RDP;
@@ -173,7 +192,11 @@ public class RemoteDesktopService {
   }
 
   private Integer defaultPort(RemoteDesktopProtocol protocol) {
-    return protocol == RemoteDesktopProtocol.RDP ? 3389 : 5900;
+    return switch (protocol) {
+      case RDP -> 3389;
+      case SSH -> 22;
+      case VNC -> 5900;
+    };
   }
 
   private String resolvedHost(PC pc) {
@@ -249,6 +272,15 @@ public class RemoteDesktopService {
       if (StringUtils.hasText(pc.getRemoteDesktopDomain())) {
         parameters.put("domain", pc.getRemoteDesktopDomain().trim());
       }
+      return parameters;
+    }
+
+    if (protocol == RemoteDesktopProtocol.SSH) {
+      parameters.put("username", pc.getRemoteDesktopUsername());
+      parameters.put("password", password);
+      parameters.put("color-scheme", "green-black");
+      parameters.put("font-size", "14");
+      parameters.put("enable-sftp", "true");
       return parameters;
     }
 

@@ -2,5 +2,6 @@ package com.lazydev.remotedesktop.model;
 
 public enum RemoteDesktopProtocol {
   VNC,
-  RDP
+  RDP,
+  SSH
 }

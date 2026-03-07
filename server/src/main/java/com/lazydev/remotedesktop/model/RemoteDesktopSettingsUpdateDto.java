@@ -15,6 +15,8 @@ public class RemoteDesktopSettingsUpdateDto {
   @NotNull
   private Boolean enabled;
 
+  private RemoteDesktopProtocol protocol;
+
   @Size(max = 255)
   private String host;
 

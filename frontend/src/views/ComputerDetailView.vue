@@ -48,10 +48,11 @@
   <div class="card">
     <div class="card-head remote-head">
       <div>
-        <div class="overline">Удаленный рабочий стол</div>
+        <div class="overline">Удаленный доступ</div>
         <h2>{{ remoteProtocolLabel }} через браузер</h2>
         <p class="remote-copy">
-          Для Linux используется VNC, для Windows используется RDP. Отрисовка идет через Guacamole.
+          Доступ открывается через Guacamole. Можно использовать VNC, RDP или SSH в зависимости от
+          выбранного профиля.
         </p>
       </div>
       <span class="chip">{{ remoteProtocolLabel }}</span>
@@ -76,9 +77,21 @@
         <input v-model.number="remoteForm.port" type="number" min="1" max="65535" />
       </div>
 
-      <div v-if="isRdp" class="field">
+      <div class="field">
+        <label>Protocol</label>
+        <select v-model="remoteForm.protocol">
+          <option v-for="option in availableProtocols" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </option>
+        </select>
+      </div>
+
+      <div v-if="requiresUsername" class="field">
         <label>Username</label>
-        <input v-model.trim="remoteForm.username" placeholder="Например: Administrator" />
+        <input
+          v-model.trim="remoteForm.username"
+          :placeholder="isRdp ? 'Например: Administrator' : 'Например: root'"
+        />
       </div>
 
       <div v-if="isRdp" class="field">
@@ -87,7 +100,7 @@
       </div>
 
       <div class="field">
-        <label>Password</label>
+        <label>{{ isVnc ? 'Password' : 'Password / SSH password' }}</label>
         <input
           v-model="remoteForm.password"
           type="password"
@@ -198,6 +211,7 @@ const remoteSaving = ref(false);
 
 const remoteForm = reactive({
   enabled: false,
+  protocol: 'VNC',
   host: '',
   port: 5900,
   username: '',
@@ -209,18 +223,38 @@ const remoteForm = reactive({
 
 const pcId = () => Number(route.params.id);
 
-const remoteProtocolLabel = computed(() =>
-  remoteSettings.value?.protocol === 'RDP' ? 'RDP' : 'VNC'
-);
+const selectedProtocol = computed(() => remoteForm.protocol || remoteSettings.value?.protocol || 'VNC');
+const remoteProtocolLabel = computed(() => {
+  if (selectedProtocol.value === 'RDP') return 'RDP';
+  if (selectedProtocol.value === 'SSH') return 'SSH';
+  return 'VNC';
+});
 
-const isRdp = computed(() => remoteSettings.value?.protocol === 'RDP');
-const isVnc = computed(() => remoteSettings.value?.protocol === 'VNC');
+const isRdp = computed(() => selectedProtocol.value === 'RDP');
+const isVnc = computed(() => selectedProtocol.value === 'VNC');
+const isSsh = computed(() => selectedProtocol.value === 'SSH');
+const requiresUsername = computed(() => isRdp.value || isSsh.value);
+const availableProtocols = computed(() => {
+  const os = (pc.value?.os || '').toLowerCase();
+  if (os.includes('windows')) {
+    return [
+      { value: 'RDP', label: 'RDP' },
+      { value: 'SSH', label: 'SSH' }
+    ];
+  }
+  return [
+    { value: 'VNC', label: 'VNC' },
+    { value: 'SSH', label: 'SSH' }
+  ];
+});
 
 const applyRemoteSettings = (settings) => {
   remoteSettings.value = settings;
   remoteForm.enabled = Boolean(settings?.enabled);
+  remoteForm.protocol = settings?.protocol || 'VNC';
   remoteForm.host = settings?.host || '';
-  remoteForm.port = settings?.port || (settings?.protocol === 'RDP' ? 3389 : 5900);
+  remoteForm.port =
+    settings?.port || (settings?.protocol === 'RDP' ? 3389 : settings?.protocol === 'SSH' ? 22 : 5900);
   remoteForm.username = settings?.username || '';
   remoteForm.domain = settings?.domain || '';
   remoteForm.password = '';
@@ -289,9 +323,10 @@ const saveRemoteSettings = async () => {
   try {
     const settings = await updateRemoteDesktopSettings(pcId(), {
       enabled: Boolean(remoteForm.enabled),
+      protocol: remoteForm.protocol,
       host: remoteForm.host || null,
       port: Number(remoteForm.port),
-      username: isRdp.value ? remoteForm.username || null : null,
+      username: requiresUsername.value ? remoteForm.username || null : null,
       domain: isRdp.value ? remoteForm.domain || null : null,
       password: remoteForm.password || null,
       readOnly: isVnc.value ? Boolean(remoteForm.readOnly) : false,
@@ -366,6 +401,25 @@ const removePc = async () => {
 onMounted(async () => {
   await Promise.all([loadPc(), loadRemoteSettings()]);
 });
+
+watch(
+  () => remoteForm.protocol,
+  (protocol) => {
+    if (protocol === 'RDP') {
+      remoteForm.port = 3389;
+      return;
+    }
+    if (protocol === 'SSH') {
+      remoteForm.port = 22;
+      remoteForm.domain = '';
+      remoteForm.readOnly = false;
+      return;
+    }
+    remoteForm.port = 5900;
+    remoteForm.username = '';
+    remoteForm.domain = '';
+  }
+);
 
 watch(() => route.params.id, async () => {
   programs.value = [];
