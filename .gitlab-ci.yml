@@ -656,14 +656,17 @@ release:
       echo "release application..."
       PACKAGE_NAME="diplom-binaries"
       PACKAGE_VERSION="${CI_COMMIT_SHORT_SHA}"
-      INTERNAL_API_CANDIDATES="${INTERNAL_GITLAB_API_V4_CANDIDATES:-http://gitlab-webservice-default:8181/api/v4 http://gitlab-webservice-default.gitlab:8181/api/v4 http://gitlab-webservice-default.gitlab.svc:8181/api/v4 http://gitlab-webservice-default.gitlab.svc.cluster.local:8181/api/v4 http://gitlab-webservice-default:8080/api/v4 http://gitlab-webservice-default.gitlab:8080/api/v4 http://gitlab-webservice-default.gitlab.svc:8080/api/v4 http://gitlab-webservice-default.gitlab.svc.cluster.local:8080/api/v4}"
+      INTERNAL_API_CANDIDATES="${INTERNAL_GITLAB_API_V4_CANDIDATES:-http://gitlab-webservice-default:8181/api/v4 http://gitlab-webservice-default.gitlab:8181/api/v4 http://gitlab-webservice-default.gitlab.svc:8181/api/v4 http://gitlab-webservice-default.gitlab.svc.cluster.local:8181/api/v4}"
+      GITLAB_HOST_HEADER="${PACKAGE_UPLOAD_HOST_HEADER:-${CI_SERVER_HOST:-}}"
       PACKAGE_UPLOAD_API_V4_URL="${PACKAGE_UPLOAD_API_V4_URL:-}"
       if [ -z "${PACKAGE_UPLOAD_API_V4_URL}" ]; then
         echo "Probing internal GitLab API candidates..."
         for candidate in ${INTERNAL_API_CANDIDATES}; do
           probe_code="$(
             curl --silent --output /dev/null --write-out "%{http_code}" \
-              --connect-timeout 2 "${candidate}/version" || true
+              --connect-timeout 2 \
+              ${GITLAB_HOST_HEADER:+--header "Host: ${GITLAB_HOST_HEADER}"} \
+              "${candidate}/version" || true
           )"
           echo "  ${candidate} -> ${probe_code}"
           if [ "${probe_code}" = "200" ]; then
@@ -679,6 +682,9 @@ release:
 
       echo "Package upload API: ${PACKAGE_UPLOAD_API_V4_URL}"
       echo "Package public API: ${PACKAGE_PUBLIC_API_V4_URL}"
+      if [ -n "${GITLAB_HOST_HEADER}" ]; then
+        echo "Package upload Host header: ${GITLAB_HOST_HEADER}"
+      fi
 
       AUTH_MODE="JOB-TOKEN"
       AUTH_ARGS="--header JOB-TOKEN:${CI_JOB_TOKEN}"
@@ -707,6 +713,7 @@ release:
             --output "${response_file}" \
             --header "Expect:" \
             --header "X-Request-Id: ${request_id}" \
+            ${GITLAB_HOST_HEADER:+--header "Host: ${GITLAB_HOST_HEADER}"} \
             ${AUTH_ARGS} \
             --upload-file "${src_path}" \
             "${PACKAGE_UPLOAD_BASE}/${target_name}" || true
