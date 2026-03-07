@@ -5,6 +5,7 @@ import com.lazydev.os.OS;
 public class CalculateLinux implements OS {
   private String name = "Calculate";
   private String poweroffCommand = "poweroff";
+  private String rebootCommand = "reboot";
   private String updateCommand = "cl-update -y";
   private String getApplicationsCommand = "equery list '*' -F '$category/$name $fullversion' | "
       + "awk 'BEGIN{print \"[\"} " + "{printf \"%s{\\\"name\\\":\\\"%s\\\","
@@ -20,6 +21,11 @@ public class CalculateLinux implements OS {
   @Override
   public String poweroffCommand() {
     return poweroffCommand;
+  }
+
+  @Override
+  public String rebootCommand() {
+    return rebootCommand;
   }
 
   @Override

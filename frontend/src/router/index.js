@@ -7,6 +7,7 @@ const LoginView = () => import('@/views/LoginView.vue');
 const RegisterView = () => import('@/views/RegisterView.vue');
 const UsersView = () => import('@/views/UsersView.vue');
 const SoftwareDiffReportView = () => import('@/views/SoftwareDiffReportView.vue');
+const ProvisioningView = () => import('@/views/ProvisioningView.vue');
 
 const router = createRouter({
   history: createWebHistory(),
@@ -35,6 +36,12 @@ const router = createRouter({
       name: 'software-diff-report',
       component: SoftwareDiffReportView,
       meta: { requiresAuth: true, title: 'Отчет по ПО', subtitle: 'Различия ПО в группе ПК' }
+    },
+    {
+      path: '/provisioning',
+      name: 'provisioning',
+      component: ProvisioningView,
+      meta: { requiresAuth: true, title: 'Автопровижининг', subtitle: 'SSH credential и provisioning job' }
     },
     {
       path: '/login',

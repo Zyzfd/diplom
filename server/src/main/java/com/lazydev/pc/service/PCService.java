@@ -2,6 +2,9 @@ package com.lazydev.pc.service;
 
 import com.lazydev.pc.model.*;
 import com.lazydev.pc.repository.*;
+import com.lazydev.provisioning.repository.EnrollmentTokenInvalidException;
+import com.lazydev.provisioning.service.EnrollmentTokenService;
+import com.lazydev.program.repository.ProgramRepository;
 import com.lazydev.user.service.UserService;
 import com.lazydev.util.validation.ValidatorUtil;
 import jakarta.transaction.Transactional;
@@ -25,6 +28,8 @@ public class PCService {
   private final PCRepository pcRepository;
   private final PCRegistrationRepository pcRegistrationRepository;
   private final PCGroupRepository pcGroupRepository;
+  private final ProgramRepository programRepository;
+  private final EnrollmentTokenService enrollmentTokenService;
   private final UserService userService;
   private final ValidatorUtil validatorUtil;
 
@@ -215,10 +220,26 @@ public class PCService {
     PC currentPc;
     Optional<PC> currentPcOpt = pcRepository
         .findOneByMacIgnoreCase(pcRegisterDto.getMac());
+    String resolvedPcGroupName;
+    try {
+      resolvedPcGroupName = enrollmentTokenService
+          .resolvePcGroupNameAndConsumeIfToken(pcRegisterDto.getPcGroup());
+    } catch (EnrollmentTokenInvalidException e) {
+      if (currentPcOpt.isPresent()) {
+        resolvedPcGroupName = currentPcOpt.get().getPcGroup().getName();
+      } else {
+        throw e;
+      }
+    }
     Optional<PCGroup> currentPcGroupOpt = pcGroupRepository
-        .findPCGroupByName(pcRegisterDto.getPcGroup());
-    PCGroup currentPcGroup = currentPcGroupOpt.orElseGet(
-        () -> pcGroupRepository.save(new PCGroup(pcRegisterDto.getPcGroup())));
+        .findPCGroupByName(resolvedPcGroupName);
+    PCGroup currentPcGroup;
+    if (currentPcGroupOpt.isPresent()) {
+      currentPcGroup = currentPcGroupOpt.get();
+    } else {
+      currentPcGroup = pcGroupRepository
+          .save(new PCGroup(resolvedPcGroupName));
+    }
     if (currentPcOpt.isEmpty()) {
       currentPc = createPC(new PC(pcRegisterDto.getName(),
           pcRegisterDto.getIp(), pcRegisterDto.getMac(), pcRegisterDto.getOs(),
@@ -255,5 +276,13 @@ public class PCService {
         false);
     validatorUtil.validate(pcRegistration);
     pcRegistrationRepository.save(pcRegistration);
+  }
+
+  @Transactional
+  public void deletePC(Long pcId) {
+    findById(pcId);
+    programRepository.deleteByPcId(pcId);
+    pcRegistrationRepository.deleteByPcId(pcId);
+    pcRepository.deleteById(pcId);
   }
 }

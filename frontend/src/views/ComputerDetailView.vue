@@ -16,8 +16,12 @@
       </div>
       <div class="actions">
         <button class="btn" @click="sendCommand('update')">Обновить систему</button>
+        <button class="btn secondary" @click="sendCommand('reboot')">Перезагрузить</button>
         <button class="btn secondary" @click="wake">Включить (WOL)</button>
         <button class="btn destructive" @click="sendCommand('poweroff')">Выключить</button>
+        <button class="btn destructive ghost-danger" :disabled="deleteLoading" @click="removePc">
+          {{ deleteLoading ? 'Удаление...' : 'Удалить ПК' }}
+        </button>
       </div>
     </div>
 
@@ -77,13 +81,14 @@
 
 <script setup>
 import { onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import StatusPill from '@/components/StatusPill.vue';
-import { fetchPc, fetchPrograms, wakePc } from '@/api/pcs';
+import { deletePc, fetchPc, fetchPrograms, wakePc } from '@/api/pcs';
 import { runCommand, runCustomCommand } from '@/api/commands';
 import { useAuthStore } from '@/stores/auth';
 
 const route = useRoute();
+const router = useRouter();
 const auth = useAuthStore();
 
 const pc = ref(null);
@@ -94,6 +99,7 @@ const showPrograms = ref(false);
 const customCommand = ref('');
 const commandResult = ref('');
 const error = ref('');
+const deleteLoading = ref(false);
 
 const pcId = () => Number(route.params.id);
 
@@ -187,6 +193,24 @@ const wake = async () => {
     error.value = e.message || 'Не удалось отправить WOL';
   }
 };
+
+const removePc = async () => {
+  if (!pc.value) return;
+  const confirmed = window.confirm(
+    `Удалить ПК "${pc.value.name}" из системы? Это действие необратимо.`
+  );
+  if (!confirmed) return;
+  deleteLoading.value = true;
+  error.value = '';
+  try {
+    await deletePc(pcId());
+    router.push('/computers');
+  } catch (e) {
+    error.value = e.message || 'Не удалось удалить ПК';
+  } finally {
+    deleteLoading.value = false;
+  }
+};
 </script>
 
 <style scoped>
@@ -199,4 +223,9 @@ const wake = async () => {
 .result-label { margin-top: 12px; color: var(--muted); }
 .error { color: var(--danger); }
 .send-btn { margin-top: 10px; }
+.ghost-danger {
+  background: rgba(255, 107, 107, 0.1);
+  color: var(--danger);
+  border: 1px solid rgba(255, 107, 107, 0.4);
+}
 </style>
