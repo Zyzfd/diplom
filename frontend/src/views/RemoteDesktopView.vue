@@ -24,16 +24,19 @@
     </div>
     <iframe
       v-else
+      ref="remoteFrame"
       :src="launchUrl"
       class="remote-frame"
       title="Remote desktop"
       loading="eager"
+      tabindex="0"
+      @load="focusRemoteFrame"
     />
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   createGuacamoleLaunchUrl,
@@ -49,6 +52,7 @@ const launchUrl = ref('');
 const protocol = ref('VNC');
 const error = ref('');
 const loading = ref(false);
+const remoteFrame = ref(null);
 
 const pcId = computed(() => Number(route.params.id));
 const protocolLabel = computed(() => {
@@ -74,11 +78,27 @@ const startSession = async () => {
       ? await createGuacamoleLaunchUrl(launch.authData)
       : launch.launchUrl;
     protocol.value = launch.protocol || 'VNC';
+    await nextTick();
+    focusRemoteFrame();
   } catch (e) {
     error.value = e.message || 'Не удалось открыть удаленный доступ';
     launchUrl.value = '';
   } finally {
     loading.value = false;
+  }
+};
+
+const focusRemoteFrame = () => {
+  const frame = remoteFrame.value;
+  if (!frame) return;
+
+  frame.focus();
+
+  try {
+    frame.contentWindow?.focus();
+    frame.contentWindow?.document?.body?.focus?.();
+  } catch (_e) {
+    // Guacamole may still be on a cross-document transition while loading.
   }
 };
 

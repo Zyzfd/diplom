@@ -18,8 +18,8 @@
         <button class="btn" @click="sendCommand('update')">Обновить систему</button>
         <button class="btn secondary" @click="sendCommand('reboot')">Перезагрузить</button>
         <button class="btn secondary" @click="wake">Включить (WOL)</button>
-        <button class="btn secondary" :disabled="!remoteSettings?.enabled" @click="openRemoteDesktop">
-          Открыть {{ remoteProtocolLabel }}
+        <button class="btn secondary" :disabled="remoteSaving || !canOpenRemoteDesktop" @click="openRemoteDesktop">
+          {{ openRemoteDesktopLabel }}
         </button>
         <button class="btn destructive" @click="sendCommand('poweroff')">Выключить</button>
         <button class="btn destructive ghost-danger" :disabled="deleteLoading" @click="removePc">
@@ -134,8 +134,8 @@
         <button class="btn" type="submit" :disabled="remoteSaving">
           {{ remoteSaving ? 'Сохраняю...' : 'Сохранить настройки' }}
         </button>
-        <button class="btn secondary" type="button" :disabled="!remoteSettings?.enabled" @click="openRemoteDesktop">
-          Открыть {{ remoteProtocolLabel }}
+        <button class="btn secondary" type="button" :disabled="remoteSaving || !canOpenRemoteDesktop" @click="openRemoteDesktop">
+          {{ openRemoteDesktopLabel }}
         </button>
       </div>
     </form>
@@ -229,6 +229,12 @@ const remoteProtocolLabel = computed(() => {
   if (selectedProtocol.value === 'SSH') return 'SSH';
   return 'VNC';
 });
+const canOpenRemoteDesktop = computed(() =>
+  Boolean(remoteSettings.value?.enabled || remoteForm.enabled)
+);
+const openRemoteDesktopLabel = computed(() =>
+  remoteFormDirty.value ? `Сохранить и открыть ${remoteProtocolLabel.value}` : `Открыть ${remoteProtocolLabel.value}`
+);
 
 const isRdp = computed(() => selectedProtocol.value === 'RDP');
 const isVnc = computed(() => selectedProtocol.value === 'VNC');
@@ -246,6 +252,38 @@ const availableProtocols = computed(() => {
     { value: 'VNC', label: 'VNC' },
     { value: 'SSH', label: 'SSH' }
   ];
+});
+
+const normalizeValue = (value) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const normalized = String(value).trim();
+  return normalized ? normalized : null;
+};
+
+const remoteFormDirty = computed(() => {
+  const settings = remoteSettings.value;
+  if (!settings) {
+    return false;
+  }
+
+  const currentProtocol = selectedProtocol.value;
+  const currentPort = Number(remoteForm.port);
+
+  return (
+    Boolean(remoteForm.enabled) !== Boolean(settings.enabled)
+    || currentProtocol !== (settings.protocol || 'VNC')
+    || normalizeValue(remoteForm.host) !== normalizeValue(settings.host)
+    || currentPort !== Number(settings.port)
+    || normalizeValue(requiresUsername.value ? remoteForm.username : null)
+      !== normalizeValue(settings.username)
+    || normalizeValue(isRdp.value ? remoteForm.domain : null)
+      !== normalizeValue(settings.domain)
+    || (isVnc.value ? Boolean(remoteForm.readOnly) : false) !== Boolean(settings.readOnly)
+    || Boolean(remoteForm.password)
+    || Boolean(remoteForm.clearPassword)
+  );
 });
 
 const applyRemoteSettings = (settings) => {
@@ -333,14 +371,23 @@ const saveRemoteSettings = async () => {
       clearPassword: Boolean(remoteForm.clearPassword)
     });
     applyRemoteSettings(settings);
+    return settings;
   } catch (e) {
     error.value = e.message || 'Не удалось сохранить настройки удаленного доступа';
+    return null;
   } finally {
     remoteSaving.value = false;
   }
 };
 
-const openRemoteDesktop = () => {
+const openRemoteDesktop = async () => {
+  if (remoteSaving.value) return;
+  if (remoteFormDirty.value) {
+    const savedSettings = await saveRemoteSettings();
+    if (!savedSettings) {
+      return;
+    }
+  }
   if (!remoteSettings.value?.enabled) return;
   router.push({ name: 'computer-remote-desktop', params: { id: pcId() } });
 };
