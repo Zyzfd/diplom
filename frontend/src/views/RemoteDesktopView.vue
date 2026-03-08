@@ -1,5 +1,5 @@
 <template>
-  <div class="card remote-shell">
+  <div ref="remoteShell" class="card remote-shell">
     <header class="remote-head">
       <div>
         <div class="overline">Удаленный доступ</div>
@@ -13,9 +13,22 @@
       <div class="actions">
         <button class="btn secondary" @click="goBack">Назад к ПК</button>
         <button class="btn secondary" :disabled="loading" @click="startSession">Обновить сессию</button>
+        <button class="btn secondary" :disabled="!launchUrl" @click="toggleFullscreen">
+          {{ isFullscreen ? 'Выйти из full screen' : 'Full screen' }}
+        </button>
         <button class="btn" :disabled="!launchUrl" @click="openInNewTab">В новой вкладке</button>
       </div>
     </header>
+
+    <div v-if="launchUrl && !loading && !error" class="hint-box">
+      <strong>Комбинации клавиш</strong>
+      <span>
+        Кликни внутри сессии, чтобы отдать ей фокус. Меню Guacamole открывается через
+        <code>Ctrl+Alt+Shift</code>. Для сочетаний, которые браузер или ОС забирают себе
+        (`Alt+Tab`, `Ctrl+Alt+Del` и т.п.), используй пункт <code>On-screen keyboard</code>
+        в меню Guacamole.
+      </span>
+    </div>
 
     <div v-if="loading" class="placeholder">Подготавливаю подключение...</div>
     <div v-else-if="error" class="error-box">
@@ -36,7 +49,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   createGuacamoleLaunchUrl,
@@ -53,6 +66,8 @@ const protocol = ref('VNC');
 const error = ref('');
 const loading = ref(false);
 const remoteFrame = ref(null);
+const remoteShell = ref(null);
+const isFullscreen = ref(false);
 
 const pcId = computed(() => Number(route.params.id));
 const protocolLabel = computed(() => {
@@ -102,12 +117,36 @@ const focusRemoteFrame = () => {
   }
 };
 
+const syncFullscreenState = () => {
+  isFullscreen.value = document.fullscreenElement === remoteShell.value;
+};
+
+const toggleFullscreen = async () => {
+  const shell = remoteShell.value;
+  if (!shell) return;
+
+  if (document.fullscreenElement === shell) {
+    await document.exitFullscreen();
+    return;
+  }
+
+  await shell.requestFullscreen();
+  await nextTick();
+  focusRemoteFrame();
+};
+
 const openInNewTab = () => {
   if (!launchUrl.value) return;
   window.open(launchUrl.value, '_blank', 'noopener');
 };
 
 onMounted(startSession);
+onMounted(() => {
+  document.addEventListener('fullscreenchange', syncFullscreenState);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('fullscreenchange', syncFullscreenState);
+});
 </script>
 
 <style scoped>
@@ -143,6 +182,25 @@ onMounted(startSession);
   color: var(--muted);
   text-align: center;
   padding: 24px;
+}
+.hint-box {
+  display: grid;
+  gap: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.hint-box strong {
+  color: var(--text);
+}
+.hint-box code {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+  padding: 1px 5px;
+  border-radius: 6px;
 }
 .error-box strong {
   display: block;
