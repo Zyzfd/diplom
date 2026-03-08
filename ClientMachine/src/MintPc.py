@@ -40,7 +40,7 @@ class MintPc(AbstractPc):
         )
         if checkIp is None:
             print(f"Check network adapter:{conf.ParseAdapter()} !!!")
-            exit()
+            raise SystemExit(1)
 
         self.__mac_Address = self.run_command(
             "ifconfig -a | grep ether | gawk '{print $2}'"

@@ -9,6 +9,7 @@ from JsonConfigure import JsonConfigure
 from WinPc import WinPc
 import argparse
 import os
+import sys
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -29,7 +30,7 @@ if __name__ == "__main__":
             config_path = default_config
     if config_path is None or not os.path.isfile(config_path):
         print("Don't find configuration file")
-        exit()
+        sys.exit(1)
 
     conf = JsonConfigure(config_path)
     pc = None
@@ -45,5 +46,5 @@ if __name__ == "__main__":
         pc = CalculatePc(conf)
     if pc is None:
         print("Unknown OS")
-        exit()
+        sys.exit(1)
     rest = RestApi(conf, pc)

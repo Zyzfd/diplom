@@ -41,7 +41,7 @@ class CalculatePc(AbstractPc):
         )
         if checkIp is None:
             print(f"Check network adapter:{conf.ParseAdapter()} !!!")
-            exit()
+            raise SystemExit(1)
 
         self.__mac_Address = self.run_command(
             "ip a show %s | grep ether | awk '{print $2}'" % conf.ParseAdapter()

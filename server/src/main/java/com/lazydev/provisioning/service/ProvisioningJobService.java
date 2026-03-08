@@ -313,7 +313,7 @@ public class ProvisioningJobService {
     String command = powershellEncodedCommand(script);
 
     runCommand(job, credential, credentialSecret, command,
-        "Configure and install Windows service", logBuilder);
+        "Configure and install Windows startup task", logBuilder);
     appendLog(logBuilder, "Windows provisioning finished");
   }
 
@@ -361,7 +361,7 @@ public class ProvisioningJobService {
   private String buildWindowsScript(ProvisioningJob job, String configJson) {
     StringBuilder script = new StringBuilder();
     script.append("$ErrorActionPreference = 'Stop'\n");
-    script.append("$serviceName = '").append(escapePowershellSingleQuote(job.getServiceName())).append("'\n");
+    script.append("$taskName = '").append(escapePowershellSingleQuote(job.getServiceName())).append("'\n");
     script.append("$installPath = '").append(escapePowershellSingleQuote(job.getClientInstallPath()))
         .append("'\n");
     script.append("$configPath = '").append(escapePowershellSingleQuote(job.getConfigPath())).append("'\n");
@@ -370,17 +370,22 @@ public class ProvisioningJobService {
     script.append("$configJson = @'\n").append(configJson).append("\n'@\n");
     script.append("New-Item -ItemType Directory -Path (Split-Path -Path $installPath) -Force | Out-Null\n");
     script.append("New-Item -ItemType Directory -Path (Split-Path -Path $configPath) -Force | Out-Null\n");
-    script.append("Set-Content -Path $configPath -Value $configJson -Encoding UTF8\n");
+    script.append("$utf8NoBom = New-Object System.Text.UTF8Encoding($false)\n");
+    script.append("[System.IO.File]::WriteAllText($configPath, $configJson, $utf8NoBom)\n");
     script.append("Invoke-WebRequest -Uri $downloadUrl -OutFile $installPath -UseBasicParsing\n");
-    script.append("if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
-    script.append("  sc.exe stop $serviceName | Out-Null\n");
-    script.append("  Start-Sleep -Seconds 1\n");
-    script.append("  sc.exe delete $serviceName | Out-Null\n");
-    script.append("  Start-Sleep -Seconds 1\n");
+    script.append("Unblock-File -Path $installPath -ErrorAction SilentlyContinue\n");
+    script.append("if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {\n");
+    script.append("  Unregister-ScheduledTask -TaskName $taskName -Confirm:$false | Out-Null\n");
     script.append("}\n");
-    script.append("$binPath = ('\"{0}\" --config \"{1}\"' -f $installPath, $configPath)\n");
-    script.append("sc.exe create $serviceName binPath= $binPath start= auto | Out-Null\n");
-    script.append("sc.exe start $serviceName | Out-Null\n");
+    script.append("$action = New-ScheduledTaskAction -Execute $installPath -Argument ('--config \"{0}\"' -f $configPath)\n");
+    script.append("$trigger = New-ScheduledTaskTrigger -AtStartup\n");
+    script.append("$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest\n");
+    script.append("$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable ")
+        .append("-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries ")
+        .append("-RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)\n");
+    script.append("$task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings\n");
+    script.append("Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null\n");
+    script.append("Start-ScheduledTask -TaskName $taskName\n");
     return script.toString();
   }
 
@@ -495,13 +500,31 @@ public class ProvisioningJobService {
       StringBuilder logBuilder) {
     String output;
     String targetIp = resolveTargetIpv4(job.getTargetHost());
+    String routeHost = safeServerHostForRoute(job.getServerUrl());
+    String routeIp = resolveTargetIpv4(routeHost);
     if (job.getTargetOs() == ProvisioningTargetOs.WINDOWS) {
       StringBuilder script = new StringBuilder();
       script.append("$adapter = $null\n");
+      if (StringUtils.hasText(routeIp)) {
+        script.append("$adapter = (Find-NetRoute -RemoteIPAddress '")
+            .append(routeIp)
+            .append("' -ErrorAction SilentlyContinue | ")
+            .append("Sort-Object RouteMetric,InterfaceMetric | ")
+            .append("Select-Object -First 1 -ExpandProperty InterfaceAlias)\n");
+      }
+      script.append("if (-not $adapter -and '").append(escapePowershellSingleQuote(routeHost == null ? "" : routeHost))
+          .append("' -ne '') {\n");
+      script.append("  $serverHost = '").append(escapePowershellSingleQuote(routeHost == null ? "" : routeHost))
+          .append("'\n");
+      script.append("  $route = (Test-NetConnection -ComputerName $serverHost -InformationLevel Detailed -WarningAction SilentlyContinue -ErrorAction SilentlyContinue)\n");
+      script.append("  if ($route) { $adapter = $route.InterfaceAlias }\n");
+      script.append("}\n");
       if (StringUtils.hasText(targetIp)) {
-        script.append("$adapter = (Get-NetIPAddress -AddressFamily IPv4 -IPAddress '")
+        script.append("if (-not $adapter) {\n");
+        script.append("  $adapter = (Get-NetIPAddress -AddressFamily IPv4 -IPAddress '")
             .append(targetIp)
             .append("' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty InterfaceAlias)\n");
+        script.append("}\n");
       }
       script.append("if (-not $adapter) {\n");
       script.append("  $adapter = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | ");
@@ -517,7 +540,6 @@ public class ProvisioningJobService {
           powershellEncodedCommand(script.toString()),
           "Detect network adapter", logBuilder);
     } else {
-      String routeHost = safeServerHostForRoute(job.getServerUrl());
       StringBuilder command = new StringBuilder("iface=\"\"; ");
       if (StringUtils.hasText(targetIp)) {
         command.append("iface=$(ip -o -4 addr show | awk '$4 ~ /^")
@@ -563,15 +585,16 @@ public class ProvisioningJobService {
         command);
     ensureNotCancelled(job.getId(), "Provisioning cancelled during step: " + step);
 
-    if (StringUtils.hasText(result.output())) {
-      appendLog(logBuilder, result.output().trim());
+    String normalizedOutput = normalizeRemoteOutput(result.output());
+    if (StringUtils.hasText(normalizedOutput)) {
+      appendLog(logBuilder, normalizedOutput.trim());
       saveLog(job, logBuilder);
     }
     if (result.exitCode() != 0) {
       throw new ProvisioningException(
           "Step failed [" + step + "], ssh exit code: " + result.exitCode());
     }
-    return result.output();
+    return normalizedOutput;
   }
 
   private int parsePortFromOutput(String output, int fallbackStart) {
@@ -598,7 +621,7 @@ public class ProvisioningJobService {
     String[] lines = output.split("\\R");
     for (String line : lines) {
       String trimmed = line.trim();
-      if (StringUtils.hasText(trimmed)) {
+      if (StringUtils.hasText(trimmed) && !isCliXmlNoise(trimmed)) {
         return trimmed;
       }
     }
@@ -616,10 +639,7 @@ public class ProvisioningJobService {
       if (!StringUtils.hasText(trimmed)) {
         continue;
       }
-      String lower = trimmed.toLowerCase();
-      if (lower.startsWith("warning:")
-          || lower.contains("permanently added")
-          || lower.contains("known hosts")) {
+      if (isCliXmlNoise(trimmed)) {
         continue;
       }
       candidate = trimmed;
@@ -632,10 +652,56 @@ public class ProvisioningJobService {
   }
 
   private String powershellEncodedCommand(String script) {
+    String normalizedScript = "$ProgressPreference='SilentlyContinue'; "
+        + "$InformationPreference='SilentlyContinue'; "
+        + "$ErrorActionPreference='Stop'; "
+        + script;
     String encodedScript = Base64.getEncoder()
-        .encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
+        .encodeToString(normalizedScript.getBytes(StandardCharsets.UTF_16LE));
     return "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass"
         + " -EncodedCommand " + encodedScript;
+  }
+
+  private String normalizeRemoteOutput(String output) {
+    if (!StringUtils.hasText(output)) {
+      return output;
+    }
+    StringBuilder cleaned = new StringBuilder();
+    String[] lines = output.split("\\R");
+    for (String line : lines) {
+      String trimmed = line.trim();
+      if (isCliXmlNoise(trimmed)) {
+        continue;
+      }
+      cleaned.append(line).append(System.lineSeparator());
+    }
+    return cleaned.toString().trim();
+  }
+
+  private boolean isCliXmlNoise(String line) {
+    if (!StringUtils.hasText(line)) {
+      return false;
+    }
+    String lower = line.toLowerCase();
+    return lower.startsWith("#< clixml")
+        || lower.startsWith("<objs ")
+        || lower.startsWith("<obj ")
+        || lower.startsWith("<tn ")
+        || lower.startsWith("<tnref ")
+        || lower.startsWith("<ms>")
+        || lower.startsWith("<i64 ")
+        || lower.startsWith("<pr ")
+        || lower.startsWith("<av>")
+        || lower.startsWith("<ai>")
+        || lower.startsWith("<pi>")
+        || lower.startsWith("<pc>")
+        || lower.startsWith("<t>")
+        || lower.startsWith("<sr>")
+        || lower.startsWith("<sd>")
+        || lower.contains("http://schemas.microsoft.com/powershell/2004/04")
+        || lower.startsWith("warning:")
+        || lower.contains("permanently added")
+        || lower.contains("known hosts");
   }
 
   private String wrapLinuxCommand(String command, Boolean useSudo,
