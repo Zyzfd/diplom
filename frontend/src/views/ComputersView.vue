@@ -13,6 +13,9 @@
       <button class="btn" :disabled="!hasSelection" @click="runBatch('update')">
         Обновить системы
       </button>
+      <button class="btn secondary" :disabled="!hasSelection || clientUpdateLoading" @click="runBatchClientUpdate">
+        {{ clientUpdateLoading ? 'Обновляю ClientMachine...' : 'Обновить ClientMachine' }}
+      </button>
       <button class="btn secondary" :disabled="!hasSelection" @click="runBatch('reboot')">
         Перезагрузить
       </button>
@@ -47,7 +50,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import PcTree from '@/components/PcTree.vue';
-import { deletePc, fetchGroups, wakePc } from '@/api/pcs';
+import { deletePc, fetchGroups, triggerClientUpdate, wakePc } from '@/api/pcs';
 import { runBatchCommand, runBatchCustomCommand } from '@/api/commands';
 import { useAuthStore } from '@/stores/auth';
 
@@ -56,6 +59,7 @@ const selectedIds = ref([]);
 const customCommand = ref('');
 const error = ref('');
 const loading = ref(false);
+const clientUpdateLoading = ref(false);
 const auth = useAuthStore();
 
 const hasSelection = computed(() => selectedIds.value.length > 0);
@@ -120,6 +124,23 @@ const runBatchWake = async () => {
     await Promise.all(selectedIds.value.map((id) => wakePc(id)));
   } catch (e) {
     error.value = e.message || 'Ошибка при отправке WOL';
+  }
+};
+
+const runBatchClientUpdate = async () => {
+  if (!hasSelection.value || clientUpdateLoading.value) return;
+  const confirmed = window.confirm(
+    `Запустить обновление ClientMachine на выбранных ПК (${selectedIds.value.length})?`
+  );
+  if (!confirmed) return;
+  error.value = '';
+  clientUpdateLoading.value = true;
+  try {
+    await Promise.all(selectedIds.value.map((id) => triggerClientUpdate(id)));
+  } catch (e) {
+    error.value = e.message || 'Ошибка при запуске обновления ClientMachine';
+  } finally {
+    clientUpdateLoading.value = false;
   }
 };
 

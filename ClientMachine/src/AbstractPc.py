@@ -1,4 +1,14 @@
 import ipaddress
+import os
+import shlex
+import stat
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+
+from client_version import CLIENT_VERSION
 
 
 class AbstractPc:
@@ -43,3 +53,131 @@ class AbstractPc:
             return str(ipaddress.ip_interface(cidr).network.broadcast_address)
         except ValueError:
             return None
+
+    def build_registration_data(
+        self,
+        name,
+        ip,
+        mac,
+        os_name,
+        group,
+        broadcast_ip=None,
+        wol_port=None,
+    ):
+        data = {
+            "name": name,
+            "ip": ip,
+            "mac": mac,
+            "os": os_name,
+            "pcGroup": group,
+            "clientVersion": CLIENT_VERSION,
+        }
+        if broadcast_ip:
+            data["broadcastIp"] = broadcast_ip
+        if wol_port is not None:
+            data["wolPort"] = wol_port
+        return data
+
+    def schedule_self_update(self, download_url, config_path, service_name=None):
+        if not getattr(sys, "frozen", False):
+            raise RuntimeError(
+                "Self-update is supported only for packaged ClientMachine builds"
+            )
+        executable_path = Path(sys.executable).resolve()
+        downloaded_path = executable_path.with_suffix(executable_path.suffix + ".new")
+        self._download_update_binary(download_url, downloaded_path)
+        if os.name == "nt":
+            self._schedule_windows_self_update(
+                executable_path, downloaded_path, config_path, service_name
+            )
+        else:
+            self._schedule_unix_self_update(
+                executable_path, downloaded_path, config_path, service_name
+            )
+        return f"Client update scheduled to version from {download_url}"
+
+    def _download_update_binary(self, download_url, target_path):
+        with urllib.request.urlopen(download_url, timeout=60) as response:
+            content = response.read()
+        target_path.write_bytes(content)
+
+    def _schedule_unix_self_update(
+        self, executable_path, downloaded_path, config_path, service_name
+    ):
+        downloaded_path.chmod(downloaded_path.stat().st_mode | stat.S_IXUSR)
+        service_name = (service_name or "").strip()
+        script_path = Path(tempfile.gettempdir()) / "clientmachine-self-update.sh"
+        restart_block = ""
+        if service_name:
+            quoted_service = shlex.quote(service_name)
+            restart_block = (
+                f"if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then\n"
+                f"  systemctl restart {quoted_service} >/dev/null 2>&1 && exit 0\n"
+                f"fi\n"
+                f"if command -v rc-service >/dev/null 2>&1; then\n"
+                f"  rc-service {quoted_service} restart >/dev/null 2>&1 && exit 0\n"
+                f"fi\n"
+            )
+        script = (
+            "#!/bin/sh\n"
+            "sleep 2\n"
+            f"mv -f {shlex.quote(str(downloaded_path))} {shlex.quote(str(executable_path))}\n"
+            f"chmod +x {shlex.quote(str(executable_path))}\n"
+            f"{restart_block}"
+            f"nohup {shlex.quote(str(executable_path))} --config {shlex.quote(config_path)} "
+            ">/tmp/clientmachine-self-update.log 2>&1 &\n"
+        )
+        script_path.write_text(script, encoding="utf-8")
+        script_path.chmod(0o700)
+        with open(os.devnull, "wb") as devnull:
+            subprocess.Popen(
+                ["/bin/sh", str(script_path)],
+                stdout=devnull,
+                stderr=devnull,
+                start_new_session=True,
+            )
+
+    def _schedule_windows_self_update(
+        self, executable_path, downloaded_path, config_path, service_name
+    ):
+        script_path = Path(tempfile.gettempdir()) / "clientmachine-self-update.ps1"
+        task_name = self._escape_powershell_single_quote((service_name or "").strip())
+        script = (
+            "$ErrorActionPreference = 'Stop'\n"
+            f"$target = '{self._escape_powershell_single_quote(str(executable_path))}'\n"
+            f"$downloaded = '{self._escape_powershell_single_quote(str(downloaded_path))}'\n"
+            f"$config = '{self._escape_powershell_single_quote(config_path)}'\n"
+            f"$taskName = '{task_name}'\n"
+            "Start-Sleep -Seconds 2\n"
+            "Move-Item -Force -LiteralPath $downloaded -Destination $target\n"
+            "if ($taskName -ne '') {\n"
+            "  try {\n"
+            "    Start-ScheduledTask -TaskName $taskName\n"
+            "    exit 0\n"
+            "  } catch {\n"
+            "  }\n"
+            "}\n"
+            "Start-Process -FilePath $target -ArgumentList @('--config', $config) | Out-Null\n"
+        )
+        script_path.write_text(script, encoding="utf-8")
+        creation_flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
+            subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+        )
+        with open(os.devnull, "wb") as devnull:
+            subprocess.Popen(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    str(script_path),
+                ],
+                stdout=devnull,
+                stderr=devnull,
+                creationflags=creation_flags,
+            )
+
+    def _escape_powershell_single_quote(self, value):
+        return value.replace("'", "''")

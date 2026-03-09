@@ -259,6 +259,9 @@ public class PCService {
         : 9;
     currentPc.setBroadcastIp(broadcastIp);
     currentPc.setWolPort(wolPort);
+    if (StringUtils.hasText(pcRegisterDto.getClientVersion())) {
+      currentPc.setClientVersion(pcRegisterDto.getClientVersion().trim());
+    }
     validatorUtil.validate(currentPc);
     currentPc = pcRepository.save(currentPc);
     PCRegistration pcRegistration = new PCRegistration(currentPc,

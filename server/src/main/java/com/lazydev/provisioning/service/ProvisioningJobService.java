@@ -332,6 +332,7 @@ public class ProvisioningJobService {
     config.put("port_machine", String.valueOf(job.getMachinePort()));
     config.put("adapter", job.getAdapter());
     config.put("group", groupValue);
+    config.put("service_name", job.getServiceName());
     return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(config);
   }
 
@@ -825,34 +826,15 @@ public class ProvisioningJobService {
   }
 
   private String resolveLatestReleaseClientDownloadUrl(ProvisioningTargetOs targetOs) {
-    String resolvedLatestReleaseApiUrl = configuredLatestReleaseApiUrl();
-    if (!StringUtils.hasText(resolvedLatestReleaseApiUrl)) {
-      throw new ProvisioningException(
-          "clientDownloadUrl is not provided and latest release API is not configured. "
-              + "Set provisioning.client.download.latest-release-api-url");
-    }
+    return resolveLatestClientRelease(targetOs).downloadUrl();
+  }
 
+  public LatestClientRelease resolveLatestClientRelease(ProvisioningTargetOs targetOs) {
     try {
-      HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-          .uri(URI.create(resolvedLatestReleaseApiUrl))
-          .timeout(Duration.ofSeconds(LATEST_RELEASE_HTTP_TIMEOUT_SEC))
-          .header("Accept", "application/json")
-          .GET();
-      String resolvedPrivateToken = configuredLatestReleasePrivateToken();
-      if (StringUtils.hasText(resolvedPrivateToken)) {
-        requestBuilder.header("PRIVATE-TOKEN", resolvedPrivateToken);
-      }
-
-      HttpResponse<String> response = httpClient.send(
-          requestBuilder.build(),
-          HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-      if (response.statusCode() < 200 || response.statusCode() >= 300) {
-        throw new ProvisioningException(
-            "Failed to fetch latest release metadata. HTTP " + response.statusCode());
-      }
-
-      JsonNode releaseJson = objectMapper.readTree(response.body());
-      return findClientAssetUrl(releaseJson, targetOs);
+      JsonNode releaseJson = fetchLatestReleaseJson();
+      return new LatestClientRelease(
+          normalizeClientVersion(extractReleaseVersion(releaseJson)),
+          findClientAssetUrl(releaseJson, targetOs));
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) {
         Thread.currentThread().interrupt();
@@ -862,6 +844,57 @@ public class ProvisioningJobService {
       throw new ProvisioningException(
           "Invalid provisioning.client.download.latest-release-api-url", e);
     }
+  }
+
+  private JsonNode fetchLatestReleaseJson() throws IOException, InterruptedException {
+    String resolvedLatestReleaseApiUrl = configuredLatestReleaseApiUrl();
+    if (!StringUtils.hasText(resolvedLatestReleaseApiUrl)) {
+      throw new ProvisioningException(
+          "clientDownloadUrl is not provided and latest release API is not configured. "
+              + "Set provisioning.client.download.latest-release-api-url");
+    }
+
+    HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+        .uri(URI.create(resolvedLatestReleaseApiUrl))
+        .timeout(Duration.ofSeconds(LATEST_RELEASE_HTTP_TIMEOUT_SEC))
+        .header("Accept", "application/json")
+        .GET();
+    String resolvedPrivateToken = configuredLatestReleasePrivateToken();
+    if (StringUtils.hasText(resolvedPrivateToken)) {
+      requestBuilder.header("PRIVATE-TOKEN", resolvedPrivateToken);
+    }
+
+    HttpResponse<String> response = httpClient.send(
+        requestBuilder.build(),
+        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    if (response.statusCode() < 200 || response.statusCode() >= 300) {
+      throw new ProvisioningException(
+          "Failed to fetch latest release metadata. HTTP " + response.statusCode());
+    }
+    return objectMapper.readTree(response.body());
+  }
+
+  private String extractReleaseVersion(JsonNode releaseJson) {
+    String tagName = releaseJson.path("tag_name").asText("");
+    if (StringUtils.hasText(tagName)) {
+      return tagName;
+    }
+    String name = releaseJson.path("name").asText("");
+    if (StringUtils.hasText(name)) {
+      return name;
+    }
+    throw new ProvisioningException("Latest release response does not contain tag_name/name");
+  }
+
+  public String normalizeClientVersion(String version) {
+    if (!StringUtils.hasText(version)) {
+      return null;
+    }
+    String normalized = version.trim();
+    if (normalized.startsWith("v") || normalized.startsWith("V")) {
+      normalized = normalized.substring(1);
+    }
+    return normalized;
   }
 
   private String findClientAssetUrl(JsonNode releaseJson, ProvisioningTargetOs targetOs) {
@@ -1141,6 +1174,9 @@ public class ProvisioningJobService {
         job.getFinishedAt(),
         job.getEnrollmentTokenId(),
         job.getEnrollmentTokenExpiresAt());
+  }
+
+  public record LatestClientRelease(String version, String downloadUrl) {
   }
 
   private static class ProvisioningJobCancelledException extends RuntimeException {

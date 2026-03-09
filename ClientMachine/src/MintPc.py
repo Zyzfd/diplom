@@ -80,11 +80,11 @@ class MintPc(AbstractPc):
         return self.__group
 
     def getData(self):
-        return {
-            "name": self.__Name_Pc,
-            "ip": self.__ip,
-            "mac": self.__mac_Address,
-            "os": self.__os,
-            "pcGroup": self.__group,
-            "broadcastIp": self.__broadcast_ip,
-        }
+        return self.build_registration_data(
+            self.__Name_Pc,
+            self.__ip,
+            self.__mac_Address,
+            self.__os,
+            self.__group,
+            self.__broadcast_ip,
+        )

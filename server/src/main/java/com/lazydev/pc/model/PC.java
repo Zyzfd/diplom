@@ -97,6 +97,12 @@ public class PC {
   @Setter
   private Integer wolPort;
 
+  @Column(nullable = true, length = 64)
+  @Size(max = 64)
+  @Getter
+  @Setter
+  private String clientVersion;
+
   @JsonIgnore
   @Column(nullable = true)
   @Getter

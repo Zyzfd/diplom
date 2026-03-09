@@ -16,6 +16,9 @@
       </div>
       <div class="actions">
         <button class="btn" @click="sendCommand('update')">Обновить систему</button>
+        <button class="btn secondary" :disabled="clientUpdateLoading || !pc?.alive" @click="updateClient">
+          {{ clientUpdateLoading ? 'Обновляю ClientMachine...' : 'Обновить ClientMachine' }}
+        </button>
         <button class="btn secondary" @click="sendCommand('reboot')">Перезагрузить</button>
         <button class="btn secondary" @click="wake">Включить (WOL)</button>
         <button class="btn secondary" :disabled="remoteSaving || !canOpenRemoteDesktop" @click="openRemoteDesktop">
@@ -43,6 +46,34 @@
       <p v-if="commandResult" class="result-label">Результат:</p>
       <code v-if="commandResult" class="pre">{{ commandResult }}</code>
     </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <div class="overline">ClientMachine</div>
+        <h2>Версия агента</h2>
+      </div>
+      <span class="chip" :class="clientVersionChipClass">{{ clientVersionChipLabel }}</span>
+    </div>
+    <div class="info-list client-info">
+      <div><span class="label">Текущая версия</span><span>{{ currentClientVersion }}</span></div>
+      <div><span class="label">Последняя версия</span><span>{{ latestClientVersion }}</span></div>
+      <div><span class="label">Статус</span><span>{{ clientUpdateSummary }}</span></div>
+    </div>
+    <div class="actions">
+      <button class="btn secondary" :disabled="clientUpdateLoading" @click="loadClientUpdateStatus">
+        Обновить статус
+      </button>
+      <button
+        class="btn"
+        :disabled="clientUpdateLoading || !pc?.alive || !clientUpdateStatus?.updateAvailable"
+        @click="updateClient"
+      >
+        {{ clientUpdateLoading ? 'Запускаю обновление...' : 'Запустить обновление' }}
+      </button>
+    </div>
+    <p v-if="clientUpdateMessage" class="client-update-message">{{ clientUpdateMessage }}</p>
   </div>
 
   <div class="card">
@@ -184,9 +215,11 @@ import { useRoute, useRouter } from 'vue-router';
 import StatusPill from '@/components/StatusPill.vue';
 import {
   deletePc,
+  fetchClientUpdateStatus,
   fetchPc,
   fetchPrograms,
   fetchRemoteDesktopSettings,
+  triggerClientUpdate,
   updateRemoteDesktopSettings,
   wakePc
 } from '@/api/pcs';
@@ -208,6 +241,9 @@ const error = ref('');
 const deleteLoading = ref(false);
 const remoteSettings = ref(null);
 const remoteSaving = ref(false);
+const clientUpdateStatus = ref(null);
+const clientUpdateLoading = ref(false);
+const clientUpdateMessage = ref('');
 
 const remoteForm = reactive({
   enabled: false,
@@ -232,6 +268,31 @@ const remoteProtocolLabel = computed(() => {
 const canOpenRemoteDesktop = computed(() =>
   Boolean(remoteSettings.value?.enabled || remoteForm.enabled)
 );
+const currentClientVersion = computed(
+  () => clientUpdateStatus.value?.currentVersion || pc.value?.clientVersion || 'неизвестно'
+);
+const latestClientVersion = computed(
+  () => clientUpdateStatus.value?.latestVersion || 'не удалось определить'
+);
+const clientVersionChipLabel = computed(() => {
+  if (!clientUpdateStatus.value) return 'Не проверено';
+  return clientUpdateStatus.value.updateAvailable ? 'Доступно обновление' : 'Актуально';
+});
+const clientVersionChipClass = computed(() => {
+  if (!clientUpdateStatus.value) return 'neutral';
+  return clientUpdateStatus.value.updateAvailable ? 'warning' : 'success';
+});
+const clientUpdateSummary = computed(() => {
+  if (!pc.value?.alive) {
+    return 'ПК офлайн, запуск обновления недоступен';
+  }
+  if (!clientUpdateStatus.value) {
+    return 'Статус не загружен';
+  }
+  return clientUpdateStatus.value.updateAvailable
+    ? 'Требуется обновление'
+    : 'ClientMachine уже актуален';
+});
 const openRemoteDesktopLabel = computed(() =>
   remoteFormDirty.value ? `Сохранить и открыть ${remoteProtocolLabel.value}` : `Открыть ${remoteProtocolLabel.value}`
 );
@@ -332,6 +393,18 @@ const loadPrograms = async () => {
   }
 };
 
+const loadClientUpdateStatus = async () => {
+  clientUpdateLoading.value = true;
+  clientUpdateMessage.value = '';
+  try {
+    clientUpdateStatus.value = await fetchClientUpdateStatus(pcId());
+  } catch (e) {
+    error.value = e.message || 'Не удалось загрузить статус обновления ClientMachine';
+  } finally {
+    clientUpdateLoading.value = false;
+  }
+};
+
 const sendCommand = async (cmd) => {
   error.value = '';
   try {
@@ -427,6 +500,23 @@ const wake = async () => {
   }
 };
 
+const updateClient = async () => {
+  if (clientUpdateLoading.value || !pc.value?.alive) return;
+  error.value = '';
+  clientUpdateLoading.value = true;
+  clientUpdateMessage.value = '';
+  try {
+    const status = await triggerClientUpdate(pcId());
+    clientUpdateStatus.value = status;
+    clientUpdateMessage.value = status?.message || 'Обновление ClientMachine запущено.';
+    commandResult.value = status?.message || 'Обновление ClientMachine запущено.';
+  } catch (e) {
+    error.value = e.message || 'Не удалось запустить обновление ClientMachine';
+  } finally {
+    clientUpdateLoading.value = false;
+  }
+};
+
 const removePc = async () => {
   if (!pc.value) return;
   const confirmed = window.confirm(
@@ -446,7 +536,7 @@ const removePc = async () => {
 };
 
 onMounted(async () => {
-  await Promise.all([loadPc(), loadRemoteSettings()]);
+  await Promise.all([loadPc(), loadRemoteSettings(), loadClientUpdateStatus()]);
 });
 
 watch(
@@ -472,7 +562,9 @@ watch(() => route.params.id, async () => {
   programs.value = [];
   programsLoaded.value = false;
   showPrograms.value = false;
-  await Promise.all([loadPc(), loadRemoteSettings()]);
+  clientUpdateStatus.value = null;
+  clientUpdateMessage.value = '';
+  await Promise.all([loadPc(), loadRemoteSettings(), loadClientUpdateStatus()]);
 });
 </script>
 
@@ -486,6 +578,25 @@ watch(() => route.params.id, async () => {
 .result-label { margin-top: 12px; color: var(--muted); }
 .error { color: var(--danger); }
 .send-btn { margin-top: 10px; }
+.client-info {
+  margin-bottom: 14px;
+}
+.chip.success {
+  border-color: rgba(92, 240, 199, 0.4);
+  color: var(--accent);
+}
+.chip.warning {
+  border-color: rgba(255, 209, 102, 0.4);
+  color: #ffd166;
+}
+.chip.neutral {
+  border-color: rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+}
+.client-update-message {
+  margin: 12px 0 0;
+  color: var(--muted);
+}
 .ghost-danger {
   background: rgba(255, 107, 107, 0.1);
   color: var(--danger);

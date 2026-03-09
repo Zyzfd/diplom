@@ -3,6 +3,7 @@ package com.lazydev.util.error;
 import com.lazydev.pc.repository.MacNotFoundException;
 import com.lazydev.pc.repository.PCGroupNotFoundException;
 import com.lazydev.pc.repository.PCNotFoundException;
+import com.lazydev.pc.service.ClientUpdateException;
 import com.lazydev.remotedesktop.service.RemoteDesktopException;
 import com.lazydev.provisioning.repository.EnrollmentTokenInvalidException;
 import com.lazydev.provisioning.repository.ProvisioningCredentialNotFoundException;
@@ -30,6 +31,7 @@ public class AdviceController {
       ProvisioningCredentialNotFoundException.class,
       ProvisioningJobNotFoundException.class,
       ProvisioningException.class,
+      ClientUpdateException.class,
       RemoteDesktopException.class })
   public ResponseEntity<Object> handleException(Throwable e) {
     return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);

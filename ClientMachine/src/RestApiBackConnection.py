@@ -1,6 +1,8 @@
 import asyncio
+import base64
 import json
 import logging
+import os
 
 from aiohttp import ClientSession, web
 
@@ -22,11 +24,16 @@ class RestApi(AbstractBackConnection):
         self.address_connection = conf.ParseIp()
         print(self.address_connection)
         self.machine_data = pc
+        self._shutdown_scheduled = False
         print("start Diplom")
         asyncio.run(self.main())
 
     async def execute(self, request):
         cmd = request.rel_url.query["cmd"]
+        internal_result = self._handle_internal_command(cmd)
+        if internal_result is not None:
+            response = {"result": internal_result}
+            return web.json_response(text=json.dumps(response, ensure_ascii=False))
         path = ""
         user = ""
         if "user" in request.rel_url.query:
@@ -51,6 +58,29 @@ class RestApi(AbstractBackConnection):
         logging.info(f"pc_response: {result}")
         response = {"result": result}
         return web.json_response(text=json.dumps(response, ensure_ascii=False))
+
+    def _handle_internal_command(self, cmd):
+        prefix = "__client_self_update__ "
+        if not cmd.startswith(prefix):
+            return None
+        encoded_url = cmd[len(prefix) :].strip()
+        if not encoded_url:
+            raise ValueError("Client update command does not contain payload")
+        padded = encoded_url + "=" * (-len(encoded_url) % 4)
+        download_url = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+        service_name = self.conf.ParseServiceName()
+        result = self.machine_data.schedule_self_update(
+            download_url, self.conf.address, service_name
+        )
+        self._schedule_shutdown()
+        return result
+
+    def _schedule_shutdown(self):
+        if self._shutdown_scheduled:
+            return
+        self._shutdown_scheduled = True
+        loop = asyncio.get_running_loop()
+        loop.call_later(1.5, lambda: os._exit(0))
 
     async def health_check(self, request):
         result = self.machine_data.getData()

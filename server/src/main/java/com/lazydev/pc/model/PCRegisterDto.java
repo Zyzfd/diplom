@@ -23,6 +23,8 @@ public class PCRegisterDto {
   private String broadcastIp;
   @Getter
   private Integer wolPort;
+  @Getter
+  private String clientVersion;
 
   public PCRegisterDto(PC pc) {
     this.id = pc.getId();
@@ -33,5 +35,6 @@ public class PCRegisterDto {
     this.pcGroup = pc.getPcGroup().getName();
     this.broadcastIp = pc.getBroadcastIp();
     this.wolPort = pc.getWolPort();
+    this.clientVersion = pc.getClientVersion();
   }
 }
