@@ -2,7 +2,9 @@ package com.lazydev.pc.model;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.lazydev.remotedesktop.model.RemoteDesktopProtocol;
 import com.lazydev.program.model.Program;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -13,6 +15,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -92,6 +96,59 @@ public class PC {
   @Getter
   @Setter
   private Integer wolPort;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Boolean remoteDesktopEnabled;
+
+  @JsonIgnore
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = true, length = 16)
+  @Getter
+  @Setter
+  private RemoteDesktopProtocol remoteDesktopProtocol;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 255)
+  @Size(max = 255)
+  @Getter
+  @Setter
+  private String remoteDesktopHost;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Integer remoteDesktopPort;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 128)
+  @Size(max = 128)
+  @Getter
+  @Setter
+  private String remoteDesktopUsername;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 128)
+  @Size(max = 128)
+  @Getter
+  @Setter
+  private String remoteDesktopDomain;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 4096)
+  @Size(max = 4096)
+  @Getter
+  @Setter
+  private String remoteDesktopEncryptedPassword;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Boolean remoteDesktopReadOnly;
 
   @NotNull
   @Getter

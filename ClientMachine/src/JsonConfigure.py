@@ -11,27 +11,26 @@ class JsonConfigure(AbstractConfigure):
         else:
             self.address += "conf.json"
 
+    def _load(self):
+        with open(self.address, "r", encoding="utf-8-sig") as json_file:
+            return json.load(json_file)
+
     def ParseName(self):
-        with open(self.address, "r", encoding="utf-8") as json_file:
-            data = json.load(json_file)
-            return data["name"]
+        data = self._load()
+        return data["name"]
 
     def ParseIp(self):
-        with open(self.address, "r") as json_file:
-            data = json.load(json_file)
-            return data["ip/url"]
+        data = self._load()
+        return data["ip/url"]
 
     def ParsePort(self):
-        with open(self.address, "r") as json_file:
-            data = json.load(json_file)
-            return data["port_machine"]
+        data = self._load()
+        return data["port_machine"]
 
     def ParseAdapter(self):
-        with open(self.address, "r", encoding="utf-8") as json_file:
-            data = json.load(json_file)
-            return data["adapter"]
+        data = self._load()
+        return data["adapter"]
 
     def ParseGroup(self):
-        with open(self.address, "r", encoding="utf-8") as json_file:
-            data = json.load(json_file)
-            return data["group"]
+        data = self._load()
+        return data["group"]

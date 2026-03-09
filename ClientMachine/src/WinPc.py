@@ -1,4 +1,5 @@
 import re
+import ipaddress
 try:
     import winreg
 except ImportError:
@@ -22,6 +23,24 @@ class WinPc(AbstractPc):
         )
         return result.stderr + result.stdout
 
+    def run_powershell(self, script):
+        result = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                script,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding=self._codec,
+        )
+        return (result.stderr + result.stdout).strip()
+
     def __init__(self, conf):
         super().__init__()
 
@@ -31,25 +50,39 @@ class WinPc(AbstractPc):
 
         self.__Name_Pc = conf.ParseName()
 
-        result = (
-            self.run_command(
-                f'netsh interface ip show config name="{conf.ParseAdapter()}" | findstr /i "IP-"'
-            )
-            .rstrip()
-            .split(" ")[-1]
-        )
+        adapter = conf.ParseAdapter()
+        cidr_result = self.run_powershell(
+            "$ErrorActionPreference='SilentlyContinue'; "
+            "$entry = Get-NetIPAddress -InterfaceAlias '%s' -AddressFamily IPv4 | "
+            "Where-Object { $_.IPAddress -notlike '169.254.*' } | "
+            "Select-Object -First 1; "
+            "if ($entry) { Write-Output ($entry.IPAddress + '/' + $entry.PrefixLength) }"
+            % adapter.replace("'", "''")
+        ).rstrip()
+        self.__ip = cidr_result.split("/")[0] if cidr_result else ""
+        self.__broadcast_ip = None
+        try:
+            if cidr_result:
+                self.__broadcast_ip = str(
+                    ipaddress.ip_interface(cidr_result).network.broadcast_address
+                )
+        except ValueError:
+            self.__broadcast_ip = None
+
         checkIp = re.search(
-            r"\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}", result.replace(".", "-")
+            r"\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}", self.__ip.replace(".", "-")
         )
         if checkIp is None:
-            print(f"Check network adapter:{conf.ParseAdapter()} !!!")
-            exit()
+            print(f"Check network adapter:{adapter} !!!")
+            raise SystemExit(1)
 
-        self.__ip = result
-
-        self.__mac_Address = self.run_command(
-            f'getmac /V | findstr "{conf.ParseAdapter()}"'
-        ).rsplit()[-2]
+        mac_result = self.run_powershell(
+            "$ErrorActionPreference='SilentlyContinue'; "
+            "$mac = Get-NetAdapter -Name '%s' | Select-Object -First 1 -ExpandProperty MacAddress; "
+            "if ($mac) { Write-Output $mac }"
+            % adapter.replace("'", "''")
+        ).rstrip()
+        self.__mac_Address = mac_result.replace("-", ":")
 
         result = (
             self.run_command('systeminfo | findstr /i "windows "')
@@ -94,4 +127,5 @@ class WinPc(AbstractPc):
             "mac": self.__mac_Address,
             "os": self.__os,
             "pcGroup": self.__group,
+            "broadcastIp": self.__broadcast_ip,
         }
