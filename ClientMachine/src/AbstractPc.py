@@ -1,3 +1,6 @@
+import ipaddress
+
+
 class AbstractPc:
     _codec = ""
     _goingCommand = ""
@@ -32,3 +35,11 @@ class AbstractPc:
 
     def run_command(self, cmd):
         pass
+
+    def calculate_broadcast_from_cidr(self, cidr):
+        if not cidr:
+            return None
+        try:
+            return str(ipaddress.ip_interface(cidr).network.broadcast_address)
+        except ValueError:
+            return None

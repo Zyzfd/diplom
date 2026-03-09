@@ -26,10 +26,9 @@ public class PCWakeController {
   @PostMapping("/{pcId}/wake")
   public void wake(@PathVariable Long pcId) {
     PC pc = pcService.findById(pcId);
-    String broadcastIp = pc.getBroadcastIp() != null ? pc.getBroadcastIp() : "255.255.255.255";
-    Integer wolPort = pc.getWolPort() != null ? pc.getWolPort() : 9;
-    wakeOnLanService.wake(pc.getMac(), broadcastIp, wolPort);
-    log.debug("Sent WOL packet to PC {} via {}:{}", pcId, broadcastIp, wolPort);
+    wakeOnLanService.wake(pc.getMac(), pc.getBroadcastIp(), pc.getWolPort(), pc.getIp());
+    log.debug("Sent WOL packet candidates to PC {} via preferred {}:{} and fallback ip {}", pcId,
+        pc.getBroadcastIp(), pc.getWolPort(), pc.getIp());
   }
 
   @PutMapping("/{pcId}/wol")

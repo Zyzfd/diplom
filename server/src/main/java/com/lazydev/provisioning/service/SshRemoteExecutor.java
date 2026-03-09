@@ -1,5 +1,6 @@
 package com.lazydev.provisioning.service;
 
+import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -28,38 +29,30 @@ public class SshRemoteExecutor {
   }
 
   public RemoteCommandResult execute(String host, Integer port, String username,
-      String privateKey, String command) {
-    return execute(host, port, username, privateKey, command, commandTimeoutSec);
+      ProvisioningCredentialAuthType authType, String secret, String command) {
+    return execute(host, port, username, authType, secret, command, commandTimeoutSec);
   }
 
   public RemoteCommandResult execute(String host, Integer port, String username,
-      String privateKey, String command, int timeoutSec) {
+      ProvisioningCredentialAuthType authType, String secret, String command, int timeoutSec) {
     Path keyFile = null;
     try {
-      keyFile = Files.createTempFile("prov-ssh-", ".key");
-      Files.writeString(keyFile, normalizePrivateKey(privateKey), StandardCharsets.UTF_8);
-      setOwnerOnlyPermissions(keyFile);
-
       List<String> sshCommand = new ArrayList<>();
-      sshCommand.add("ssh");
-      sshCommand.add("-o");
-      sshCommand.add("BatchMode=yes");
-      sshCommand.add("-o");
-      sshCommand.add("StrictHostKeyChecking=no");
-      sshCommand.add("-o");
-      sshCommand.add("UserKnownHostsFile=/dev/null");
-      sshCommand.add("-o");
-      sshCommand.add("LogLevel=ERROR");
-      sshCommand.add("-o");
-      sshCommand.add("ConnectTimeout=" + connectTimeoutSec);
-      sshCommand.add("-p");
-      sshCommand.add(String.valueOf(port));
-      sshCommand.add("-i");
-      sshCommand.add(keyFile.toString());
-      sshCommand.add(username + "@" + host);
-      sshCommand.add(command);
+      if (authType == ProvisioningCredentialAuthType.SSH_PRIVATE_KEY) {
+        keyFile = Files.createTempFile("prov-ssh-", ".key");
+        Files.writeString(keyFile, normalizePrivateKey(secret), StandardCharsets.UTF_8);
+        setOwnerOnlyPermissions(keyFile);
+        sshCommand = buildPrivateKeyCommand(host, port, username, keyFile, command);
+      } else if (authType == ProvisioningCredentialAuthType.SSH_PASSWORD) {
+        sshCommand = buildPasswordCommand(host, port, username, command);
+      } else {
+        throw new ProvisioningException("Unsupported SSH auth type: " + authType);
+      }
 
       ProcessBuilder processBuilder = new ProcessBuilder(sshCommand);
+      if (authType == ProvisioningCredentialAuthType.SSH_PASSWORD) {
+        processBuilder.environment().put("SSHPASS", secret == null ? "" : secret);
+      }
       processBuilder.redirectErrorStream(true);
       Process process = processBuilder.start();
 
@@ -77,15 +70,26 @@ public class SshRemoteExecutor {
 
       int exitCode = process.exitValue();
       String outputText = output.toString();
-      if (exitCode != 0 && looksLikeInvalidPrivateKey(outputText)) {
+      if (exitCode != 0 && authType == ProvisioningCredentialAuthType.SSH_PRIVATE_KEY
+          && looksLikeInvalidPrivateKey(outputText)) {
         throw new ProvisioningException(
             "SSH private key cannot be loaded by ssh client. "
                 + "Use raw private key content (not .pub), keep original line breaks, "
                 + "and provide a key without passphrase");
       }
+      if (exitCode != 0 && authType == ProvisioningCredentialAuthType.SSH_PASSWORD
+          && looksLikeInvalidPassword(outputText)) {
+        throw new ProvisioningException(
+            "SSH login/password rejected by remote host");
+      }
 
       return new RemoteCommandResult(exitCode, outputText);
     } catch (IOException e) {
+      if (authType == ProvisioningCredentialAuthType.SSH_PASSWORD
+          && isMissingBinary(e, "sshpass")) {
+        throw new ProvisioningException(
+            "Password-based SSH provisioning requires sshpass installed on the server", e);
+      }
       throw new ProvisioningException("Failed to execute ssh command. Ensure ssh is installed", e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
@@ -98,6 +102,58 @@ public class SshRemoteExecutor {
         }
       }
     }
+  }
+
+  private List<String> buildPrivateKeyCommand(String host, Integer port, String username,
+      Path keyFile, String command) {
+    List<String> sshCommand = new ArrayList<>();
+    sshCommand.add("ssh");
+    sshCommand.add("-o");
+    sshCommand.add("BatchMode=yes");
+    sshCommand.add("-o");
+    sshCommand.add("StrictHostKeyChecking=no");
+    sshCommand.add("-o");
+    sshCommand.add("UserKnownHostsFile=/dev/null");
+    sshCommand.add("-o");
+    sshCommand.add("LogLevel=ERROR");
+    sshCommand.add("-o");
+    sshCommand.add("ConnectTimeout=" + connectTimeoutSec);
+    sshCommand.add("-p");
+    sshCommand.add(String.valueOf(port));
+    sshCommand.add("-i");
+    sshCommand.add(keyFile.toString());
+    sshCommand.add(username + "@" + host);
+    sshCommand.add(command);
+    return sshCommand;
+  }
+
+  private List<String> buildPasswordCommand(String host, Integer port, String username,
+      String command) {
+    List<String> sshCommand = new ArrayList<>();
+    sshCommand.add("sshpass");
+    sshCommand.add("-e");
+    sshCommand.add("ssh");
+    sshCommand.add("-o");
+    sshCommand.add("BatchMode=no");
+    sshCommand.add("-o");
+    sshCommand.add("PreferredAuthentications=password,keyboard-interactive");
+    sshCommand.add("-o");
+    sshCommand.add("PubkeyAuthentication=no");
+    sshCommand.add("-o");
+    sshCommand.add("NumberOfPasswordPrompts=1");
+    sshCommand.add("-o");
+    sshCommand.add("StrictHostKeyChecking=no");
+    sshCommand.add("-o");
+    sshCommand.add("UserKnownHostsFile=/dev/null");
+    sshCommand.add("-o");
+    sshCommand.add("LogLevel=ERROR");
+    sshCommand.add("-o");
+    sshCommand.add("ConnectTimeout=" + connectTimeoutSec);
+    sshCommand.add("-p");
+    sshCommand.add(String.valueOf(port));
+    sshCommand.add(username + "@" + host);
+    sshCommand.add(command);
+    return sshCommand;
   }
 
   private void readOutput(Process process, StringBuilder output) {
@@ -158,6 +214,23 @@ public class SshRemoteExecutor {
     return lowered.contains("load key")
         && (lowered.contains("error in libcrypto")
             || lowered.contains("invalid format"));
+  }
+
+  private boolean looksLikeInvalidPassword(String output) {
+    if (output == null) {
+      return false;
+    }
+    String lowered = output.toLowerCase();
+    return lowered.contains("permission denied")
+        || lowered.contains("authentication failed");
+  }
+
+  private boolean isMissingBinary(IOException error, String binaryName) {
+    String message = error.getMessage();
+    if (message == null) {
+      return false;
+    }
+    return message.contains(binaryName) && message.toLowerCase().contains("no such file");
   }
 
   public record RemoteCommandResult(int exitCode, String output) {

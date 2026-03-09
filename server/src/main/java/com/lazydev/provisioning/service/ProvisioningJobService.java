@@ -11,6 +11,7 @@ import com.lazydev.provisioning.model.ProvisioningTargetOs;
 import com.lazydev.provisioning.repository.ProvisioningJobNotFoundException;
 import com.lazydev.provisioning.repository.ProvisioningJobRepository;
 import com.lazydev.util.validation.ValidatorUtil;
+import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
@@ -32,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -43,6 +45,7 @@ public class ProvisioningJobService {
   private static final String DEFAULT_SERVICE_NAME = "ClientMachine";
   private static final String DEFAULT_LINUX_CONFIG_PATH = "/etc/remote-administration/conf.json";
   private static final String DEFAULT_WINDOWS_CONFIG_PATH = "C:\\ProgramData\\remote-administration\\conf.json";
+  private static final String DEFAULT_CONFIG_FILE_NAME = "conf.json";
   private static final String DEFAULT_LINUX_INSTALL_PATH = "/opt/clientmachine/clientmachine";
   private static final String DEFAULT_WINDOWS_INSTALL_PATH = "C:\\ProgramData\\ClientMachine\\ClientMachine.exe";
   private static final String AUTO_ADAPTER_PLACEHOLDER = "auto";
@@ -58,6 +61,7 @@ public class ProvisioningJobService {
   private final SshRemoteExecutor sshRemoteExecutor;
   private final ValidatorUtil validatorUtil;
   private final ObjectMapper objectMapper;
+  private final Environment environment;
   private final Set<Long> cancelledJobIds = ConcurrentHashMap.newKeySet();
   private final HttpClient httpClient = HttpClient.newBuilder()
       .connectTimeout(Duration.ofSeconds(LATEST_RELEASE_HTTP_TIMEOUT_SEC))
@@ -81,6 +85,12 @@ public class ProvisioningJobService {
 
   @Value("${provisioning.client.download.file-name-windows:clientmachine.exe}")
   private String latestReleaseWindowsFileName;
+
+  @PostConstruct
+  void logResolvedProvisioningConfig() {
+    log.info("Provisioning latest release API configured: {}",
+        StringUtils.hasText(configuredLatestReleaseApiUrl()));
+  }
 
   public ProvisioningJobDto start(ProvisioningJobCreateDto request) {
     ProvisioningCredential credential = provisioningCredentialService
@@ -177,11 +187,15 @@ public class ProvisioningJobService {
 
       ProvisioningCredential credential = provisioningCredentialService
           .findEntityById(job.getCredential().getId());
-      String privateKey = provisioningCredentialService.decryptSecret(credential);
-      if (!StringUtils.hasText(privateKey)) {
-        throw new ProvisioningException("Provisioning credential private key is empty");
+      String credentialSecret = provisioningCredentialService.decryptSecret(credential);
+      if (!StringUtils.hasText(credentialSecret)) {
+        String secretLabel = credential.getAuthType() == com.lazydev.provisioning.model.ProvisioningCredentialAuthType.SSH_PASSWORD
+            ? "password"
+            : "private key";
+        throw new ProvisioningException(
+            "Provisioning credential " + secretLabel + " is empty");
       }
-      resolveRuntimeClientSettings(job, credential, privateKey, logBuilder);
+      resolveRuntimeClientSettings(job, credential, credentialSecret, logBuilder);
 
       ensureNotCancelled(job.getId(), "Provisioning cancelled before token issuing");
       EnrollmentTokenService.IssuedEnrollmentToken issuedToken = enrollmentTokenService
@@ -196,10 +210,10 @@ public class ProvisioningJobService {
 
       ensureNotCancelled(job.getId(), "Provisioning cancelled before OS setup");
       if (job.getTargetOs() == ProvisioningTargetOs.LINUX) {
-        executeLinuxProvisioning(job, credential, privateKey, groupTransportValue, sudoPassword,
+        executeLinuxProvisioning(job, credential, credentialSecret, groupTransportValue, sudoPassword,
             logBuilder);
       } else if (job.getTargetOs() == ProvisioningTargetOs.WINDOWS) {
-        executeWindowsProvisioning(job, credential, privateKey, groupTransportValue, logBuilder);
+        executeWindowsProvisioning(job, credential, credentialSecret, groupTransportValue, logBuilder);
       } else {
         throw new ProvisioningException("Unsupported target OS: " + job.getTargetOs());
       }
@@ -229,10 +243,11 @@ public class ProvisioningJobService {
   }
 
   private void executeLinuxProvisioning(ProvisioningJob job,
-      ProvisioningCredential credential, String privateKey, String groupTransportValue,
+      ProvisioningCredential credential, String credentialSecret, String groupTransportValue,
       String sudoPassword,
       StringBuilder logBuilder)
       throws Exception {
+    resolveRuntimeConfigPath(job, credential, credentialSecret, logBuilder);
     String configJson = buildClientConfigJson(job, groupTransportValue);
     String encodedConfig = Base64.getEncoder()
         .encodeToString(configJson.getBytes(StandardCharsets.UTF_8));
@@ -243,7 +258,7 @@ public class ProvisioningJobService {
             + " && echo \"" + encodedConfig + "\" | base64 -d > \""
             + escapeForDoubleQuotedShell(job.getConfigPath()) + "\"",
         job.getUseSudo(), sudoPassword);
-    runCommand(job, credential, privateKey, writeConfig,
+    runCommand(job, credential, credentialSecret, writeConfig,
         "Write conf.json", logBuilder);
 
     String installDir = parentPath(job.getClientInstallPath(), ProvisioningTargetOs.LINUX);
@@ -253,56 +268,34 @@ public class ProvisioningJobService {
             + "\" -o \"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\""
             + " && chmod +x \"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\"",
         job.getUseSudo(), sudoPassword);
-    runCommand(job, credential, privateKey, downloadClient,
+    runCommand(job, credential, credentialSecret, downloadClient,
         "Download client binary", logBuilder);
 
-    String execCommand = "\"" + job.getClientInstallPath() + "\" --config \""
-        + job.getConfigPath() + "\"";
-    String serviceUnit = "[Unit]\n"
-        + "Description=ClientMachine agent\n"
-        + "After=network-online.target\n"
-        + "Wants=network-online.target\n\n"
-        + "[Service]\n"
-        + "Type=simple\n"
-        + "Restart=always\n"
-        + "RestartSec=5\n"
-        + "ExecStart=/bin/bash -lc '"
-        + escapeForSingleQuotedShell(execCommand)
-        + "'\n\n"
-        + "[Install]\n"
-        + "WantedBy=multi-user.target\n";
-    String encodedServiceUnit = Base64.getEncoder()
-        .encodeToString(serviceUnit.getBytes(StandardCharsets.UTF_8));
     String installService = wrapLinuxCommand(
-        "echo \"" + encodedServiceUnit + "\" | base64 -d > \"/etc/systemd/system/"
-            + escapeForDoubleQuotedShell(job.getServiceName()) + ".service\""
-            + " && systemctl daemon-reload"
-            + " && systemctl enable \""
-            + escapeForDoubleQuotedShell(job.getServiceName()) + ".service\""
-            + " && systemctl start \""
-            + escapeForDoubleQuotedShell(job.getServiceName()) + ".service\"",
+        buildLinuxServiceInstallCommand(job),
         job.getUseSudo(), sudoPassword);
-    runCommand(job, credential, privateKey, installService,
-        "Install, enable and start systemd service", logBuilder);
+    runCommand(job, credential, credentialSecret, installService,
+        "Install, enable and start Linux service", logBuilder);
 
     appendLog(logBuilder, "Linux provisioning finished");
   }
 
   private void executeWindowsProvisioning(ProvisioningJob job,
-      ProvisioningCredential credential, String privateKey, String groupTransportValue,
+      ProvisioningCredential credential, String credentialSecret, String groupTransportValue,
       StringBuilder logBuilder)
       throws Exception {
+    resolveRuntimeConfigPath(job, credential, credentialSecret, logBuilder);
     String configJson = buildClientConfigJson(job, groupTransportValue);
     String script = buildWindowsScript(job, configJson);
     String command = powershellEncodedCommand(script);
 
-    runCommand(job, credential, privateKey, command,
-        "Configure and install Windows service", logBuilder);
+    runCommand(job, credential, credentialSecret, command,
+        "Configure and install Windows startup task", logBuilder);
     appendLog(logBuilder, "Windows provisioning finished");
   }
 
   private void runCommand(ProvisioningJob job, ProvisioningCredential credential,
-      String privateKey, String command, String step, StringBuilder logBuilder) {
+      String credentialSecret, String command, String step, StringBuilder logBuilder) {
     ensureNotCancelled(job.getId(), "Provisioning cancelled before step: " + step);
     appendLog(logBuilder, "STEP: " + step);
     saveLog(job, logBuilder);
@@ -310,7 +303,8 @@ public class ProvisioningJobService {
         job.getTargetHost(),
         job.getTargetPort(),
         credential.getUsername(),
-        privateKey,
+        credential.getAuthType(),
+        credentialSecret,
         command);
     ensureNotCancelled(job.getId(), "Provisioning cancelled during step: " + step);
 
@@ -344,7 +338,7 @@ public class ProvisioningJobService {
   private String buildWindowsScript(ProvisioningJob job, String configJson) {
     StringBuilder script = new StringBuilder();
     script.append("$ErrorActionPreference = 'Stop'\n");
-    script.append("$serviceName = '").append(escapePowershellSingleQuote(job.getServiceName())).append("'\n");
+    script.append("$taskName = '").append(escapePowershellSingleQuote(job.getServiceName())).append("'\n");
     script.append("$installPath = '").append(escapePowershellSingleQuote(job.getClientInstallPath()))
         .append("'\n");
     script.append("$configPath = '").append(escapePowershellSingleQuote(job.getConfigPath())).append("'\n");
@@ -353,26 +347,86 @@ public class ProvisioningJobService {
     script.append("$configJson = @'\n").append(configJson).append("\n'@\n");
     script.append("New-Item -ItemType Directory -Path (Split-Path -Path $installPath) -Force | Out-Null\n");
     script.append("New-Item -ItemType Directory -Path (Split-Path -Path $configPath) -Force | Out-Null\n");
-    script.append("Set-Content -Path $configPath -Value $configJson -Encoding UTF8\n");
+    script.append("$utf8NoBom = New-Object System.Text.UTF8Encoding($false)\n");
+    script.append("[System.IO.File]::WriteAllText($configPath, $configJson, $utf8NoBom)\n");
     script.append("Invoke-WebRequest -Uri $downloadUrl -OutFile $installPath -UseBasicParsing\n");
-    script.append("if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
-    script.append("  sc.exe stop $serviceName | Out-Null\n");
-    script.append("  Start-Sleep -Seconds 1\n");
-    script.append("  sc.exe delete $serviceName | Out-Null\n");
-    script.append("  Start-Sleep -Seconds 1\n");
+    script.append("Unblock-File -Path $installPath -ErrorAction SilentlyContinue\n");
+    script.append("if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {\n");
+    script.append("  Unregister-ScheduledTask -TaskName $taskName -Confirm:$false | Out-Null\n");
     script.append("}\n");
-    script.append("$binPath = ('\"{0}\" --config \"{1}\"' -f $installPath, $configPath)\n");
-    script.append("sc.exe create $serviceName binPath= $binPath start= auto | Out-Null\n");
-    script.append("sc.exe start $serviceName | Out-Null\n");
+    script.append("$action = New-ScheduledTaskAction -Execute $installPath -Argument ('--config \"{0}\"' -f $configPath)\n");
+    script.append("$trigger = New-ScheduledTaskTrigger -AtStartup\n");
+    script.append("$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest\n");
+    script.append("$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable ")
+        .append("-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries ")
+        .append("-RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)\n");
+    script.append("$task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings\n");
+    script.append("Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null\n");
+    script.append("Start-ScheduledTask -TaskName $taskName\n");
     return script.toString();
+  }
+
+  String buildLinuxServiceInstallCommand(ProvisioningJob job) {
+    String systemdUnit = buildSystemdServiceUnit(job);
+    String encodedSystemdUnit = Base64.getEncoder()
+        .encodeToString(systemdUnit.getBytes(StandardCharsets.UTF_8));
+    String openRcScript = buildOpenRcServiceScript(job);
+    String encodedOpenRcScript = Base64.getEncoder()
+        .encodeToString(openRcScript.getBytes(StandardCharsets.UTF_8));
+    String serviceName = escapeForDoubleQuotedShell(job.getServiceName());
+
+    return "if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then "
+        + "echo \"" + encodedSystemdUnit + "\" | base64 -d > \"/etc/systemd/system/"
+        + serviceName + ".service\""
+        + " && systemctl daemon-reload"
+        + " && systemctl enable \"" + serviceName + ".service\""
+        + " && systemctl start \"" + serviceName + ".service\""
+        + "; elif command -v rc-update >/dev/null 2>&1 && [ -x /sbin/openrc-run ]; then "
+        + "echo \"" + encodedOpenRcScript + "\" | base64 -d > \"/etc/init.d/" + serviceName + "\""
+        + " && chmod +x \"/etc/init.d/" + serviceName + "\""
+        + " && (rc-update add \"" + serviceName + "\" default >/dev/null 2>&1 || true)"
+        + " && (rc-service \"" + serviceName + "\" restart >/dev/null 2>&1"
+        + " || rc-service \"" + serviceName + "\" start)"
+        + "; else echo 'Unsupported init system: systemd/openrc not found' >&2; exit 1; fi";
+  }
+
+  private String buildSystemdServiceUnit(ProvisioningJob job) {
+    String execCommand = "\"" + job.getClientInstallPath() + "\" --config \""
+        + job.getConfigPath() + "\"";
+    return "[Unit]\n"
+        + "Description=ClientMachine agent\n"
+        + "After=network-online.target\n"
+        + "Wants=network-online.target\n\n"
+        + "[Service]\n"
+        + "Type=simple\n"
+        + "Restart=always\n"
+        + "RestartSec=5\n"
+        + "ExecStart=/bin/bash -lc '"
+        + escapeForSingleQuotedShell(execCommand)
+        + "'\n\n"
+        + "[Install]\n"
+        + "WantedBy=multi-user.target\n";
+  }
+
+  private String buildOpenRcServiceScript(ProvisioningJob job) {
+    return "#!/sbin/openrc-run\n"
+        + "description=\"ClientMachine agent\"\n"
+        + "command=\"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\"\n"
+        + "command_args=\"--config "
+        + escapeForDoubleQuotedShell(job.getConfigPath()) + "\"\n"
+        + "command_background=true\n"
+        + "pidfile=\"/run/" + escapeForDoubleQuotedShell(job.getServiceName()) + ".pid\"\n\n"
+        + "depend() {\n"
+        + "    need net\n"
+        + "}\n";
   }
 
   private void resolveRuntimeClientSettings(ProvisioningJob job,
       ProvisioningCredential credential,
-      String privateKey,
+      String credentialSecret,
       StringBuilder logBuilder) {
-    int detectedPort = detectAvailableMachinePort(job, credential, privateKey, logBuilder);
-    String detectedAdapter = detectAdapterName(job, credential, privateKey, logBuilder);
+    int detectedPort = detectAvailableMachinePort(job, credential, credentialSecret, logBuilder);
+    String detectedAdapter = detectAdapterName(job, credential, credentialSecret, logBuilder);
 
     boolean changed = false;
     if (job.getMachinePort() == null || job.getMachinePort() != detectedPort) {
@@ -391,9 +445,56 @@ public class ProvisioningJobService {
     }
   }
 
+  private void resolveRuntimeConfigPath(ProvisioningJob job,
+      ProvisioningCredential credential,
+      String credentialSecret,
+      StringBuilder logBuilder) {
+    String normalizedByInput = normalizeConfiguredConfigPath(job.getConfigPath(), job.getTargetOs());
+    if (!normalizedByInput.equals(job.getConfigPath())) {
+      job.setConfigPath(normalizedByInput);
+    }
+
+    String resolvedPath = detectEffectiveConfigPath(job, credential, credentialSecret, logBuilder);
+    if (!StringUtils.hasText(resolvedPath)) {
+      return;
+    }
+    if (!resolvedPath.equals(job.getConfigPath())) {
+      job.setConfigPath(resolvedPath);
+      appendLog(logBuilder, "Resolved config path to " + resolvedPath);
+      saveLog(job, logBuilder);
+    }
+  }
+
+  private String detectEffectiveConfigPath(ProvisioningJob job,
+      ProvisioningCredential credential,
+      String credentialSecret,
+      StringBuilder logBuilder) {
+    String configuredPath = job.getConfigPath();
+    String output;
+    if (job.getTargetOs() == ProvisioningTargetOs.WINDOWS) {
+      StringBuilder script = new StringBuilder();
+      script.append("$path = '").append(escapePowershellSingleQuote(configuredPath)).append("'\n");
+      script.append("if (Test-Path -LiteralPath $path -PathType Container) {\n");
+      script.append("  Write-Output (Join-Path $path '").append(DEFAULT_CONFIG_FILE_NAME).append("')\n");
+      script.append("} else {\n");
+      script.append("  Write-Output $path\n");
+      script.append("}\n");
+      output = runProbeCommand(job, credential, credentialSecret,
+          powershellEncodedCommand(script.toString()),
+          "Resolve config path", logBuilder);
+    } else {
+      String command = "path=\"" + escapeForDoubleQuotedShell(configuredPath) + "\"; "
+          + "if [ -d \"$path\" ]; then printf '%s/" + DEFAULT_CONFIG_FILE_NAME + "\\n' \"$path\"; "
+          + "else printf '%s\\n' \"$path\"; fi";
+      output = runProbeCommand(job, credential, credentialSecret, bashCommand(command),
+          "Resolve config path", logBuilder);
+    }
+    return extractFirstNonBlankLine(output);
+  }
+
   private int detectAvailableMachinePort(ProvisioningJob job,
       ProvisioningCredential credential,
-      String privateKey,
+      String credentialSecret,
       StringBuilder logBuilder) {
     int startPort = resolveMachinePort(job.getMachinePort());
     String output;
@@ -410,7 +511,7 @@ public class ProvisioningJobService {
       script.append("  if (-not $used.ContainsKey($p)) { Write-Output $p; exit 0 }\n");
       script.append("}\n");
       script.append("exit 1\n");
-      output = runProbeCommand(job, credential, privateKey,
+      output = runProbeCommand(job, credential, credentialSecret,
           powershellEncodedCommand(script.toString()),
           "Detect free machine port", logBuilder);
     } else {
@@ -419,7 +520,7 @@ public class ProvisioningJobService {
           + "echo \"$ports\" | awk -v start=" + startPort + " -v max=" + MAX_PORT + " "
           + "'BEGIN{cand=start} {p=$1+0; if(p<cand) next; else if(p==cand) cand++; "
           + "else if(p>cand){print cand; exit}} END{if(cand<=max) print cand}'";
-      output = runProbeCommand(job, credential, privateKey, bashCommand(command),
+      output = runProbeCommand(job, credential, credentialSecret, bashCommand(command),
           "Detect free machine port", logBuilder);
     }
     return parsePortFromOutput(output, startPort);
@@ -427,17 +528,35 @@ public class ProvisioningJobService {
 
   private String detectAdapterName(ProvisioningJob job,
       ProvisioningCredential credential,
-      String privateKey,
+      String credentialSecret,
       StringBuilder logBuilder) {
     String output;
     String targetIp = resolveTargetIpv4(job.getTargetHost());
+    String routeHost = safeServerHostForRoute(job.getServerUrl());
+    String routeIp = resolveTargetIpv4(routeHost);
     if (job.getTargetOs() == ProvisioningTargetOs.WINDOWS) {
       StringBuilder script = new StringBuilder();
       script.append("$adapter = $null\n");
+      if (StringUtils.hasText(routeIp)) {
+        script.append("$adapter = (Find-NetRoute -RemoteIPAddress '")
+            .append(routeIp)
+            .append("' -ErrorAction SilentlyContinue | ")
+            .append("Sort-Object RouteMetric,InterfaceMetric | ")
+            .append("Select-Object -First 1 -ExpandProperty InterfaceAlias)\n");
+      }
+      script.append("if (-not $adapter -and '").append(escapePowershellSingleQuote(routeHost == null ? "" : routeHost))
+          .append("' -ne '') {\n");
+      script.append("  $serverHost = '").append(escapePowershellSingleQuote(routeHost == null ? "" : routeHost))
+          .append("'\n");
+      script.append("  $route = (Test-NetConnection -ComputerName $serverHost -InformationLevel Detailed -WarningAction SilentlyContinue -ErrorAction SilentlyContinue)\n");
+      script.append("  if ($route) { $adapter = $route.InterfaceAlias }\n");
+      script.append("}\n");
       if (StringUtils.hasText(targetIp)) {
-        script.append("$adapter = (Get-NetIPAddress -AddressFamily IPv4 -IPAddress '")
+        script.append("if (-not $adapter) {\n");
+        script.append("  $adapter = (Get-NetIPAddress -AddressFamily IPv4 -IPAddress '")
             .append(targetIp)
             .append("' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty InterfaceAlias)\n");
+        script.append("}\n");
       }
       script.append("if (-not $adapter) {\n");
       script.append("  $adapter = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | ");
@@ -449,11 +568,10 @@ public class ProvisioningJobService {
       script.append("}\n");
       script.append("if (-not $adapter) { exit 1 }\n");
       script.append("Write-Output $adapter\n");
-      output = runProbeCommand(job, credential, privateKey,
+      output = runProbeCommand(job, credential, credentialSecret,
           powershellEncodedCommand(script.toString()),
           "Detect network adapter", logBuilder);
     } else {
-      String routeHost = safeServerHostForRoute(job.getServerUrl());
       StringBuilder command = new StringBuilder("iface=\"\"; ");
       if (StringUtils.hasText(targetIp)) {
         command.append("iface=$(ip -o -4 addr show | awk '$4 ~ /^")
@@ -470,7 +588,7 @@ public class ProvisioningJobService {
       command.append("if [ -z \"$iface\" ]; then iface=$(ip route show default 2>/dev/null | awk '{print $5; exit}'); fi; ")
           .append("if [ -z \"$iface\" ]; then iface=$(ip -o link show | awk -F': ' '$2 !~ /lo/ {print $2; exit}'); fi; ")
           .append("[ -n \"$iface\" ] && echo \"$iface\" || exit 1");
-      output = runProbeCommand(job, credential, privateKey, bashCommand(command.toString()),
+      output = runProbeCommand(job, credential, credentialSecret, bashCommand(command.toString()),
           "Detect network adapter", logBuilder);
     }
 
@@ -483,7 +601,7 @@ public class ProvisioningJobService {
 
   private String runProbeCommand(ProvisioningJob job,
       ProvisioningCredential credential,
-      String privateKey,
+      String credentialSecret,
       String command,
       String step,
       StringBuilder logBuilder) {
@@ -494,19 +612,21 @@ public class ProvisioningJobService {
         job.getTargetHost(),
         job.getTargetPort(),
         credential.getUsername(),
-        privateKey,
+        credential.getAuthType(),
+        credentialSecret,
         command);
     ensureNotCancelled(job.getId(), "Provisioning cancelled during step: " + step);
 
-    if (StringUtils.hasText(result.output())) {
-      appendLog(logBuilder, result.output().trim());
+    String normalizedOutput = normalizeRemoteOutput(result.output());
+    if (StringUtils.hasText(normalizedOutput)) {
+      appendLog(logBuilder, normalizedOutput.trim());
       saveLog(job, logBuilder);
     }
     if (result.exitCode() != 0) {
       throw new ProvisioningException(
           "Step failed [" + step + "], ssh exit code: " + result.exitCode());
     }
-    return result.output();
+    return normalizedOutput;
   }
 
   private int parsePortFromOutput(String output, int fallbackStart) {
@@ -533,7 +653,7 @@ public class ProvisioningJobService {
     String[] lines = output.split("\\R");
     for (String line : lines) {
       String trimmed = line.trim();
-      if (StringUtils.hasText(trimmed)) {
+      if (StringUtils.hasText(trimmed) && !isCliXmlNoise(trimmed)) {
         return trimmed;
       }
     }
@@ -551,10 +671,7 @@ public class ProvisioningJobService {
       if (!StringUtils.hasText(trimmed)) {
         continue;
       }
-      String lower = trimmed.toLowerCase();
-      if (lower.startsWith("warning:")
-          || lower.contains("permanently added")
-          || lower.contains("known hosts")) {
+      if (isCliXmlNoise(trimmed)) {
         continue;
       }
       candidate = trimmed;
@@ -567,10 +684,56 @@ public class ProvisioningJobService {
   }
 
   private String powershellEncodedCommand(String script) {
+    String normalizedScript = "$ProgressPreference='SilentlyContinue'; "
+        + "$InformationPreference='SilentlyContinue'; "
+        + "$ErrorActionPreference='Stop'; "
+        + script;
     String encodedScript = Base64.getEncoder()
-        .encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
+        .encodeToString(normalizedScript.getBytes(StandardCharsets.UTF_16LE));
     return "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass"
         + " -EncodedCommand " + encodedScript;
+  }
+
+  private String normalizeRemoteOutput(String output) {
+    if (!StringUtils.hasText(output)) {
+      return output;
+    }
+    StringBuilder cleaned = new StringBuilder();
+    String[] lines = output.split("\\R");
+    for (String line : lines) {
+      String trimmed = line.trim();
+      if (isCliXmlNoise(trimmed)) {
+        continue;
+      }
+      cleaned.append(line).append(System.lineSeparator());
+    }
+    return cleaned.toString().trim();
+  }
+
+  private boolean isCliXmlNoise(String line) {
+    if (!StringUtils.hasText(line)) {
+      return false;
+    }
+    String lower = line.toLowerCase();
+    return lower.startsWith("#< clixml")
+        || lower.startsWith("<objs ")
+        || lower.startsWith("<obj ")
+        || lower.startsWith("<tn ")
+        || lower.startsWith("<tnref ")
+        || lower.startsWith("<ms>")
+        || lower.startsWith("<i64 ")
+        || lower.startsWith("<pr ")
+        || lower.startsWith("<av>")
+        || lower.startsWith("<ai>")
+        || lower.startsWith("<pi>")
+        || lower.startsWith("<pc>")
+        || lower.startsWith("<t>")
+        || lower.startsWith("<sr>")
+        || lower.startsWith("<sd>")
+        || lower.contains("http://schemas.microsoft.com/powershell/2004/04")
+        || lower.startsWith("warning:")
+        || lower.contains("permanently added")
+        || lower.contains("known hosts");
   }
 
   private String wrapLinuxCommand(String command, Boolean useSudo,
@@ -601,6 +764,23 @@ public class ProvisioningJobService {
 
   private String escapeForSingleQuotedShell(String value) {
     return value.replace("'", "'\"'\"'");
+  }
+
+  private String normalizeConfiguredConfigPath(String path, ProvisioningTargetOs targetOs) {
+    if (!StringUtils.hasText(path)) {
+      return path;
+    }
+    String trimmed = path.trim();
+    if (targetOs == ProvisioningTargetOs.WINDOWS) {
+      if (trimmed.endsWith("\\") || trimmed.endsWith("/")) {
+        return trimmed + DEFAULT_CONFIG_FILE_NAME;
+      }
+      return trimmed;
+    }
+    if (trimmed.endsWith("/")) {
+      return trimmed + DEFAULT_CONFIG_FILE_NAME;
+    }
+    return trimmed;
   }
 
   private String parentPath(String path, ProvisioningTargetOs targetOs) {
@@ -645,7 +825,8 @@ public class ProvisioningJobService {
   }
 
   private String resolveLatestReleaseClientDownloadUrl(ProvisioningTargetOs targetOs) {
-    if (!StringUtils.hasText(latestReleaseApiUrl)) {
+    String resolvedLatestReleaseApiUrl = configuredLatestReleaseApiUrl();
+    if (!StringUtils.hasText(resolvedLatestReleaseApiUrl)) {
       throw new ProvisioningException(
           "clientDownloadUrl is not provided and latest release API is not configured. "
               + "Set provisioning.client.download.latest-release-api-url");
@@ -653,12 +834,13 @@ public class ProvisioningJobService {
 
     try {
       HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-          .uri(URI.create(latestReleaseApiUrl.trim()))
+          .uri(URI.create(resolvedLatestReleaseApiUrl))
           .timeout(Duration.ofSeconds(LATEST_RELEASE_HTTP_TIMEOUT_SEC))
           .header("Accept", "application/json")
           .GET();
-      if (StringUtils.hasText(latestReleasePrivateToken)) {
-        requestBuilder.header("PRIVATE-TOKEN", latestReleasePrivateToken.trim());
+      String resolvedPrivateToken = configuredLatestReleasePrivateToken();
+      if (StringUtils.hasText(resolvedPrivateToken)) {
+        requestBuilder.header("PRIVATE-TOKEN", resolvedPrivateToken);
       }
 
       HttpResponse<String> response = httpClient.send(
@@ -684,11 +866,11 @@ public class ProvisioningJobService {
 
   private String findClientAssetUrl(JsonNode releaseJson, ProvisioningTargetOs targetOs) {
     String targetAssetName = targetOs == ProvisioningTargetOs.WINDOWS
-        ? latestReleaseWindowsAssetName
-        : latestReleaseLinuxAssetName;
+        ? configuredLatestReleaseWindowsAssetName()
+        : configuredLatestReleaseLinuxAssetName();
     String targetFileName = targetOs == ProvisioningTargetOs.WINDOWS
-        ? latestReleaseWindowsFileName
-        : latestReleaseLinuxFileName;
+        ? configuredLatestReleaseWindowsFileName()
+        : configuredLatestReleaseLinuxFileName();
 
     JsonNode links = releaseJson.path("assets").path("links");
     if (!links.isArray()) {
@@ -736,7 +918,12 @@ public class ProvisioningJobService {
     if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
       return trimmed;
     }
-    URI baseUri = URI.create(latestReleaseApiUrl.trim());
+    String resolvedLatestReleaseApiUrl = configuredLatestReleaseApiUrl();
+    if (!StringUtils.hasText(resolvedLatestReleaseApiUrl)) {
+      throw new ProvisioningException(
+          "Relative release asset URL cannot be resolved because latest release API URL is empty");
+    }
+    URI baseUri = URI.create(resolvedLatestReleaseApiUrl);
     return baseUri.resolve(trimmed).toString();
   }
 
@@ -828,6 +1015,63 @@ public class ProvisioningJobService {
       return DEFAULT_WINDOWS_CONFIG_PATH;
     }
     return DEFAULT_LINUX_CONFIG_PATH;
+  }
+
+  private String configuredLatestReleaseApiUrl() {
+    return configuredProperty(
+        latestReleaseApiUrl,
+        "provisioning.client.download.latest-release-api-url",
+        "PROVISIONING_CLIENT_LATEST_RELEASE_API_URL");
+  }
+
+  private String configuredLatestReleasePrivateToken() {
+    return configuredProperty(
+        latestReleasePrivateToken,
+        "provisioning.client.download.private-token",
+        "PROVISIONING_CLIENT_RELEASE_PRIVATE_TOKEN");
+  }
+
+  private String configuredLatestReleaseLinuxAssetName() {
+    return configuredProperty(
+        latestReleaseLinuxAssetName,
+        "provisioning.client.download.asset-name-linux",
+        "PROVISIONING_CLIENT_RELEASE_ASSET_LINUX");
+  }
+
+  private String configuredLatestReleaseWindowsAssetName() {
+    return configuredProperty(
+        latestReleaseWindowsAssetName,
+        "provisioning.client.download.asset-name-windows",
+        "PROVISIONING_CLIENT_RELEASE_ASSET_WINDOWS");
+  }
+
+  private String configuredLatestReleaseLinuxFileName() {
+    return configuredProperty(
+        latestReleaseLinuxFileName,
+        "provisioning.client.download.file-name-linux",
+        "PROVISIONING_CLIENT_RELEASE_FILE_LINUX");
+  }
+
+  private String configuredLatestReleaseWindowsFileName() {
+    return configuredProperty(
+        latestReleaseWindowsFileName,
+        "provisioning.client.download.file-name-windows",
+        "PROVISIONING_CLIENT_RELEASE_FILE_WINDOWS");
+  }
+
+  private String configuredProperty(String injectedValue, String propertyName, String envName) {
+    if (StringUtils.hasText(injectedValue)) {
+      return injectedValue.trim();
+    }
+    String propertyValue = environment.getProperty(propertyName);
+    if (StringUtils.hasText(propertyValue)) {
+      return propertyValue.trim();
+    }
+    String envValue = environment.getProperty(envName);
+    if (StringUtils.hasText(envValue)) {
+      return envValue.trim();
+    }
+    return null;
   }
 
   private void appendLog(StringBuilder logBuilder, String text) {

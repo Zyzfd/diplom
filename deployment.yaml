@@ -11,6 +11,15 @@ metadata:
 data:
   .dockerconfigjson: ewogICJhdXRocyI6IHsKICAgICJyZWdpc3RyeS56eXpmLnNwYWNlIjogewogICAgICAiYXV0aCI6ICJjbTl2ZERvMWFVRndlbUpCYkZZd1FtNW1jblphUlVaV1NqaEpiRzlsZEdSa1FYSXpVMnN4YlZkSFpHOWFSekV6UkVKaFFXSlNlVEJyYm5jM1dWVnBVMFZGVFhWViIKICAgIH0KICB9Cn0K
 type: kubernetes.io/dockerconfigjson
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: remote-desktop-config
+  namespace: diplom
+type: Opaque
+stringData:
+  REMOTE_DESKTOP_JSON_SECRET_KEY: 00112233445566778899aabbccddeeff
 
 
 ## SERVER
@@ -62,6 +71,13 @@ spec:
               value: 'false'
             - name: PROVISIONING_CLIENT_LATEST_RELEASE_API_URL
               value: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
+            - name: REMOTE_DESKTOP_ENABLED
+              value: 'true'
+            - name: REMOTE_DESKTOP_JSON_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: remote-desktop-config
+                  key: REMOTE_DESKTOP_JSON_SECRET_KEY
           image: registry.zyzf.space/main/diplom:server-latest
           imagePullPolicy: Always
           ports:
@@ -120,7 +136,7 @@ metadata:
   name: server
   namespace: diplom
 spec:
-  ingressClassName: nginx
+  ingressClassName: haproxy
   rules:
     - host: api.remote-administration.zyzf.space
       http:
@@ -168,6 +184,8 @@ spec:
           env:
             - name: VITE_API_URL
               value: https://api.remote-administration.zyzf.space
+            - name: GUACAMOLE_PROXY_URL
+              value: http://guacamole-http:8080/guacamole/
           image: registry.zyzf.space/main/diplom:frontend-latest
           imagePullPolicy: Always
           ports:
@@ -223,7 +241,7 @@ metadata:
   name: frontend
   namespace: diplom
 spec:
-  ingressClassName: nginx
+  ingressClassName: haproxy
   rules:
     - host: remote-administration.zyzf.space
       http:
@@ -239,6 +257,121 @@ spec:
     - hosts:
         - remote-administration.zyzf.space
       secretName: remote-administration-zyzf-space-secret
+## GUACAMOLE
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: guacd
+  namespace: diplom
+spec:
+  replicas: 1
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: guacd
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: guacd
+    spec:
+      containers:
+        - name: guacd
+          resources:
+            requests:
+              cpu: '50m'
+              memory: '64Mi'
+            limits:
+              cpu: '300m'
+              memory: '256Mi'
+          image: harbor.zyzf.space/dockerhub/guacamole/guacd:1.6.0
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 4822
+              name: guacd
+              protocol: TCP
+      imagePullSecrets:
+        - name: regcred
+      restartPolicy: Always
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: guacd
+  namespace: diplom
+spec:
+  ports:
+    - name: guacd
+      port: 4822
+      protocol: TCP
+      targetPort: guacd
+  selector:
+    app.kubernetes.io/name: guacd
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: guacamole
+  namespace: diplom
+spec:
+  replicas: 1
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: guacamole
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: guacamole
+    spec:
+      containers:
+        - name: guacamole
+          resources:
+            requests:
+              cpu: '100m'
+              memory: '256Mi'
+            limits:
+              cpu: '500m'
+              memory: '768Mi'
+          env:
+            - name: GUACD_HOSTNAME
+              value: guacd
+            - name: JSON_ENABLED
+              value: 'true'
+            - name: JSON_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: remote-desktop-config
+                  key: REMOTE_DESKTOP_JSON_SECRET_KEY
+          image: harbor.zyzf.space/dockerhub/guacamole/guacamole:1.6.0
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+              name: http
+              protocol: TCP
+      imagePullSecrets:
+        - name: regcred
+      restartPolicy: Always
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: guacamole-http
+  namespace: diplom
+spec:
+  ports:
+    - name: http
+      port: 8080
+      protocol: TCP
+      targetPort: http
+  selector:
+    app.kubernetes.io/name: guacamole
+  type: ClusterIP
 ## MachineClient
 ---
 apiVersion: apps/v1

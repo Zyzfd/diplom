@@ -18,6 +18,9 @@
         <button class="btn" @click="sendCommand('update')">Обновить систему</button>
         <button class="btn secondary" @click="sendCommand('reboot')">Перезагрузить</button>
         <button class="btn secondary" @click="wake">Включить (WOL)</button>
+        <button class="btn secondary" :disabled="remoteSaving || !canOpenRemoteDesktop" @click="openRemoteDesktop">
+          {{ openRemoteDesktopLabel }}
+        </button>
         <button class="btn destructive" @click="sendCommand('poweroff')">Выключить</button>
         <button class="btn destructive ghost-danger" :disabled="deleteLoading" @click="removePc">
           {{ deleteLoading ? 'Удаление...' : 'Удалить ПК' }}
@@ -40,6 +43,102 @@
       <p v-if="commandResult" class="result-label">Результат:</p>
       <code v-if="commandResult" class="pre">{{ commandResult }}</code>
     </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head remote-head">
+      <div>
+        <div class="overline">Удаленный доступ</div>
+        <h2>{{ remoteProtocolLabel }} через браузер</h2>
+        <p class="remote-copy">
+          Доступ открывается через Guacamole. Можно использовать VNC, RDP или SSH в зависимости от
+          выбранного профиля.
+        </p>
+      </div>
+      <span class="chip">{{ remoteProtocolLabel }}</span>
+    </div>
+
+    <form class="remote-grid" @submit.prevent="saveRemoteSettings">
+      <label class="toggle-card full-span">
+        <input v-model="remoteForm.enabled" type="checkbox" />
+        <span>
+          <strong>Включить удаленный доступ</strong>
+          <small>Профиль подключения будет доступен из веб-интерфейса.</small>
+        </span>
+      </label>
+
+      <div class="field">
+        <label>Host</label>
+        <input v-model.trim="remoteForm.host" :placeholder="pc?.ip || 'IP ПК'" />
+      </div>
+
+      <div class="field">
+        <label>Port</label>
+        <input v-model.number="remoteForm.port" type="number" min="1" max="65535" />
+      </div>
+
+      <div class="field">
+        <label>Protocol</label>
+        <select v-model="remoteForm.protocol">
+          <option v-for="option in availableProtocols" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </option>
+        </select>
+      </div>
+
+      <div v-if="requiresUsername" class="field">
+        <label>Username</label>
+        <input
+          v-model.trim="remoteForm.username"
+          :placeholder="isRdp ? 'Например: Administrator' : 'Например: root'"
+        />
+      </div>
+
+      <div v-if="isRdp" class="field">
+        <label>Domain (optional)</label>
+        <input v-model.trim="remoteForm.domain" placeholder="WORKGROUP" />
+      </div>
+
+      <div class="field">
+        <label>{{ isVnc ? 'Password' : 'Password / SSH password' }}</label>
+        <input
+          v-model="remoteForm.password"
+          type="password"
+          autocomplete="new-password"
+          :placeholder="remoteSettings?.hasPassword ? 'Оставьте пустым, чтобы не менять' : 'Введите пароль'"
+        />
+      </div>
+
+      <label v-if="isVnc" class="toggle-card">
+        <input v-model="remoteForm.readOnly" type="checkbox" />
+        <span>
+          <strong>Read only</strong>
+          <small>Запретить ввод сессии VNC из браузера.</small>
+        </span>
+      </label>
+
+      <label v-if="remoteSettings?.hasPassword" class="toggle-card">
+        <input v-model="remoteForm.clearPassword" type="checkbox" />
+        <span>
+          <strong>Сбросить сохраненный пароль</strong>
+          <small>Если включено и новое значение пустое, пароль будет удален.</small>
+        </span>
+      </label>
+
+      <div class="remote-meta full-span">
+        <span>Effective host: <strong>{{ remoteSettings?.resolvedHost || pc?.ip || '-' }}</strong></span>
+        <span>Password: <strong>{{ remoteSettings?.hasPassword ? 'saved' : 'not set' }}</strong></span>
+      </div>
+
+      <div class="actions full-span">
+        <button class="btn" type="submit" :disabled="remoteSaving">
+          {{ remoteSaving ? 'Сохраняю...' : 'Сохранить настройки' }}
+        </button>
+        <button class="btn secondary" type="button" :disabled="remoteSaving || !canOpenRemoteDesktop" @click="openRemoteDesktop">
+          {{ openRemoteDesktopLabel }}
+        </button>
+      </div>
+    </form>
   </div>
 
   <div class="card">
@@ -80,10 +179,17 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import StatusPill from '@/components/StatusPill.vue';
-import { deletePc, fetchPc, fetchPrograms, wakePc } from '@/api/pcs';
+import {
+  deletePc,
+  fetchPc,
+  fetchPrograms,
+  fetchRemoteDesktopSettings,
+  updateRemoteDesktopSettings,
+  wakePc
+} from '@/api/pcs';
 import { runCommand, runCustomCommand } from '@/api/commands';
 import { useAuthStore } from '@/stores/auth';
 
@@ -100,8 +206,99 @@ const customCommand = ref('');
 const commandResult = ref('');
 const error = ref('');
 const deleteLoading = ref(false);
+const remoteSettings = ref(null);
+const remoteSaving = ref(false);
+
+const remoteForm = reactive({
+  enabled: false,
+  protocol: 'VNC',
+  host: '',
+  port: 5900,
+  username: '',
+  domain: '',
+  password: '',
+  readOnly: false,
+  clearPassword: false
+});
 
 const pcId = () => Number(route.params.id);
+
+const selectedProtocol = computed(() => remoteForm.protocol || remoteSettings.value?.protocol || 'VNC');
+const remoteProtocolLabel = computed(() => {
+  if (selectedProtocol.value === 'RDP') return 'RDP';
+  if (selectedProtocol.value === 'SSH') return 'SSH';
+  return 'VNC';
+});
+const canOpenRemoteDesktop = computed(() =>
+  Boolean(remoteSettings.value?.enabled || remoteForm.enabled)
+);
+const openRemoteDesktopLabel = computed(() =>
+  remoteFormDirty.value ? `Сохранить и открыть ${remoteProtocolLabel.value}` : `Открыть ${remoteProtocolLabel.value}`
+);
+
+const isRdp = computed(() => selectedProtocol.value === 'RDP');
+const isVnc = computed(() => selectedProtocol.value === 'VNC');
+const isSsh = computed(() => selectedProtocol.value === 'SSH');
+const requiresUsername = computed(() => isRdp.value || isSsh.value);
+const availableProtocols = computed(() => {
+  const os = (pc.value?.os || '').toLowerCase();
+  if (os.includes('windows')) {
+    return [
+      { value: 'RDP', label: 'RDP' },
+      { value: 'SSH', label: 'SSH' }
+    ];
+  }
+  return [
+    { value: 'VNC', label: 'VNC' },
+    { value: 'SSH', label: 'SSH' }
+  ];
+});
+
+const normalizeValue = (value) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const normalized = String(value).trim();
+  return normalized ? normalized : null;
+};
+
+const remoteFormDirty = computed(() => {
+  const settings = remoteSettings.value;
+  if (!settings) {
+    return false;
+  }
+
+  const currentProtocol = selectedProtocol.value;
+  const currentPort = Number(remoteForm.port);
+
+  return (
+    Boolean(remoteForm.enabled) !== Boolean(settings.enabled)
+    || currentProtocol !== (settings.protocol || 'VNC')
+    || normalizeValue(remoteForm.host) !== normalizeValue(settings.host)
+    || currentPort !== Number(settings.port)
+    || normalizeValue(requiresUsername.value ? remoteForm.username : null)
+      !== normalizeValue(settings.username)
+    || normalizeValue(isRdp.value ? remoteForm.domain : null)
+      !== normalizeValue(settings.domain)
+    || (isVnc.value ? Boolean(remoteForm.readOnly) : false) !== Boolean(settings.readOnly)
+    || Boolean(remoteForm.password)
+    || Boolean(remoteForm.clearPassword)
+  );
+});
+
+const applyRemoteSettings = (settings) => {
+  remoteSettings.value = settings;
+  remoteForm.enabled = Boolean(settings?.enabled);
+  remoteForm.protocol = settings?.protocol || 'VNC';
+  remoteForm.host = settings?.host || '';
+  remoteForm.port =
+    settings?.port || (settings?.protocol === 'RDP' ? 3389 : settings?.protocol === 'SSH' ? 22 : 5900);
+  remoteForm.username = settings?.username || '';
+  remoteForm.domain = settings?.domain || '';
+  remoteForm.password = '';
+  remoteForm.readOnly = Boolean(settings?.readOnly);
+  remoteForm.clearPassword = false;
+};
 
 const loadPc = async () => {
   error.value = '';
@@ -109,6 +306,16 @@ const loadPc = async () => {
     pc.value = await fetchPc(pcId());
   } catch (e) {
     error.value = e.message || 'Не удалось загрузить ПК';
+  }
+};
+
+const loadRemoteSettings = async () => {
+  error.value = '';
+  try {
+    const settings = await fetchRemoteDesktopSettings(pcId());
+    applyRemoteSettings(settings);
+  } catch (e) {
+    error.value = e.message || 'Не удалось загрузить настройки удаленного доступа';
   }
 };
 
@@ -148,6 +355,43 @@ const sendCustom = async () => {
   }
 };
 
+const saveRemoteSettings = async () => {
+  error.value = '';
+  remoteSaving.value = true;
+  try {
+    const settings = await updateRemoteDesktopSettings(pcId(), {
+      enabled: Boolean(remoteForm.enabled),
+      protocol: remoteForm.protocol,
+      host: remoteForm.host || null,
+      port: Number(remoteForm.port),
+      username: requiresUsername.value ? remoteForm.username || null : null,
+      domain: isRdp.value ? remoteForm.domain || null : null,
+      password: remoteForm.password || null,
+      readOnly: isVnc.value ? Boolean(remoteForm.readOnly) : false,
+      clearPassword: Boolean(remoteForm.clearPassword)
+    });
+    applyRemoteSettings(settings);
+    return settings;
+  } catch (e) {
+    error.value = e.message || 'Не удалось сохранить настройки удаленного доступа';
+    return null;
+  } finally {
+    remoteSaving.value = false;
+  }
+};
+
+const openRemoteDesktop = async () => {
+  if (remoteSaving.value) return;
+  if (remoteFormDirty.value) {
+    const savedSettings = await saveRemoteSettings();
+    if (!savedSettings) {
+      return;
+    }
+  }
+  if (!remoteSettings.value?.enabled) return;
+  router.push({ name: 'computer-remote-desktop', params: { id: pcId() } });
+};
+
 const formatResult = (payload) => {
   if (!payload) return '';
   const replaceNewlines = (val) =>
@@ -163,17 +407,6 @@ const formatResult = (payload) => {
     return replaceNewlines(payload.toString ? payload.toString() : String(payload));
   }
 };
-
-onMounted(async () => {
-  await loadPc();
-});
-
-watch(() => route.params.id, async () => {
-  await loadPc();
-  programs.value = [];
-  programsLoaded.value = false;
-  showPrograms.value = false;
-});
 
 const togglePrograms = async () => {
   if (showPrograms.value) {
@@ -211,10 +444,40 @@ const removePc = async () => {
     deleteLoading.value = false;
   }
 };
+
+onMounted(async () => {
+  await Promise.all([loadPc(), loadRemoteSettings()]);
+});
+
+watch(
+  () => remoteForm.protocol,
+  (protocol) => {
+    if (protocol === 'RDP') {
+      remoteForm.port = 3389;
+      return;
+    }
+    if (protocol === 'SSH') {
+      remoteForm.port = 22;
+      remoteForm.domain = '';
+      remoteForm.readOnly = false;
+      return;
+    }
+    remoteForm.port = 5900;
+    remoteForm.username = '';
+    remoteForm.domain = '';
+  }
+);
+
+watch(() => route.params.id, async () => {
+  programs.value = [];
+  programsLoaded.value = false;
+  showPrograms.value = false;
+  await Promise.all([loadPc(), loadRemoteSettings()]);
+});
 </script>
 
 <style scoped>
-.card-head { display: flex; align-items: center; justify-content: space-between; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .overline { color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em; }
 .info-list { display: grid; gap: 10px; margin: 14px 0; }
 .info-list div { display: flex; justify-content: space-between; gap: 12px; }
@@ -227,5 +490,51 @@ const removePc = async () => {
   background: rgba(255, 107, 107, 0.1);
   color: var(--danger);
   border: 1px solid rgba(255, 107, 107, 0.4);
+}
+.remote-head {
+  align-items: flex-start;
+}
+.remote-copy {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.remote-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.full-span {
+  grid-column: 1 / -1;
+}
+.toggle-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.toggle-card input {
+  width: auto;
+  margin-top: 2px;
+}
+.toggle-card strong {
+  display: block;
+  font-size: 14px;
+}
+.toggle-card small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.remote-meta {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
 }
 </style>
