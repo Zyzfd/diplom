@@ -30,20 +30,23 @@ class MintPc(AbstractPc):
         self._placeCommand = "pwd"
 
         self.__Name_Pc = conf.ParseName()
-
-        self.__ip = self.run_command(
-            "ip --brief address show enp0s3 | awk '{print $3}' | cut -d'/' -f1"
+        adapter = conf.ParseAdapter()
+        cidr = self.run_command(
+            "ip -o -4 addr show %s | awk '{print $4}' | head -n1" % adapter
         ).rstrip()
+
+        self.__ip = cidr.split("/")[0] if cidr else ""
+        self.__broadcast_ip = self.calculate_broadcast_from_cidr(cidr)
 
         checkIp = re.search(
             r"\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}", self.__ip.replace(".", "-")
         )
         if checkIp is None:
-            print(f"Check network adapter:{conf.ParseAdapter()} !!!")
+            print(f"Check network adapter:{adapter} !!!")
             raise SystemExit(1)
 
         self.__mac_Address = self.run_command(
-            "ifconfig -a | grep ether | gawk '{print $2}'"
+            "ip a show %s | grep ether | awk '{print $2}'" % adapter
         ).rstrip()
 
         self.__os = (
@@ -83,4 +86,5 @@ class MintPc(AbstractPc):
             "mac": self.__mac_Address,
             "os": self.__os,
             "pcGroup": self.__group,
+            "broadcastIp": self.__broadcast_ip,
         }

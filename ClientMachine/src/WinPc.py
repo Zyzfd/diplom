@@ -1,4 +1,5 @@
 import re
+import ipaddress
 try:
     import winreg
 except ImportError:
@@ -50,22 +51,30 @@ class WinPc(AbstractPc):
         self.__Name_Pc = conf.ParseName()
 
         adapter = conf.ParseAdapter()
-        result = self.run_powershell(
+        cidr_result = self.run_powershell(
             "$ErrorActionPreference='SilentlyContinue'; "
-            "$ip = Get-NetIPAddress -InterfaceAlias '%s' -AddressFamily IPv4 | "
+            "$entry = Get-NetIPAddress -InterfaceAlias '%s' -AddressFamily IPv4 | "
             "Where-Object { $_.IPAddress -notlike '169.254.*' } | "
-            "Select-Object -First 1 -ExpandProperty IPAddress; "
-            "if ($ip) { Write-Output $ip }"
+            "Select-Object -First 1; "
+            "if ($entry) { Write-Output ($entry.IPAddress + '/' + $entry.PrefixLength) }"
             % adapter.replace("'", "''")
         ).rstrip()
+        self.__ip = cidr_result.split("/")[0] if cidr_result else ""
+        self.__broadcast_ip = None
+        try:
+            if cidr_result:
+                self.__broadcast_ip = str(
+                    ipaddress.ip_interface(cidr_result).network.broadcast_address
+                )
+        except ValueError:
+            self.__broadcast_ip = None
+
         checkIp = re.search(
-            r"\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}", result.replace(".", "-")
+            r"\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}", self.__ip.replace(".", "-")
         )
         if checkIp is None:
             print(f"Check network adapter:{adapter} !!!")
             raise SystemExit(1)
-
-        self.__ip = result
 
         mac_result = self.run_powershell(
             "$ErrorActionPreference='SilentlyContinue'; "
@@ -118,4 +127,5 @@ class WinPc(AbstractPc):
             "mac": self.__mac_Address,
             "os": self.__os,
             "pcGroup": self.__group,
+            "broadcastIp": self.__broadcast_ip,
         }

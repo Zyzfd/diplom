@@ -30,21 +30,23 @@ class DebianPc(AbstractPc):
         self._start_path = "/etc/"
 
         self.__Name_Pc = conf.ParseName()
-
-        self.__ip = self.run_command(
-            "ip --brief address show %s | awk '{print $3}' | cut -d'/' -f1"
-            % conf.ParseAdapter()
+        adapter = conf.ParseAdapter()
+        cidr = self.run_command(
+            "ip -o -4 addr show %s | awk '{print $4}' | head -n1" % adapter
         ).rstrip()
+
+        self.__ip = cidr.split("/")[0] if cidr else ""
+        self.__broadcast_ip = self.calculate_broadcast_from_cidr(cidr)
 
         checkIp = re.search(
             r"\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}", self.__ip.replace(".", "-")
         )
         if checkIp is None:
-            print(f"Check network adapter:{conf.ParseAdapter()} !!!")
+            print(f"Check network adapter:{adapter} !!!")
             raise SystemExit(1)
 
         self.__mac_Address = self.run_command(
-            "ip a show %s | grep ether | awk '{print $2}'" % conf.ParseAdapter()
+            "ip a show %s | grep ether | awk '{print $2}'" % adapter
         ).rstrip()
 
         self.__os = self.run_command("lsb_release -d | awk '{print $2,$4}'").rstrip()
@@ -79,4 +81,5 @@ class DebianPc(AbstractPc):
             "mac": self.__mac_Address,
             "os": self.__os,
             "pcGroup": self.__group,
+            "broadcastIp": self.__broadcast_ip,
         }

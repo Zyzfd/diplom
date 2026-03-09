@@ -271,34 +271,11 @@ public class ProvisioningJobService {
     runCommand(job, credential, credentialSecret, downloadClient,
         "Download client binary", logBuilder);
 
-    String execCommand = "\"" + job.getClientInstallPath() + "\" --config \""
-        + job.getConfigPath() + "\"";
-    String serviceUnit = "[Unit]\n"
-        + "Description=ClientMachine agent\n"
-        + "After=network-online.target\n"
-        + "Wants=network-online.target\n\n"
-        + "[Service]\n"
-        + "Type=simple\n"
-        + "Restart=always\n"
-        + "RestartSec=5\n"
-        + "ExecStart=/bin/bash -lc '"
-        + escapeForSingleQuotedShell(execCommand)
-        + "'\n\n"
-        + "[Install]\n"
-        + "WantedBy=multi-user.target\n";
-    String encodedServiceUnit = Base64.getEncoder()
-        .encodeToString(serviceUnit.getBytes(StandardCharsets.UTF_8));
     String installService = wrapLinuxCommand(
-        "echo \"" + encodedServiceUnit + "\" | base64 -d > \"/etc/systemd/system/"
-            + escapeForDoubleQuotedShell(job.getServiceName()) + ".service\""
-            + " && systemctl daemon-reload"
-            + " && systemctl enable \""
-            + escapeForDoubleQuotedShell(job.getServiceName()) + ".service\""
-            + " && systemctl start \""
-            + escapeForDoubleQuotedShell(job.getServiceName()) + ".service\"",
+        buildLinuxServiceInstallCommand(job),
         job.getUseSudo(), sudoPassword);
     runCommand(job, credential, credentialSecret, installService,
-        "Install, enable and start systemd service", logBuilder);
+        "Install, enable and start Linux service", logBuilder);
 
     appendLog(logBuilder, "Linux provisioning finished");
   }
@@ -387,6 +364,61 @@ public class ProvisioningJobService {
     script.append("Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null\n");
     script.append("Start-ScheduledTask -TaskName $taskName\n");
     return script.toString();
+  }
+
+  String buildLinuxServiceInstallCommand(ProvisioningJob job) {
+    String systemdUnit = buildSystemdServiceUnit(job);
+    String encodedSystemdUnit = Base64.getEncoder()
+        .encodeToString(systemdUnit.getBytes(StandardCharsets.UTF_8));
+    String openRcScript = buildOpenRcServiceScript(job);
+    String encodedOpenRcScript = Base64.getEncoder()
+        .encodeToString(openRcScript.getBytes(StandardCharsets.UTF_8));
+    String serviceName = escapeForDoubleQuotedShell(job.getServiceName());
+
+    return "if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then "
+        + "echo \"" + encodedSystemdUnit + "\" | base64 -d > \"/etc/systemd/system/"
+        + serviceName + ".service\""
+        + " && systemctl daemon-reload"
+        + " && systemctl enable \"" + serviceName + ".service\""
+        + " && systemctl start \"" + serviceName + ".service\""
+        + "; elif command -v rc-update >/dev/null 2>&1 && [ -x /sbin/openrc-run ]; then "
+        + "echo \"" + encodedOpenRcScript + "\" | base64 -d > \"/etc/init.d/" + serviceName + "\""
+        + " && chmod +x \"/etc/init.d/" + serviceName + "\""
+        + " && (rc-update add \"" + serviceName + "\" default >/dev/null 2>&1 || true)"
+        + " && (rc-service \"" + serviceName + "\" restart >/dev/null 2>&1"
+        + " || rc-service \"" + serviceName + "\" start)"
+        + "; else echo 'Unsupported init system: systemd/openrc not found' >&2; exit 1; fi";
+  }
+
+  private String buildSystemdServiceUnit(ProvisioningJob job) {
+    String execCommand = "\"" + job.getClientInstallPath() + "\" --config \""
+        + job.getConfigPath() + "\"";
+    return "[Unit]\n"
+        + "Description=ClientMachine agent\n"
+        + "After=network-online.target\n"
+        + "Wants=network-online.target\n\n"
+        + "[Service]\n"
+        + "Type=simple\n"
+        + "Restart=always\n"
+        + "RestartSec=5\n"
+        + "ExecStart=/bin/bash -lc '"
+        + escapeForSingleQuotedShell(execCommand)
+        + "'\n\n"
+        + "[Install]\n"
+        + "WantedBy=multi-user.target\n";
+  }
+
+  private String buildOpenRcServiceScript(ProvisioningJob job) {
+    return "#!/sbin/openrc-run\n"
+        + "description=\"ClientMachine agent\"\n"
+        + "command=\"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\"\n"
+        + "command_args=\"--config "
+        + escapeForDoubleQuotedShell(job.getConfigPath()) + "\"\n"
+        + "command_background=true\n"
+        + "pidfile=\"/run/" + escapeForDoubleQuotedShell(job.getServiceName()) + ".pid\"\n\n"
+        + "depend() {\n"
+        + "    need net\n"
+        + "}\n";
   }
 
   private void resolveRuntimeClientSettings(ProvisioningJob job,
