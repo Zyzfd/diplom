@@ -261,12 +261,8 @@ public class ProvisioningJobService {
     runCommand(job, credential, credentialSecret, writeConfig,
         "Write conf.json", logBuilder);
 
-    String installDir = parentPath(job.getClientInstallPath(), ProvisioningTargetOs.LINUX);
     String downloadClient = wrapLinuxCommand(
-        "mkdir -p \"" + escapeForDoubleQuotedShell(installDir) + "\""
-            + " && curl -fsSL \"" + escapeForDoubleQuotedShell(job.getClientDownloadUrl())
-            + "\" -o \"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\""
-            + " && chmod +x \"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\"",
+        buildLinuxClientDownloadCommand(job),
         job.getUseSudo(), sudoPassword);
     runCommand(job, credential, credentialSecret, downloadClient,
         "Download client binary", logBuilder);
@@ -365,6 +361,21 @@ public class ProvisioningJobService {
     script.append("Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null\n");
     script.append("Start-ScheduledTask -TaskName $taskName\n");
     return script.toString();
+  }
+
+  String buildLinuxClientDownloadCommand(ProvisioningJob job) {
+    String installDir = parentPath(job.getClientInstallPath(), ProvisioningTargetOs.LINUX);
+    String installPath = escapeForDoubleQuotedShell(job.getClientInstallPath());
+    return "mkdir -p \"" + escapeForDoubleQuotedShell(installDir) + "\""
+        + " && curl -fsSL \"" + escapeForDoubleQuotedShell(job.getClientDownloadUrl())
+        + "\" -o \"" + installPath + "\""
+        + " && header=$(od -An -tx1 -N4 \"" + installPath + "\" | tr -d '[:space:]')"
+        + " && if [ \"$header\" != \"7f454c46\" ]; then "
+        + "echo 'Downloaded file is not a Linux ELF binary:' >&2; "
+        + "head -n 5 \"" + installPath + "\" >&2; "
+        + "exit 1; "
+        + "fi"
+        + " && chmod +x \"" + installPath + "\"";
   }
 
   String buildLinuxServiceInstallCommand(ProvisioningJob job) {
@@ -916,7 +927,7 @@ public class ProvisioningJobService {
       String name = link.path("name").asText("");
       String url = link.path("url").asText("");
       String directAssetUrl = link.path("direct_asset_url").asText("");
-      String candidateUrl = StringUtils.hasText(directAssetUrl) ? directAssetUrl : url;
+      String candidateUrl = StringUtils.hasText(url) ? url : directAssetUrl;
       if (!StringUtils.hasText(candidateUrl)) {
         continue;
       }
