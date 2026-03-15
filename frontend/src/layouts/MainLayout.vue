@@ -83,6 +83,7 @@ const shellStyle = computed(() => ({
   position: relative;
   width: 100%;
   margin: 0;
+  display: block;
   min-height: 100vh;
 }
 .side {
@@ -161,10 +162,10 @@ nav {
 .content {
   margin-left: var(--sidebar-width, 280px);
   padding: 26px 32px 36px;
-  width: calc(100% - var(--sidebar-width, 280px));
+  width: auto;
   min-width: 0;
   min-height: 100vh;
-  transition: margin-left 180ms ease, width 180ms ease;
+  transition: margin-left 180ms ease;
 }
 .top {
   display: flex;
@@ -191,9 +192,7 @@ nav {
 
 @media (max-width: 960px) {
   .app-shell {
-    display: grid;
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    display: block;
   }
   .side {
     position: sticky;
@@ -229,7 +228,7 @@ nav {
   .ghost { display: none; }
   .content {
     margin-left: 0;
-    width: 100%;
+    width: auto;
     min-height: auto;
     padding: 18px 14px 26px;
   }

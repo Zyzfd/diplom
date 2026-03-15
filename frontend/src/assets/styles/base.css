@@ -51,9 +51,8 @@ button {
 }
 
 .app-shell {
-  display: grid;
-  grid-template-columns: var(--sidebar-width, 280px) minmax(0, 1fr);
   min-height: 100vh;
+  width: 100%;
 }
 
 .app-panel {
@@ -197,14 +196,7 @@ code.pre {
   margin-top: -6px;
 }
 
-@media (max-width: 960px) {
-  .app-shell { grid-template-columns: 1fr; }
-  .side { position: sticky; top: 0; z-index: 9; flex-direction: row; align-items: center; gap: 8px; }
-  nav { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; }
-}
-
 @media (max-width: 640px) {
-  .content { padding: 16px 12px 24px; }
   .card { padding: 14px; }
   .actions { flex-direction: column; align-items: stretch; }
   .buttons { justify-content: stretch; width: 100%; }
