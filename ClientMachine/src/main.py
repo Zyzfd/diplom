@@ -7,12 +7,18 @@ from CalculatePc import CalculatePc
 from RestApiBackConnection import RestApi
 from JsonConfigure import JsonConfigure
 from WinPc import WinPc
+from client_version import CLIENT_VERSION
 import argparse
 import os
 import sys
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=CLIENT_VERSION,
+    )
     parser.add_argument(
         "--config",
         dest="config_path",

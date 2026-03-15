@@ -83,24 +83,25 @@ const shellStyle = computed(() => ({
   position: relative;
   width: 100%;
   margin: 0;
-  display: grid;
-  grid-template-columns: var(--sidebar-width, 280px) minmax(0, 1fr);
-  align-items: start;
+  min-height: 100vh;
 }
 .side {
+  width: var(--sidebar-width, 280px);
   padding: 20px 18px;
   border-right: 1px solid rgba(255, 255, 255, 0.05);
   background: rgba(6, 8, 12, 0.85);
   backdrop-filter: blur(12px);
-  position: sticky;
+  position: fixed;
+  left: 0;
   top: 0;
-  height: 100vh;
+  bottom: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  transition: width 180ms ease, padding 180ms ease;
+  transition: width 180ms ease, padding 180ms ease, transform 180ms ease;
   min-width: 0;
+  z-index: 20;
 }
 .side.collapsed {
   padding-inline: 14px;
@@ -157,7 +158,14 @@ nav {
   z-index: 1;
 }
 
-.content { padding: 26px 32px 36px; width: 100%; min-width: 0; }
+.content {
+  margin-left: var(--sidebar-width, 280px);
+  padding: 26px 32px 36px;
+  width: calc(100% - var(--sidebar-width, 280px));
+  min-width: 0;
+  min-height: 100vh;
+  transition: margin-left 180ms ease, width 180ms ease;
+}
 .top {
   display: flex;
   align-items: center;
@@ -183,13 +191,17 @@ nav {
 
 @media (max-width: 960px) {
   .app-shell {
+    display: grid;
     grid-template-columns: 1fr;
     grid-template-rows: auto 1fr;
   }
   .side {
     position: sticky;
+    left: auto;
     top: 0;
+    bottom: auto;
     z-index: 9;
+    width: 100%;
     height: auto;
     overflow: visible;
     flex-direction: row;
@@ -215,7 +227,12 @@ nav {
   }
   .brand { flex: 1 1 100%; padding: 0 12px; }
   .ghost { display: none; }
-  .content { padding: 18px 14px 26px; }
+  .content {
+    margin-left: 0;
+    width: 100%;
+    min-height: auto;
+    padding: 18px 14px 26px;
+  }
 }
 
 @media (max-width: 640px) {
