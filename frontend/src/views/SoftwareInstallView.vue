@@ -411,7 +411,16 @@
                   <span class="meta muted">{{ formatDate(job.createdAt) }}</span>
                 </div>
               </div>
-              <span class="badge" :class="statusClass(job.status)">{{ job.status }}</span>
+              <div class="job-actions">
+                <span class="badge" :class="statusClass(job.status)">{{ job.status }}</span>
+                <button
+                  class="btn secondary compact danger-outline"
+                  :disabled="deletingJobId === job.id"
+                  @click.stop="deleteJob(job)"
+                >
+                  {{ deletingJobId === job.id ? 'Удаляю...' : 'Удалить' }}
+                </button>
+              </div>
             </div>
 
             <div class="job-body">
@@ -441,9 +450,18 @@
             <div class="overline">Детали</div>
             <h3>Job #{{ selectedJob.id }}</h3>
           </div>
-          <button class="btn secondary" :disabled="jobDetailLoading" @click="loadSelectedJob">
-            Обновить детали
-          </button>
+          <div class="actions">
+            <button class="btn secondary" :disabled="jobDetailLoading" @click="loadSelectedJob">
+              Обновить детали
+            </button>
+            <button
+              class="btn secondary danger-outline"
+              :disabled="deletingJobId === selectedJob.id"
+              @click="deleteJob(selectedJob)"
+            >
+              {{ deletingJobId === selectedJob.id ? 'Удаляю...' : 'Удалить job' }}
+            </button>
+          </div>
         </div>
 
         <div class="job-detail-grid">
@@ -511,6 +529,7 @@ import {
   createLinuxRepositoryPackage,
   createWingetPackage,
   createWindowsArchivePackage,
+  deleteSoftwareInstallJob,
   fetchSoftwareInstallJob,
   fetchSoftwareInstallJobs,
   fetchSoftwarePackages,
@@ -538,6 +557,7 @@ const archiveConfigLoading = ref(false);
 const wingetLoading = ref(false);
 const linuxLoading = ref(false);
 const installLoading = ref(false);
+const deletingJobId = ref(null);
 
 const packagesError = ref('');
 const jobsError = ref('');
@@ -762,6 +782,11 @@ const loadSelectedJob = async () => {
   try {
     selectedJob.value = await fetchSoftwareInstallJob(selectedJobId.value);
   } catch (e) {
+    if ((e.message || '').includes('Software install job not found')) {
+      selectedJobId.value = null;
+      selectedJob.value = null;
+      return;
+    }
     jobsError.value = e.message || 'Не удалось загрузить детали job';
   } finally {
     jobDetailLoading.value = false;
@@ -783,6 +808,49 @@ const loadJobs = async () => {
     jobsError.value = e.message || 'Не удалось загрузить install job';
   } finally {
     jobsLoading.value = false;
+  }
+};
+
+const deleteJob = async (job, force = false) => {
+  if (!job?.id) return;
+  if (!force) {
+    const confirmed = window.confirm(
+      `Удалить install job #${job.id} (${job.packageName})?`
+    );
+    if (!confirmed) return;
+  }
+  deletingJobId.value = job.id;
+  jobsError.value = '';
+  installSuccess.value = '';
+  try {
+    await deleteSoftwareInstallJob(job.id, force);
+    jobs.value = jobs.value.filter((item) => item.id !== job.id);
+    if (selectedJobId.value === job.id) {
+      selectedJobId.value = jobs.value[0]?.id || null;
+      selectedJob.value = null;
+      if (selectedJobId.value) {
+        await loadSelectedJob();
+      }
+    }
+    installSuccess.value = `Install job #${job.id} удалена`;
+    await loadJobs();
+  } catch (e) {
+    const activeJob = (e?.message || '').includes('Cannot delete active software install job');
+    if (activeJob && !force) {
+      const confirmed = window.confirm(
+        `Job #${job.id} сейчас активна (${job.status}). Остановить выполнение и удалить принудительно?`
+      );
+      if (confirmed) {
+        deletingJobId.value = null;
+        await deleteJob(job, true);
+        return;
+      }
+    }
+    jobsError.value = e.message || 'Не удалось удалить install job';
+  } finally {
+    if (deletingJobId.value === job.id) {
+      deletingJobId.value = null;
+    }
   }
 };
 
@@ -1031,11 +1099,26 @@ onBeforeUnmount(() => {
 .archive-meta,
 .selection-row,
 .inline-actions,
-.package-subline {
+.package-subline,
+.job-actions {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
   align-items: center;
+}
+
+.job-actions {
+  justify-content: flex-end;
+}
+
+.danger-outline {
+  border-color: rgba(255, 107, 107, 0.55);
+  color: #ff8d8d;
+}
+
+.danger-outline:hover:not(:disabled) {
+  border-color: rgba(255, 107, 107, 0.8);
+  background: rgba(255, 107, 107, 0.12);
 }
 
 .package-item,

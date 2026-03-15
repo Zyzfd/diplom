@@ -26,11 +26,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
@@ -46,6 +49,7 @@ public class SoftwareInstallJobService {
   private final RestTemplateBuilder restTemplateBuilder;
   private final ObjectMapper objectMapper;
   private final Executor executor;
+  private final Set<Long> cancelledJobIds = ConcurrentHashMap.newKeySet();
 
   public SoftwareInstallJobService(
       SoftwareInstallJobRepository softwareInstallJobRepository,
@@ -100,7 +104,7 @@ public class SoftwareInstallJobService {
     softwareInstallTargetJobRepository.saveAll(targetJobs);
 
     Long jobId = job.getId();
-    executor.execute(() -> execute(jobId));
+    scheduleExecution(jobId);
     return findById(jobId);
   }
 
@@ -116,16 +120,58 @@ public class SoftwareInstallJobService {
     return toDto(findEntityById(id));
   }
 
+  @Transactional
+  public void delete(Long id) {
+    delete(id, false);
+  }
+
+  @Transactional
+  public void delete(Long id, boolean force) {
+    SoftwareInstallJob job = findEntityById(id);
+    boolean isActive = job.getStatus() == SoftwareInstallStatus.PENDING
+        || job.getStatus() == SoftwareInstallStatus.RUNNING;
+    if (isActive && !force) {
+      throw new SoftwareInstallException(
+          "Cannot delete active software install job #" + id + " with status " + job.getStatus());
+    }
+    if (isActive) {
+      cancelledJobIds.add(id);
+    }
+    softwareInstallJobRepository.delete(job);
+  }
+
   public SoftwareInstallJob findEntityById(Long id) {
     return softwareInstallJobRepository.findById(id)
         .orElseThrow(() -> new SoftwareInstallJobNotFoundException(id));
   }
 
+  void scheduleExecution(Long jobId) {
+    Runnable task = () -> execute(jobId);
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              executor.execute(task);
+            }
+          });
+      return;
+    }
+    executor.execute(task);
+  }
+
   public void execute(Long jobId) {
-    SoftwareInstallJob job = findEntityById(jobId);
+    SoftwareInstallJob job;
+    try {
+      job = findEntityById(jobId);
+    } catch (SoftwareInstallJobNotFoundException e) {
+      cancelledJobIds.remove(jobId);
+      return;
+    }
     StringBuilder logBuilder = new StringBuilder(
         StringUtils.hasText(job.getExecutionLog()) ? job.getExecutionLog() : "");
     try {
+      ensureNotCancelled(jobId, "Software install job cancelled before start");
       job.setStatus(SoftwareInstallStatus.RUNNING);
       job.setStatusMessage("Running");
       job.setStartedAt(new Date());
@@ -134,22 +180,32 @@ public class SoftwareInstallJobService {
 
       List<SoftwareInstallTargetJob> targets = softwareInstallTargetJobRepository.findByJobIdOrderById(jobId);
       for (SoftwareInstallTargetJob target : targets) {
+        ensureNotCancelled(jobId, "Software install job cancelled during execution");
         executeTarget(job, target, logBuilder);
       }
+      ensureNotCancelled(jobId, "Software install job cancelled before finalization");
       updateJobFinalStatus(job, targets, logBuilder);
+    } catch (SoftwareInstallJobCancelledException e) {
+      log.info("Software install job {} cancelled/deleted", jobId);
     } catch (Exception e) {
-      job.setStatus(SoftwareInstallStatus.FAILED);
-      job.setStatusMessage(cut(e.getMessage(), 512));
-      appendLog(logBuilder, "Job failed: " + e.getMessage());
-      log.error("Software install job {} failed", jobId, e);
+      if (!isCancelledOrDeleted(jobId)) {
+        job.setStatus(SoftwareInstallStatus.FAILED);
+        job.setStatusMessage(cut(e.getMessage(), 512));
+        appendLog(logBuilder, "Job failed: " + e.getMessage());
+        log.error("Software install job {} failed", jobId, e);
+      }
     } finally {
-      job.setFinishedAt(new Date());
-      save(job, logBuilder);
+      if (!isCancelledOrDeleted(jobId)) {
+        job.setFinishedAt(new Date());
+        save(job, logBuilder);
+      }
+      cancelledJobIds.remove(jobId);
     }
   }
 
   private void executeTarget(SoftwareInstallJob job, SoftwareInstallTargetJob target,
       StringBuilder jobLogBuilder) {
+    ensureNotCancelled(job.getId(), "Software install job cancelled before target execution");
     PC pc = pcService.findById(target.getPc().getId());
     target.setStartedAt(new Date());
     if (!Boolean.TRUE.equals(pc.getAlive())) {
@@ -157,7 +213,7 @@ public class SoftwareInstallJobService {
       target.setStatusMessage("PC is offline");
       target.setFinishedAt(new Date());
       target.setExecutionLog("Skipped because PC is offline");
-      softwareInstallTargetJobRepository.save(target);
+      saveTarget(job.getId(), target);
       appendLog(jobLogBuilder, "PC " + pc.getName() + " skipped: offline");
       return;
     }
@@ -182,7 +238,7 @@ public class SoftwareInstallJobService {
       appendLog(jobLogBuilder, "PC " + pc.getName() + " failed: " + e.getMessage());
     }
     target.setFinishedAt(new Date());
-    softwareInstallTargetJobRepository.save(target);
+    saveTarget(job.getId(), target);
   }
 
   private void updateJobFinalStatus(SoftwareInstallJob job,
@@ -352,8 +408,36 @@ public class SoftwareInstallJobService {
 
   @Transactional
   protected void save(SoftwareInstallJob job, StringBuilder logBuilder) {
+    if (isCancelledOrDeleted(job.getId())) {
+      return;
+    }
     job.setExecutionLog(cut(logBuilder.toString(), 100000));
     softwareInstallJobRepository.save(job);
+  }
+
+  @Transactional
+  protected void saveTarget(Long jobId, SoftwareInstallTargetJob target) {
+    if (isCancelledOrDeleted(jobId)) {
+      return;
+    }
+    softwareInstallTargetJobRepository.save(target);
+  }
+
+  private void ensureNotCancelled(Long jobId, String message) {
+    if (isCancelledOrDeleted(jobId)) {
+      throw new SoftwareInstallJobCancelledException(message);
+    }
+  }
+
+  private boolean jobExists(Long jobId) {
+    return jobId != null && softwareInstallJobRepository.existsById(jobId);
+  }
+
+  private boolean isCancelledOrDeleted(Long jobId) {
+    if (jobId == null) {
+      return false;
+    }
+    return cancelledJobIds.contains(jobId) || !jobExists(jobId);
   }
 
   private String cut(String value, int maxLength) {

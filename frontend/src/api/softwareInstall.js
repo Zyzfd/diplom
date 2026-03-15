@@ -32,3 +32,10 @@ export const fetchSoftwareInstallJob = (jobId) =>
 
 export const startSoftwareInstallJob = (payload) =>
   api.post('/software-install/jobs', payload).then((r) => r.data);
+
+export const deleteSoftwareInstallJob = (jobId, force = false) =>
+  api
+    .delete(`/software-install/jobs/${jobId}`, {
+      params: { force }
+    })
+    .then((r) => r.data);
