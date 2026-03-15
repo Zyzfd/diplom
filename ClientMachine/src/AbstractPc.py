@@ -1,6 +1,7 @@
 import ipaddress
 import os
 import shlex
+import shutil
 import ssl
 import stat
 import subprocess
@@ -94,11 +95,15 @@ class AbstractPc:
             self._schedule_windows_self_update(
                 executable_path, downloaded_path, config_path, service_name
             )
+            return f"Client update scheduled from {download_url}"
         else:
             self._schedule_unix_self_update(
                 executable_path, downloaded_path, config_path, service_name
             )
-        return f"Client update scheduled to version from {download_url}"
+            return (
+                f"Client update scheduled from {download_url}. "
+                "Log: /tmp/clientmachine-self-update.log"
+            )
 
     def _download_update_binary(self, download_url, target_path):
         try:
@@ -143,6 +148,7 @@ class AbstractPc:
         downloaded_path.chmod(downloaded_path.stat().st_mode | stat.S_IXUSR)
         service_name = (service_name or "").strip()
         script_path = Path(tempfile.gettempdir()) / "clientmachine-self-update.sh"
+        log_path = Path(tempfile.gettempdir()) / "clientmachine-self-update.log"
         restart_block = ""
         if service_name:
             quoted_service = shlex.quote(service_name)
@@ -156,16 +162,41 @@ class AbstractPc:
             )
         script = (
             "#!/bin/sh\n"
+            f"exec >>{shlex.quote(str(log_path))} 2>&1\n"
+            "echo \"[$(date -Iseconds)] self-update started\"\n"
             "sleep 2\n"
+            f"echo \"[$(date -Iseconds)] replacing binary {shlex.quote(str(executable_path))}\"\n"
             f"mv -f {shlex.quote(str(downloaded_path))} {shlex.quote(str(executable_path))}\n"
             f"chmod +x {shlex.quote(str(executable_path))}\n"
+            "echo \"[$(date -Iseconds)] binary replaced\"\n"
             f"{restart_block}"
+            "echo \"[$(date -Iseconds)] fallback direct start\"\n"
             f"nohup {shlex.quote(str(executable_path))} --config {shlex.quote(config_path)} "
-            ">/tmp/clientmachine-self-update.log 2>&1 &\n"
+            f">>{shlex.quote(str(log_path))} 2>&1 &\n"
         )
         script_path.write_text(script, encoding="utf-8")
         script_path.chmod(0o700)
         with open(os.devnull, "wb") as devnull:
+            if service_name and self._can_run_systemd_transient_unit():
+                unit_name = self._build_update_unit_name(service_name)
+                try:
+                    subprocess.Popen(
+                        [
+                            "systemd-run",
+                            "--unit",
+                            unit_name,
+                            "--collect",
+                            "--service-type=oneshot",
+                            "/bin/sh",
+                            str(script_path),
+                        ],
+                        stdout=devnull,
+                        stderr=devnull,
+                        start_new_session=True,
+                    )
+                    return
+                except OSError:
+                    pass
             subprocess.Popen(
                 ["/bin/sh", str(script_path)],
                 stdout=devnull,
@@ -217,3 +248,15 @@ class AbstractPc:
 
     def _escape_powershell_single_quote(self, value):
         return value.replace("'", "''")
+
+    def _can_run_systemd_transient_unit(self):
+        return os.path.isdir("/run/systemd/system") and shutil.which("systemd-run")
+
+    def _build_update_unit_name(self, service_name):
+        sanitized = "".join(
+            ch if ch.isalnum() or ch in ("-", "_", ".") else "-"
+            for ch in service_name
+        ).strip("-")
+        if not sanitized:
+            sanitized = "clientmachine"
+        return f"{sanitized}-self-update-{os.getpid()}"
