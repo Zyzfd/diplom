@@ -7,7 +7,7 @@
     </p>
   </div>
 
-  <div class="grid-2">
+  <div class="provisioning-grid">
     <div class="column">
       <div class="card">
         <div class="section-head">
@@ -20,37 +20,39 @@
           </button>
         </div>
 
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Имя</th>
-              <th>Логин</th>
-              <th>Тип</th>
-              <th>Действие</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="credential in credentials" :key="credential.id">
-              <td>{{ credential.name }}</td>
-              <td>{{ credential.username }}</td>
-              <td><span class="chip">{{ credential.authType }}</span></td>
-              <td>
-                <div class="inline-actions">
-                  <button
-                    class="btn danger btn-small"
-                    :disabled="deletingCredentialId === credential.id"
-                    @click="removeCredential(credential)"
-                  >
-                    {{ deletingCredentialId === credential.id ? 'Deleting...' : 'Delete' }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="!credentials.length">
-              <td colspan="4" class="empty">Credential пока нет</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-wrap">
+          <table class="table credentials-table">
+            <thead>
+              <tr>
+                <th>Имя</th>
+                <th>Логин</th>
+                <th>Тип</th>
+                <th>Действие</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="credential in credentials" :key="credential.id">
+                <td>{{ credential.name }}</td>
+                <td>{{ credential.username }}</td>
+                <td><span class="chip">{{ credential.authType }}</span></td>
+                <td>
+                  <div class="inline-actions">
+                    <button
+                      class="btn danger btn-small"
+                      :disabled="deletingCredentialId === credential.id"
+                      @click="removeCredential(credential)"
+                    >
+                      {{ deletingCredentialId === credential.id ? 'Deleting...' : 'Delete' }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="!credentials.length">
+                <td colspan="4" class="empty">Credential пока нет</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p v-if="credentialsError" class="error">{{ credentialsError }}</p>
       </div>
 
@@ -224,59 +226,61 @@
       </div>
     </div>
 
-    <table class="table jobs-table">
-      <thead>
-        <tr>
-          <th>ID</th>
-          <th>Статус</th>
-          <th>Target</th>
-          <th>OS</th>
-          <th>Credential</th>
-          <th>Enrollment token</th>
-          <th>Создана</th>
-          <th>Финиш</th>
-          <th>Сообщение</th>
-          <th>Действие</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="job in jobs"
-          :key="job.id"
-          :class="{ selected: selectedJobId === job.id }"
-          @click="selectJob(job.id)"
-        >
-          <td>#{{ job.id }}</td>
-          <td><span class="badge" :class="statusClass(job.status)">{{ job.status }}</span></td>
-          <td>{{ job.targetHost }}:{{ job.targetPort }}</td>
-          <td>{{ job.targetOs }}</td>
-          <td>{{ credentialName(job.credentialId) }}</td>
-          <td>
-            <div class="token-cell">
-              <span>{{ tokenIdLabel(job) }}</span>
-              <span class="badge" :class="tokenClass(job)">
-                {{ tokenState(job) }}
-              </span>
-            </div>
-          </td>
-          <td>{{ formatDate(job.createdAt) }}</td>
-          <td>{{ formatDate(job.finishedAt) }}</td>
-          <td class="message">{{ job.statusMessage || '-' }}</td>
-          <td>
-            <button
-              class="btn danger btn-small"
-              :disabled="deletingJobId === job.id"
-              @click.stop="removeJob(job)"
-            >
-              {{ deletingJobId === job.id ? 'Deleting...' : 'Delete' }}
-            </button>
-          </td>
-        </tr>
-        <tr v-if="!jobs.length">
-          <td colspan="10" class="empty">Job пока нет</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table class="table jobs-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Статус</th>
+            <th>Target</th>
+            <th>OS</th>
+            <th>Credential</th>
+            <th>Enrollment token</th>
+            <th>Создана</th>
+            <th>Финиш</th>
+            <th>Сообщение</th>
+            <th>Действие</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="job in jobs"
+            :key="job.id"
+            :class="{ selected: selectedJobId === job.id }"
+            @click="selectJob(job.id)"
+          >
+            <td>#{{ job.id }}</td>
+            <td><span class="badge" :class="statusClass(job.status)">{{ job.status }}</span></td>
+            <td>{{ job.targetHost }}:{{ job.targetPort }}</td>
+            <td>{{ job.targetOs }}</td>
+            <td>{{ credentialName(job.credentialId) }}</td>
+            <td>
+              <div class="token-cell">
+                <span>{{ tokenIdLabel(job) }}</span>
+                <span class="badge" :class="tokenClass(job)">
+                  {{ tokenState(job) }}
+                </span>
+              </div>
+            </td>
+            <td>{{ formatDate(job.createdAt) }}</td>
+            <td>{{ formatDate(job.finishedAt) }}</td>
+            <td class="message">{{ job.statusMessage || '-' }}</td>
+            <td>
+              <button
+                class="btn danger btn-small"
+                :disabled="deletingJobId === job.id"
+                @click.stop="removeJob(job)"
+              >
+                {{ deletingJobId === job.id ? 'Deleting...' : 'Delete' }}
+              </button>
+            </td>
+          </tr>
+          <tr v-if="!jobs.length">
+            <td colspan="10" class="empty">Job пока нет</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <p v-if="jobsError" class="error">{{ jobsError }}</p>
   </div>
 
@@ -726,6 +730,13 @@ onUnmounted(() => {
 .column {
   display: grid;
   gap: 14px;
+  min-width: 0;
+}
+.provisioning-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(340px, 0.8fr);
+  gap: 14px;
+  align-items: start;
 }
 .section-head {
   display: flex;
@@ -780,8 +791,18 @@ onUnmounted(() => {
   align-items: center;
   color: var(--text);
 }
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+.credentials-table {
+  min-width: 560px;
+}
 .jobs-table tbody tr {
   cursor: pointer;
+}
+.jobs-table {
+  min-width: 1080px;
 }
 .jobs-table tbody tr.selected td {
   background: rgba(92, 240, 199, 0.08);
@@ -829,6 +850,12 @@ onUnmounted(() => {
 
 @media (max-width: 900px) {
   .form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1400px) {
+  .provisioning-grid {
     grid-template-columns: 1fr;
   }
 }

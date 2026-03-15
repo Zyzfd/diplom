@@ -1,5 +1,5 @@
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :style="shellStyle">
     <aside class="side" :class="{ collapsed }">
       <div class="brand">
         <div class="dot"></div>
@@ -73,6 +73,9 @@ const initials = computed(() =>
 
 const title = computed(() => props.title);
 const subtitle = computed(() => props.subtitle || 'Управление парком ПК');
+const shellStyle = computed(() => ({
+  '--sidebar-width': collapsed.value ? '88px' : '280px'
+}));
 </script>
 
 <style scoped>
@@ -80,20 +83,27 @@ const subtitle = computed(() => props.subtitle || 'Управление парк
   position: relative;
   width: 100%;
   margin: 0;
+  display: grid;
+  grid-template-columns: var(--sidebar-width, 280px) minmax(0, 1fr);
+  align-items: start;
 }
 .side {
   padding: 20px 18px;
   border-right: 1px solid rgba(255, 255, 255, 0.05);
   background: rgba(6, 8, 12, 0.85);
   backdrop-filter: blur(12px);
-  min-height: 100vh;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  transition: width 180ms ease;
+  transition: width 180ms ease, padding 180ms ease;
+  min-width: 0;
 }
 .side.collapsed {
-  width: 82px;
+  padding-inline: 14px;
 }
 .side.collapsed .nav-item span:last-child,
 .side.collapsed .brand .title,
@@ -135,15 +145,19 @@ nav {
 
 .grow { flex: 1; }
 .ghost {
+  margin-top: auto;
+  position: sticky;
+  bottom: 0;
   background: rgba(255, 255, 255, 0.04);
   color: var(--muted);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 10px;
   padding: 8px;
   cursor: pointer;
+  z-index: 1;
 }
 
-.content { padding: 26px 32px 36px; width: 100%; }
+.content { padding: 26px 32px 36px; width: 100%; min-width: 0; }
 .top {
   display: flex;
   align-items: center;
@@ -165,7 +179,7 @@ nav {
 }
 .login { font-weight: 600; }
 .logout { color: var(--muted); font-size: 13px; }
-.page { display: grid; gap: 14px; }
+.page { display: grid; gap: 14px; min-width: 0; }
 
 @media (max-width: 960px) {
   .app-shell {
@@ -176,6 +190,8 @@ nav {
     position: sticky;
     top: 0;
     z-index: 9;
+    height: auto;
+    overflow: visible;
     flex-direction: row;
     align-items: center;
     gap: 10px;

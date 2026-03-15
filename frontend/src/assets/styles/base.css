@@ -52,7 +52,7 @@ button {
 
 .app-shell {
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: var(--sidebar-width, 280px) minmax(0, 1fr);
   min-height: 100vh;
 }
 

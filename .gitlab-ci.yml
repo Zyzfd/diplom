@@ -542,6 +542,7 @@ buildClientMachineBinary:
     entrypoint: ['']
   script:
     - pip install "setuptools<82" "pyinstaller>=6.19" --break-system-packages --prefer-binary --no-input --no-cache-dir
+    - cd $CI_PROJECT_DIR/ClientMachine && printf 'CLIENT_VERSION = "%s"\n' "$CI_COMMIT_SHORT_SHA" > src/client_version.py
     - cd $CI_PROJECT_DIR/ClientMachine && pyinstaller --onefile src/main.py
   artifacts:
     paths:
@@ -563,6 +564,7 @@ buildClientMachineExe:
   tags: [windows] # тег вашего Windows runner
   script:
     - cd ClientMachine
+    - Set-Content -Path src\client_version.py -Value ('CLIENT_VERSION = "{0}"' -f $env:CI_COMMIT_SHORT_SHA) -Encoding UTF8
     - C:\Users\Администратор\AppData\Local\Programs\Python\Python314\python.exe -m venv .venv
     - .venv\Scripts\pip.exe install -r requirements.txt
     - .venv\Scripts\pip.exe install pyinstaller
