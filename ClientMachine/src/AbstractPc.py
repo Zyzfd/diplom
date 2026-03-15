@@ -1,6 +1,7 @@
 import ipaddress
 import os
 import shlex
+import ssl
 import stat
 import subprocess
 import sys
@@ -8,6 +9,8 @@ import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+import certifi
 
 from client_version import CLIENT_VERSION
 
@@ -99,7 +102,10 @@ class AbstractPc:
 
     def _download_update_binary(self, download_url, target_path):
         try:
-            with urllib.request.urlopen(download_url, timeout=60) as response:
+            ssl_context = ssl.create_default_context(cafile=certifi.where())
+            with urllib.request.urlopen(
+                download_url, timeout=60, context=ssl_context
+            ) as response:
                 content = response.read()
         except urllib.error.HTTPError as e:
             raise RuntimeError(
