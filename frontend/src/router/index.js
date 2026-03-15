@@ -7,6 +7,7 @@ const LoginView = () => import('@/views/LoginView.vue');
 const RegisterView = () => import('@/views/RegisterView.vue');
 const UsersView = () => import('@/views/UsersView.vue');
 const SoftwareDiffReportView = () => import('@/views/SoftwareDiffReportView.vue');
+const SoftwareInstallView = () => import('@/views/SoftwareInstallView.vue');
 const ProvisioningView = () => import('@/views/ProvisioningView.vue');
 const RemoteDesktopView = () => import('@/views/RemoteDesktopView.vue');
 
@@ -47,6 +48,16 @@ const router = createRouter({
       name: 'software-diff-report',
       component: SoftwareDiffReportView,
       meta: { requiresAuth: true, title: 'Отчет по ПО', subtitle: 'Различия ПО в группе ПК' }
+    },
+    {
+      path: '/software-install',
+      name: 'software-install',
+      component: SoftwareInstallView,
+      meta: {
+        requiresAuth: true,
+        title: 'Установка ПО',
+        subtitle: 'Пакеты, архивы MSI и install job'
+      }
     },
     {
       path: '/provisioning',
