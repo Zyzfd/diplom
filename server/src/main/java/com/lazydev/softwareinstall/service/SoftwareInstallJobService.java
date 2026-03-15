@@ -26,7 +26,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -37,7 +36,6 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 @Service
-@RequiredArgsConstructor
 @Log4j2
 public class SoftwareInstallJobService {
   private final SoftwareInstallJobRepository softwareInstallJobRepository;
@@ -47,8 +45,26 @@ public class SoftwareInstallJobService {
   private final PCGroupRepository pcGroupRepository;
   private final RestTemplateBuilder restTemplateBuilder;
   private final ObjectMapper objectMapper;
-  @Qualifier("provisioningExecutor")
   private final Executor executor;
+
+  public SoftwareInstallJobService(
+      SoftwareInstallJobRepository softwareInstallJobRepository,
+      SoftwareInstallTargetJobRepository softwareInstallTargetJobRepository,
+      SoftwarePackageService softwarePackageService,
+      PCService pcService,
+      PCGroupRepository pcGroupRepository,
+      RestTemplateBuilder restTemplateBuilder,
+      ObjectMapper objectMapper,
+      @Qualifier("provisioningExecutor") Executor executor) {
+    this.softwareInstallJobRepository = softwareInstallJobRepository;
+    this.softwareInstallTargetJobRepository = softwareInstallTargetJobRepository;
+    this.softwarePackageService = softwarePackageService;
+    this.pcService = pcService;
+    this.pcGroupRepository = pcGroupRepository;
+    this.restTemplateBuilder = restTemplateBuilder;
+    this.objectMapper = objectMapper;
+    this.executor = executor;
+  }
 
   @Transactional
   public SoftwareInstallJobDto start(SoftwareInstallJobCreateDto request) {
