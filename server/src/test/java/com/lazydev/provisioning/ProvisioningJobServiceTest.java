@@ -54,6 +54,27 @@ class ProvisioningJobServiceTest {
   }
 
   @Test
+  void windowsProvisioningInstallsWindowsService() {
+    ProvisioningJobService service = new ProvisioningJobService(
+        null, null, null, null, null, null, new ObjectMapper(), null);
+    ProvisioningJob job = new ProvisioningJob();
+    job.setServiceName("ClientMachine");
+    job.setClientInstallPath("C:\\ProgramData\\ClientMachine\\ClientMachine.exe");
+    job.setConfigPath("C:\\ProgramData\\remote-administration\\conf.json");
+    job.setClientDownloadUrl("https://downloads.example/clientmachine.exe");
+
+    String script = ReflectionTestUtils.invokeMethod(service,
+        "buildWindowsScript", job, "{\n  \"group\": \"mainpc\"\n}");
+
+    assertThat(script).contains("New-Service -Name $serviceName");
+    assertThat(script).contains("--service --service-name");
+    assertThat(script).contains("Start-Service -Name $serviceName");
+    assertThat(script).contains("sc.exe delete $serviceName");
+    assertThat(script).doesNotContain("Register-ScheduledTask");
+    assertThat(script).doesNotContain("Start-ScheduledTask");
+  }
+
+  @Test
   void releaseAssetResolutionPrefersExplicitPackageUrlOverDirectAssetUrl() throws Exception {
     ObjectMapper objectMapper = new ObjectMapper();
     ProvisioningJobService service = new ProvisioningJobService(

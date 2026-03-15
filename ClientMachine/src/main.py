@@ -1,16 +1,10 @@
-# -*- coding: utf-8 -*-
-from AbstractConfigure import AbstractConfigure
-from CommandShellAnalysis import CommandShellAnalysis
-from DebianPc import DebianPc
-from MintPc import MintPc
-from CalculatePc import CalculatePc
-from RestApiBackConnection import RestApi
-from JsonConfigure import JsonConfigure
-from WinPc import WinPc
-from client_version import CLIENT_VERSION
 import argparse
 import os
 import sys
+
+from WindowsService import run_windows_service
+from client_runtime import create_rest_api
+from client_version import CLIENT_VERSION
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -24,33 +18,30 @@ if __name__ == "__main__":
         dest="config_path",
         help="Path to conf.json",
     )
+    parser.add_argument(
+        "--service",
+        action="store_true",
+        help="Run ClientMachine as a Windows service",
+    )
+    parser.add_argument(
+        "--service-name",
+        dest="service_name",
+        help="Explicit Windows service name override",
+    )
     args = parser.parse_args()
 
-    conf = AbstractConfigure()
-    checkOS = CommandShellAnalysis()
+    if args.service:
+        if os.name != "nt":
+            print("Windows service mode is supported only on Windows")
+            sys.exit(1)
+        run_windows_service(args.config_path, args.service_name)
+        sys.exit(0)
 
-    config_path = args.config_path
-    if config_path is None:
-        default_config = f"{AbstractConfigure.address}conf.json"
-        if os.path.isfile(default_config):
-            config_path = default_config
-    if config_path is None or not os.path.isfile(config_path):
+    try:
+        create_rest_api(config_path=args.config_path, auto_run=True)
+    except FileNotFoundError:
         print("Don't find configuration file")
         sys.exit(1)
-
-    conf = JsonConfigure(config_path)
-    pc = None
-    if checkOS.SetPlatform() == "Windows":
-        pc = WinPc(conf)
-    elif checkOS.SetPlatform() == "Mint":
-        pc = MintPc(conf)
-    elif checkOS.SetPlatform() == "Debian":
-        pc = DebianPc(conf)
-    elif checkOS.SetPlatform() == "Arch":
-        pc = DebianPc(conf)
-    elif checkOS.SetPlatform() == "Calculate":
-        pc = CalculatePc(conf)
-    if pc is None:
-        print("Unknown OS")
+    except RuntimeError as exc:
+        print(str(exc))
         sys.exit(1)
-    rest = RestApi(conf, pc)

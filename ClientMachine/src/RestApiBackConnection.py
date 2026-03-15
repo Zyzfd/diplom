@@ -18,15 +18,26 @@ logging.basicConfig(
 class RestApi(AbstractBackConnection):
     __users_path = {}
 
-    def __init__(self, conf, pc):
+    def __init__(self, conf, pc, auto_run=True):
         super().__init__()
         self.conf = conf
         self.address_connection = conf.ParseIp()
         print(self.address_connection)
         self.machine_data = pc
         self._shutdown_scheduled = False
+        self._shutdown_event = None
+        self._loop = None
         print("start Diplom")
+        if auto_run:
+            self.run()
+
+    def run(self):
         asyncio.run(self.main())
+
+    def stop(self):
+        if self._loop is None or self._shutdown_event is None:
+            return
+        self._loop.call_soon_threadsafe(self._shutdown_event.set)
 
     async def execute(self, request):
         cmd = request.rel_url.query["cmd"]
@@ -165,15 +176,22 @@ class RestApi(AbstractBackConnection):
         app.add_routes([web.get("/health", self.health_check)])
         runner = web.AppRunner(app)
         await runner.setup()
-        site = web.TCPSite(runner, None, int(self.conf.ParsePort()))
-        await site.start()
-
-        while True:
-            await asyncio.sleep(3600)
+        try:
+            site = web.TCPSite(runner, None, int(self.conf.ParsePort()))
+            await site.start()
+            await self._shutdown_event.wait()
+        finally:
+            await runner.cleanup()
 
     async def main(self):
+        self._loop = asyncio.get_running_loop()
+        self._shutdown_event = asyncio.Event()
         task1 = asyncio.create_task(self.register())
         task2 = asyncio.create_task(self.start())
 
         await task1
-        await task2
+        try:
+            await task2
+        finally:
+            self._loop = None
+            self._shutdown_event = None

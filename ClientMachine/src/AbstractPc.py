@@ -219,18 +219,26 @@ class AbstractPc:
         self, executable_path, downloaded_path, config_path, service_name
     ):
         script_path = Path(tempfile.gettempdir()) / "clientmachine-self-update.ps1"
-        task_name = self._escape_powershell_single_quote((service_name or "").strip())
+        windows_service_name = self._escape_powershell_single_quote(
+            (service_name or "").strip()
+        )
         script = (
             "$ErrorActionPreference = 'Stop'\n"
             f"$target = '{self._escape_powershell_single_quote(str(executable_path))}'\n"
             f"$downloaded = '{self._escape_powershell_single_quote(str(downloaded_path))}'\n"
             f"$config = '{self._escape_powershell_single_quote(config_path)}'\n"
-            f"$taskName = '{task_name}'\n"
+            f"$serviceName = '{windows_service_name}'\n"
+            "if ($serviceName -ne '') {\n"
+            "  try {\n"
+            "    Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue\n"
+            "  } catch {\n"
+            "  }\n"
+            "}\n"
             "Start-Sleep -Seconds 2\n"
             "Move-Item -Force -LiteralPath $downloaded -Destination $target\n"
-            "if ($taskName -ne '') {\n"
+            "if ($serviceName -ne '') {\n"
             "  try {\n"
-            "    Start-ScheduledTask -TaskName $taskName\n"
+            "    Start-Service -Name $serviceName\n"
             "    exit 0\n"
             "  } catch {\n"
             "  }\n"

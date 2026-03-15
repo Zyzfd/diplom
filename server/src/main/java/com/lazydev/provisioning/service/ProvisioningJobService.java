@@ -286,7 +286,7 @@ public class ProvisioningJobService {
     String command = powershellEncodedCommand(script);
 
     runCommand(job, credential, credentialSecret, command,
-        "Configure and install Windows startup task", logBuilder);
+        "Configure and install Windows service", logBuilder);
     appendLog(logBuilder, "Windows provisioning finished");
   }
 
@@ -335,7 +335,8 @@ public class ProvisioningJobService {
   private String buildWindowsScript(ProvisioningJob job, String configJson) {
     StringBuilder script = new StringBuilder();
     script.append("$ErrorActionPreference = 'Stop'\n");
-    script.append("$taskName = '").append(escapePowershellSingleQuote(job.getServiceName())).append("'\n");
+    script.append("$serviceName = '")
+        .append(escapePowershellSingleQuote(job.getServiceName())).append("'\n");
     script.append("$installPath = '").append(escapePowershellSingleQuote(job.getClientInstallPath()))
         .append("'\n");
     script.append("$configPath = '").append(escapePowershellSingleQuote(job.getConfigPath())).append("'\n");
@@ -348,18 +349,30 @@ public class ProvisioningJobService {
     script.append("[System.IO.File]::WriteAllText($configPath, $configJson, $utf8NoBom)\n");
     script.append("Invoke-WebRequest -Uri $downloadUrl -OutFile $installPath -UseBasicParsing\n");
     script.append("Unblock-File -Path $installPath -ErrorAction SilentlyContinue\n");
-    script.append("if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {\n");
-    script.append("  Unregister-ScheduledTask -TaskName $taskName -Confirm:$false | Out-Null\n");
+    script.append("if (Get-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue) {\n");
+    script.append("  Unregister-ScheduledTask -TaskName $serviceName -Confirm:$false | Out-Null\n");
     script.append("}\n");
-    script.append("$action = New-ScheduledTaskAction -Execute $installPath -Argument ('--config \"{0}\"' -f $configPath)\n");
-    script.append("$trigger = New-ScheduledTaskTrigger -AtStartup\n");
-    script.append("$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest\n");
-    script.append("$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable ")
-        .append("-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries ")
-        .append("-RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)\n");
-    script.append("$task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings\n");
-    script.append("Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null\n");
-    script.append("Start-ScheduledTask -TaskName $taskName\n");
+    script.append("$existingService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue\n");
+    script.append("if ($existingService) {\n");
+    script.append("  try {\n");
+    script.append("    Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue\n");
+    script.append("  } catch {\n");
+    script.append("  }\n");
+    script.append("  sc.exe delete $serviceName | Out-Null\n");
+    script.append("  for ($i = 0; $i -lt 30; $i++) {\n");
+    script.append("    Start-Sleep -Seconds 1\n");
+    script.append("    if (-not (Get-Service -Name $serviceName -ErrorAction SilentlyContinue)) {\n");
+    script.append("      break\n");
+    script.append("    }\n");
+    script.append("  }\n");
+    script.append("}\n");
+    script.append("$binaryPath = ('\"{0}\" --service --service-name \"{1}\" --config \"{2}\"' -f ")
+        .append("$installPath, $serviceName, $configPath)\n");
+    script.append("New-Service -Name $serviceName -BinaryPathName $binaryPath ")
+        .append("-DisplayName $serviceName -StartupType Automatic | Out-Null\n");
+    script.append("sc.exe description $serviceName ")
+        .append("'Remote Administration ClientMachine service' | Out-Null\n");
+    script.append("Start-Service -Name $serviceName\n");
     return script.toString();
   }
 
