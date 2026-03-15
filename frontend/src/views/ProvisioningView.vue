@@ -20,7 +20,7 @@
           </button>
         </div>
 
-        <div class="table-wrap">
+        <div class="table-wrap table-wrap-credentials">
           <table class="table credentials-table">
             <thead>
               <tr>
@@ -226,7 +226,7 @@
       </div>
     </div>
 
-    <div class="table-wrap">
+    <div class="table-wrap table-wrap-jobs">
       <table class="table jobs-table">
         <thead>
           <tr>
@@ -280,6 +280,65 @@
           </tr>
         </tbody>
       </table>
+    </div>
+    <div class="jobs-cards">
+      <article
+        v-for="job in jobs"
+        :key="`card-${job.id}`"
+        class="job-card"
+        :class="{ selected: selectedJobId === job.id }"
+        @click="selectJob(job.id)"
+      >
+        <div class="job-card-head">
+          <div class="job-card-title">
+            <strong>#{{ job.id }}</strong>
+            <span class="badge" :class="statusClass(job.status)">{{ job.status }}</span>
+          </div>
+          <button
+            class="btn danger btn-small"
+            :disabled="deletingJobId === job.id"
+            @click.stop="removeJob(job)"
+          >
+            {{ deletingJobId === job.id ? 'Deleting...' : 'Delete' }}
+          </button>
+        </div>
+        <div class="job-card-grid">
+          <div class="meta-item">
+            <span class="meta-label">Target</span>
+            <span>{{ job.targetHost }}:{{ job.targetPort }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">OS</span>
+            <span>{{ job.targetOs }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Credential</span>
+            <span>{{ credentialName(job.credentialId) }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Enrollment token</span>
+            <span class="token-cell">
+              <span>{{ tokenIdLabel(job) }}</span>
+              <span class="badge" :class="tokenClass(job)">
+                {{ tokenState(job) }}
+              </span>
+            </span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Создана</span>
+            <span>{{ formatDate(job.createdAt) }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Финиш</span>
+            <span>{{ formatDate(job.finishedAt) }}</span>
+          </div>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Сообщение</span>
+          <span class="job-card-message">{{ job.statusMessage || '-' }}</span>
+        </div>
+      </article>
+      <div v-if="!jobs.length" class="empty jobs-cards-empty">Job пока нет</div>
     </div>
     <p v-if="jobsError" class="error">{{ jobsError }}</p>
   </div>
@@ -793,7 +852,19 @@ onUnmounted(() => {
 }
 .table-wrap {
   width: 100%;
-  overflow-x: auto;
+  max-width: 100%;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+  overscroll-behavior: contain;
+}
+.table-wrap-credentials {
+  max-height: min(36vh, 280px);
+}
+.table-wrap-jobs {
+  max-height: min(62vh, 560px);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.015);
 }
 .credentials-table {
   min-width: 560px;
@@ -804,8 +875,55 @@ onUnmounted(() => {
 .jobs-table {
   min-width: 1080px;
 }
+.jobs-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #171b24;
+}
 .jobs-table tbody tr.selected td {
   background: rgba(92, 240, 199, 0.08);
+}
+.jobs-cards {
+  display: none;
+  gap: 12px;
+}
+.job-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+}
+.job-card.selected {
+  border-color: rgba(92, 240, 199, 0.45);
+  background: rgba(92, 240, 199, 0.06);
+}
+.job-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.job-card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.job-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.job-card-message {
+  white-space: normal;
+  word-break: break-word;
+}
+.jobs-cards-empty {
+  padding: 12px 0 0;
 }
 .meta-grid {
   margin-bottom: 10px;
@@ -857,6 +975,25 @@ onUnmounted(() => {
 @media (max-width: 1400px) {
   .provisioning-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1500px) {
+  .table-wrap-jobs {
+    display: none;
+  }
+  .jobs-cards {
+    display: grid;
+  }
+}
+
+@media (max-width: 720px) {
+  .job-card-grid {
+    grid-template-columns: 1fr;
+  }
+  .job-card-head {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 </style>
