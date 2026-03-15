@@ -24,6 +24,18 @@ stringData:
 
 ## SERVER
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: software-install-storage
+  namespace: diplom
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -71,6 +83,8 @@ spec:
               value: 'false'
             - name: PROVISIONING_CLIENT_LATEST_RELEASE_API_URL
               value: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
+            - name: SOFTWARE_INSTALL_STORAGE_PATH
+              value: /data/software-install-storage
             - name: REMOTE_DESKTOP_ENABLED
               value: 'true'
             - name: REMOTE_DESKTOP_JSON_SECRET_KEY
@@ -78,6 +92,9 @@ spec:
                 secretKeyRef:
                   name: remote-desktop-config
                   key: REMOTE_DESKTOP_JSON_SECRET_KEY
+          volumeMounts:
+            - name: software-install-storage
+              mountPath: /data/software-install-storage
           image: registry.zyzf.space/main/diplom:server-latest
           imagePullPolicy: Always
           ports:
@@ -109,6 +126,10 @@ spec:
               path: /actuator/health
               port: http
             timeoutSeconds: 1
+      volumes:
+        - name: software-install-storage
+          persistentVolumeClaim:
+            claimName: software-install-storage
       imagePullSecrets:
         - name: regcred
       restartPolicy: Always

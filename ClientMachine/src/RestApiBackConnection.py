@@ -64,20 +64,62 @@ class RestApi(AbstractBackConnection):
         return web.json_response(response)
 
     def _handle_internal_command(self, cmd):
-        prefix = "__client_self_update__ "
+        self_update_prefix = "__client_self_update__ "
+        if cmd.startswith(self_update_prefix):
+            encoded_url = cmd[len(self_update_prefix) :].strip()
+            if not encoded_url:
+                raise ValueError("Client update command does not contain payload")
+            padded = encoded_url + "=" * (-len(encoded_url) % 4)
+            download_url = base64.urlsafe_b64decode(padded.encode("ascii")).decode(
+                "utf-8"
+            )
+            service_name = self.conf.ParseServiceName()
+            result = self.machine_data.schedule_self_update(
+                download_url, self.conf.address, service_name
+            )
+            self._schedule_shutdown()
+            return result
+
+        winget_payload = self._extract_json_payload(cmd, "__software_install_winget__ ")
+        if winget_payload is not None:
+            return self.machine_data.install_winget_package(
+                winget_payload.get("packageId"),
+                winget_payload.get("version"),
+                winget_payload.get("source"),
+                winget_payload.get("overrideArgs"),
+            )
+
+        archive_payload = self._extract_json_payload(
+            cmd, "__software_install_windows_archive__ "
+        )
+        if archive_payload is not None:
+            return self.machine_data.install_windows_archive_msi(
+                archive_payload.get("archiveUrl"),
+                archive_payload.get("msiPath"),
+                archive_payload.get("mstPaths"),
+                archive_payload.get("properties"),
+                archive_payload.get("additionalArgs"),
+            )
+
+        linux_payload = self._extract_json_payload(
+            cmd, "__software_install_linux_packages__ "
+        )
+        if linux_payload is not None:
+            return self.machine_data.install_linux_packages(
+                linux_payload.get("manager"), linux_payload.get("packages")
+            )
+
+        return None
+
+    def _extract_json_payload(self, cmd, prefix):
         if not cmd.startswith(prefix):
             return None
-        encoded_url = cmd[len(prefix) :].strip()
-        if not encoded_url:
-            raise ValueError("Client update command does not contain payload")
-        padded = encoded_url + "=" * (-len(encoded_url) % 4)
-        download_url = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
-        service_name = self.conf.ParseServiceName()
-        result = self.machine_data.schedule_self_update(
-            download_url, self.conf.address, service_name
-        )
-        self._schedule_shutdown()
-        return result
+        encoded_payload = cmd[len(prefix) :].strip()
+        if not encoded_payload:
+            raise ValueError("Internal command payload is empty")
+        padded = encoded_payload + "=" * (-len(encoded_payload) % 4)
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+        return json.loads(decoded)
 
     def _schedule_shutdown(self):
         if self._shutdown_scheduled:
