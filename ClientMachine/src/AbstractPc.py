@@ -5,6 +5,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -97,9 +98,38 @@ class AbstractPc:
         return f"Client update scheduled to version from {download_url}"
 
     def _download_update_binary(self, download_url, target_path):
-        with urllib.request.urlopen(download_url, timeout=60) as response:
-            content = response.read()
+        try:
+            with urllib.request.urlopen(download_url, timeout=60) as response:
+                content = response.read()
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(
+                f"Failed to download client update: HTTP {e.code} for {download_url}"
+            ) from e
+        except urllib.error.URLError as e:
+            raise RuntimeError(
+                f"Failed to download client update from {download_url}: {e.reason}"
+            ) from e
+
+        self._validate_downloaded_binary(content, download_url)
         target_path.write_bytes(content)
+
+    def _validate_downloaded_binary(self, content, download_url):
+        if not content:
+            raise RuntimeError(
+                f"Downloaded update from {download_url} is empty"
+            )
+
+        if os.name == "nt":
+            if not content.startswith(b"MZ"):
+                raise RuntimeError(
+                    f"Downloaded update from {download_url} is not a Windows executable"
+                )
+            return
+
+        if not content.startswith(b"\x7fELF"):
+            raise RuntimeError(
+                f"Downloaded update from {download_url} is not a Linux ELF executable"
+            )
 
     def _schedule_unix_self_update(
         self, executable_path, downloaded_path, config_path, service_name

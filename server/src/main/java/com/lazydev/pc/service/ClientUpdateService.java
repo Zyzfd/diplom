@@ -11,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 
 @Service
@@ -52,8 +54,18 @@ public class ClientUpdateService {
     String command = buildInternalUpdateCommand(status.getDownloadUrl());
     String url = "http://" + pc.getIp() + ":9876/command?cmd={command}";
     RestTemplate restTemplate = restTemplateBuilder.build();
-    String response = restTemplate.getForObject(url, String.class, command);
-    status.setMessage(response);
+    try {
+      String response = restTemplate.getForObject(url, String.class, command);
+      status.setMessage(response);
+    } catch (RestClientResponseException e) {
+      String body = StringUtils.hasText(e.getResponseBodyAsString())
+          ? e.getResponseBodyAsString()
+          : e.getStatusText();
+      throw new ClientUpdateException(
+          "Client update trigger failed: HTTP " + e.getRawStatusCode() + " " + body, e);
+    } catch (RestClientException e) {
+      throw new ClientUpdateException("Client update trigger failed: " + e.getMessage(), e);
+    }
     return status;
   }
 

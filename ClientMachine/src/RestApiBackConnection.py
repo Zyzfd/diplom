@@ -30,10 +30,14 @@ class RestApi(AbstractBackConnection):
 
     async def execute(self, request):
         cmd = request.rel_url.query["cmd"]
-        internal_result = self._handle_internal_command(cmd)
-        if internal_result is not None:
-            response = {"result": internal_result}
-            return web.json_response(text=json.dumps(response, ensure_ascii=False))
+        try:
+            internal_result = self._handle_internal_command(cmd)
+            if internal_result is not None:
+                response = {"result": internal_result}
+                return web.json_response(response)
+        except Exception as e:
+            logging.exception("internal client command failed")
+            return web.json_response({"error": str(e)}, status=500)
         path = ""
         user = ""
         if "user" in request.rel_url.query:
@@ -57,7 +61,7 @@ class RestApi(AbstractBackConnection):
             result = self.machine_data.run_command(cmd)
         logging.info(f"pc_response: {result}")
         response = {"result": result}
-        return web.json_response(text=json.dumps(response, ensure_ascii=False))
+        return web.json_response(response)
 
     def _handle_internal_command(self, cmd):
         prefix = "__client_self_update__ "
@@ -85,9 +89,8 @@ class RestApi(AbstractBackConnection):
     async def health_check(self, request):
         result = self.machine_data.getData()
         logging.info(f"machine_data: {result}")
-        response = result
-        print(response)
-        return web.json_response(text=json.dumps(response, ensure_ascii=False))
+        print(result)
+        return web.json_response(result)
 
     async def register(self):
 
