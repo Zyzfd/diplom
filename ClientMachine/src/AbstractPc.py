@@ -287,8 +287,9 @@ class AbstractPc:
             raise RuntimeError("Winget install is supported only on Windows")
         if not package_id:
             raise RuntimeError("Winget packageId is required")
+        winget_executable = self._resolve_winget_executable()
         command = [
-            "winget",
+            str(winget_executable),
             "install",
             "--id",
             package_id,
@@ -406,21 +407,63 @@ class AbstractPc:
         return resolved
 
     def _run_process(self, command, error_prefix, env=None):
-        result = subprocess.run(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=env,
-        )
+        try:
+            result = subprocess.run(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+            )
+        except OSError as e:
+            raise RuntimeError(f"{error_prefix}: {e}") from e
         output = ((result.stdout or "") + "\n" + (result.stderr or "")).strip()
         if result.returncode != 0:
             raise RuntimeError(
                 f"{error_prefix} (exit code {result.returncode})\n{output[-4000:]}"
             )
         return output[-4000:] if output else "OK"
+
+    def _resolve_winget_executable(self):
+        candidates = []
+        program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+        windows_apps_dir = Path(program_files) / "WindowsApps"
+        try:
+            if windows_apps_dir.exists():
+                candidates.extend(
+                    sorted(
+                        windows_apps_dir.glob(
+                            "Microsoft.DesktopAppInstaller_*__8wekyb3d8bbwe/winget.exe"
+                        ),
+                        reverse=True,
+                    )
+                )
+        except OSError:
+            pass
+
+        direct_path = shutil.which("winget")
+        if direct_path:
+            candidates.append(Path(direct_path))
+
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            candidates.append(
+                Path(local_app_data) / "Microsoft" / "WindowsApps" / "winget.exe"
+            )
+
+        for candidate in candidates:
+            try:
+                if candidate.exists():
+                    return candidate
+            except OSError:
+                continue
+
+        raise RuntimeError(
+            "winget.exe not found or not accessible for the ClientMachine service. "
+            "Install App Installer / winget and ensure the executable is available to the service account."
+        )
 
     def _read_text_file(self, path):
         for encoding in ("utf-8", "cp1251", "utf-16", "latin-1"):
