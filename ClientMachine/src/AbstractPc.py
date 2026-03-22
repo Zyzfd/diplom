@@ -1,5 +1,6 @@
 import ipaddress
 import os
+import re
 import shlex
 import shutil
 import ssl
@@ -16,6 +17,7 @@ from client_version import CLIENT_VERSION
 
 
 class AbstractPc:
+    _ansi_escape_re = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
     _codec = ""
     _goingCommand = ""
     _start_path = ""
@@ -246,11 +248,38 @@ class AbstractPc:
         except OSError as e:
             raise RuntimeError(f"{error_prefix}: {e}") from e
         output = ((result.stdout or "") + "\n" + (result.stderr or "")).strip()
+        normalized_output = self._normalize_process_output(output)
         if result.returncode != 0:
             raise RuntimeError(
-                f"{error_prefix} (exit code {result.returncode})\n{output[-4000:]}"
+                f"{error_prefix} (exit code {result.returncode})\n{(normalized_output or output)[-4000:]}"
             )
-        return output[-4000:] if output else "OK"
+        if normalized_output:
+            return normalized_output[-4000:]
+        return "OK"
+
+    def _normalize_process_output(self, output):
+        if not output:
+            return ""
+        normalized = output.replace("\r\n", "\n").replace("\r", "\n")
+        normalized = self._ansi_escape_re.sub("", normalized)
+        cleaned_lines = []
+        for raw_line in normalized.split("\n"):
+            line = raw_line.strip()
+            if not line or self._is_progress_noise(line):
+                continue
+            if cleaned_lines and cleaned_lines[-1] == line:
+                continue
+            cleaned_lines.append(line)
+        return "\n".join(cleaned_lines)
+
+    def _is_progress_noise(self, line):
+        if line in {"-", "\\", "|", "/"}:
+            return True
+        if re.fullmatch(r"[-\\|/\s]+", line):
+            return True
+        if any(symbol in line for symbol in ("█", "▒", "▓", "░")):
+            return True
+        return False
 
     def _resolve_winget_executable(self):
         candidates = []

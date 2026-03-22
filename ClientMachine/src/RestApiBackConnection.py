@@ -2,16 +2,58 @@ import asyncio
 import base64
 import json
 import logging
+import os
+from pathlib import Path
 
 from aiohttp import ClientSession, web
 
 from AbstractBackConnection import AbstractBackConnection
 
-logging.basicConfig(
-    level=logging.INFO,
-    filename="log.log",
-    format="%(asctime)s - %(levelname)s - %(message)s",
-)
+
+def _build_additional_log_path():
+    if os.name == "nt":
+        return Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "ClientMachine" / "clientmachine.log"
+    preferred = Path("/var/log/remote-administration/clientmachine.log")
+    try:
+        preferred.parent.mkdir(parents=True, exist_ok=True)
+        with preferred.open("a", encoding="utf-8"):
+            pass
+        return preferred
+    except OSError:
+        fallback = Path("/tmp/remote-administration-client.log")
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
+def _configure_logging():
+    root_logger = logging.getLogger()
+    if getattr(root_logger, "_clientmachine_logging_configured", False):
+        return
+    formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
+    log_paths = [Path("log.log"), _build_additional_log_path()]
+    root_logger.handlers.clear()
+    root_logger.setLevel(logging.INFO)
+    seen_paths = set()
+    for path in log_paths:
+        normalized_path = str(path)
+        if normalized_path in seen_paths:
+            continue
+        seen_paths.add(normalized_path)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            handler = logging.FileHandler(path, encoding="utf-8")
+            handler.setFormatter(formatter)
+            root_logger.addHandler(handler)
+        except OSError:
+            continue
+    if not root_logger.handlers:
+        stream_handler = logging.StreamHandler()
+        stream_handler.setFormatter(formatter)
+        root_logger.addHandler(stream_handler)
+    root_logger._clientmachine_logging_configured = True
+
+
+_configure_logging()
 
 
 class RestApi(AbstractBackConnection):

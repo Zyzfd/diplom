@@ -1,5 +1,6 @@
 package com.lazydev.softwareinstall.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCGroup;
@@ -342,10 +343,27 @@ public class SoftwareInstallJobService {
     RestTemplate restTemplate = restTemplateBuilder.build();
     String url = "http://" + pc.getIp() + ":9876/command?cmd={command}";
     try {
-      return restTemplate.getForObject(url, String.class, command);
+      String responseBody = restTemplate.getForObject(url, String.class, command);
+      return extractResultText(responseBody);
     } catch (RestClientException e) {
       throw new IllegalStateException("Failed to execute command on PC " + pc.getName()
           + ": " + e.getMessage(), e);
+    }
+  }
+
+  String extractResultText(String responseBody) {
+    if (!StringUtils.hasText(responseBody)) {
+      return responseBody;
+    }
+    try {
+      JsonNode root = objectMapper.readTree(responseBody);
+      JsonNode resultNode = root.get("result");
+      if (resultNode == null || resultNode.isNull()) {
+        return responseBody;
+      }
+      return resultNode.isTextual() ? resultNode.asText() : resultNode.toString();
+    } catch (Exception ignored) {
+      return responseBody;
     }
   }
 

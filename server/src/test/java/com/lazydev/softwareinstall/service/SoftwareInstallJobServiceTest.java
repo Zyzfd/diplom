@@ -84,6 +84,30 @@ class SoftwareInstallJobServiceTest {
     assertThat(deleted.get()).isTrue();
   }
 
+  @Test
+  void extractResultTextReturnsInnerResultFromClientJson() {
+    SoftwareInstallJobService service = new SoftwareInstallJobService(
+        null, null, null, null, null, null, new ObjectMapper(), runnable -> {
+        });
+
+    String result = service.extractResultText(
+        "{\"result\":\"Successfully installed\\n  \\\\ \\n\"}");
+
+    assertThat(result).contains("Successfully installed");
+    assertThat(result).doesNotContain("\"result\"");
+  }
+
+  @Test
+  void extractResultTextFallsBackToRawResponseWhenNotJson() {
+    SoftwareInstallJobService service = new SoftwareInstallJobService(
+        null, null, null, null, null, null, new ObjectMapper(), runnable -> {
+        });
+
+    String result = service.extractResultText("plain text");
+
+    assertThat(result).isEqualTo("plain text");
+  }
+
   private SoftwareInstallJobRepository stubJobRepository(SoftwareInstallJob job,
       AtomicBoolean deleted) {
     return (SoftwareInstallJobRepository) Proxy.newProxyInstance(
