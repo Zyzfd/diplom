@@ -156,6 +156,8 @@ kind: Ingress
 metadata:
   annotations:
     cert-manager.io/cluster-issuer: cloudflare-issuer
+    haproxy-ingress.github.io/proxy-body-size: 4096m
+    ingress.kubernetes.io/proxy-body-size: 4096m
   name: server
   namespace: diplom
 spec:
