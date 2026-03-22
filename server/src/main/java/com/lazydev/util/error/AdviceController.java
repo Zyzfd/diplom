@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -51,6 +52,15 @@ public class AdviceController {
             .map(DefaultMessageSourceResolvable::getDefaultMessage)
             .collect(Collectors.toSet()));
     return handleException(validationException);
+  }
+
+  @ExceptionHandler(MaxUploadSizeExceededException.class)
+  public ResponseEntity<Object> handleMaxUploadSizeExceededException(
+      MaxUploadSizeExceededException e) {
+    return new ResponseEntity<>(
+        "Uploaded archive exceeds the configured server upload limit. "
+            + "Increase spring.servlet.multipart.max-file-size / max-request-size if needed.",
+        HttpStatus.PAYLOAD_TOO_LARGE);
   }
 
   @ExceptionHandler(Exception.class)

@@ -92,6 +92,8 @@ spec:
                 secretKeyRef:
                   name: remote-desktop-config
                   key: REMOTE_DESKTOP_JSON_SECRET_KEY
+            - name: SOFTWARE_INSTALL_MAX_UPLOAD_SIZE
+              value: 4096MB
           volumeMounts:
             - name: software-install-storage
               mountPath: /data/software-install-storage
