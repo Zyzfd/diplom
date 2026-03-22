@@ -5,7 +5,7 @@ WORKDIR /home/app
 COPY pom.xml /home/app
 COPY src /home/app/src
 
-RUN mvn clean:clean compiler:compile resources:testResources compiler:testCompile jar:jar spring-boot:repackage
+RUN mvn clean package -DskipTests
 
 FROM harbor.zyzf.space/dockerhub/library/amazoncorretto:21-alpine
 WORKDIR /app
@@ -19,4 +19,4 @@ ARG DEBUG=false
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
   CMD curl -f http://localhost:${WOL_RELAY_SERVER_PORT:-8081}/actuator/health || exit 1
 
-CMD java -jar /app/app.jar --spring.application.name=wol-relay --debug=$DEBUG
+CMD java -jar /app/app.jar --spring.application.name=wol-relay --server.port=${WOL_RELAY_SERVER_PORT:-8081} --debug=${DEBUG:-false}
