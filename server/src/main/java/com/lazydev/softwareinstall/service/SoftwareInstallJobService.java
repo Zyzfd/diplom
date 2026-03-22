@@ -458,10 +458,18 @@ public class SoftwareInstallJobService {
     return cancelledJobIds.contains(jobId) || !jobExists(jobId);
   }
 
-  private String cut(String value, int maxLength) {
-    if (!StringUtils.hasText(value) || value.length() <= maxLength) {
-      return value;
+  String sanitizeForStorage(String value) {
+    if (value == null) {
+      return null;
     }
-    return value.substring(0, maxLength);
+    return value.replace("\u0000", "");
+  }
+
+  private String cut(String value, int maxLength) {
+    String sanitizedValue = sanitizeForStorage(value);
+    if (!StringUtils.hasText(sanitizedValue) || sanitizedValue.length() <= maxLength) {
+      return sanitizedValue;
+    }
+    return sanitizedValue.substring(0, maxLength);
   }
 }

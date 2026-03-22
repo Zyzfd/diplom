@@ -108,6 +108,17 @@ class SoftwareInstallJobServiceTest {
     assertThat(result).isEqualTo("plain text");
   }
 
+  @Test
+  void sanitizeForStorageRemovesNullBytes() {
+    SoftwareInstallJobService service = new SoftwareInstallJobService(
+        null, null, null, null, null, null, new ObjectMapper(), runnable -> {
+        });
+
+    String result = service.sanitizeForStorage("msi\u0000log\u0000tail");
+
+    assertThat(result).isEqualTo("msilogtail");
+  }
+
   private SoftwareInstallJobRepository stubJobRepository(SoftwareInstallJob job,
       AtomicBoolean deleted) {
     return (SoftwareInstallJobRepository) Proxy.newProxyInstance(

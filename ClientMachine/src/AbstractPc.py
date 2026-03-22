@@ -321,9 +321,21 @@ class AbstractPc:
         )
 
     def _read_text_file(self, path):
-        for encoding in ("utf-8", "cp1251", "utf-16", "latin-1"):
+        try:
+            raw = path.read_bytes()
+        except Exception:
+            return ""
+        if not raw:
+            return ""
+        encodings = []
+        if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
+            encodings.extend(["utf-16", "utf-16-le", "utf-16-be"])
+        elif b"\x00" in raw[:256]:
+            encodings.extend(["utf-16", "utf-16-le", "utf-16-be"])
+        encodings.extend(["utf-8", "cp1251", "latin-1"])
+        for encoding in encodings:
             try:
-                return path.read_text(encoding=encoding, errors="replace")
+                return raw.decode(encoding, errors="replace").replace("\x00", "")
             except Exception:
                 continue
         return ""
