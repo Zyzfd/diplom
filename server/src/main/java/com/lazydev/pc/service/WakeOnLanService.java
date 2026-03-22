@@ -3,6 +3,7 @@ package com.lazydev.pc.service;
 import com.lazydev.pc.model.WakeOnLanRelayRequest;
 import com.lazydev.pc.model.WakeOnLanRelayResponse;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ public class WakeOnLanService {
   private final RestTemplate restTemplate;
   private final String relayBaseUrl;
 
+  @Autowired
   public WakeOnLanService(@Value("${wol.relay.base-url:http://localhost:8081}") String relayBaseUrl,
       @Value("${wol.relay.connect-timeout-ms:2000}") long connectTimeoutMs,
       @Value("${wol.relay.read-timeout-ms:5000}") long readTimeoutMs) {
