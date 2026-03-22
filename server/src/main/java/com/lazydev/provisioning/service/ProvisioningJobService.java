@@ -48,6 +48,7 @@ public class ProvisioningJobService {
   private static final String DEFAULT_CONFIG_FILE_NAME = "conf.json";
   private static final String DEFAULT_LINUX_INSTALL_PATH = "/opt/clientmachine/clientmachine";
   private static final String DEFAULT_WINDOWS_INSTALL_PATH = "C:\\ProgramData\\ClientMachine\\ClientMachine.exe";
+  private static final String WINDOWS_SERVICE_DEPENDENCIES = "Tcpip/NlaSvc";
   private static final String AUTO_ADAPTER_PLACEHOLDER = "auto";
   private static final int DEFAULT_MACHINE_PORT = 9876;
   private static final int MAX_PORT = 65535;
@@ -372,6 +373,10 @@ public class ProvisioningJobService {
         .append("-DisplayName $serviceName -StartupType Automatic | Out-Null\n");
     script.append("sc.exe description $serviceName ")
         .append("'Remote Administration ClientMachine service' | Out-Null\n");
+    script.append("sc.exe config $serviceName start= delayed-auto | Out-Null\n");
+    script.append("sc.exe config $serviceName depend= ")
+        .append(WINDOWS_SERVICE_DEPENDENCIES)
+        .append(" | Out-Null\n");
     script.append("Start-Service -Name $serviceName\n");
     return script.toString();
   }

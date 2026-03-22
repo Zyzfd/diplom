@@ -13,10 +13,13 @@ import com.lazydev.provisioning.model.ProvisioningJob;
 import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.model.ProvisioningTargetOs;
 import com.lazydev.provisioning.repository.ProvisioningJobRepository;
+import com.lazydev.provisioning.repository.ProvisioningJobSshUpdateInfo;
 import com.lazydev.provisioning.service.ProvisioningCredentialService;
 import com.lazydev.provisioning.service.ProvisioningJobService;
 import com.lazydev.provisioning.service.SshRemoteExecutor;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -24,6 +27,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class ClientUpdateServiceTest {
 
@@ -128,6 +132,48 @@ class ClientUpdateServiceTest {
     assertThat(status.getMessage()).contains("ClientMachine updated via SSH");
   }
 
+  @Test
+  void windowsUpdateCommandRepairsServiceAndSetsNetworkDependencies() {
+    ClientUpdateService service = new ClientUpdateService(
+        stubPcService(pc(4L, "Windows Server", "1.0.0", "192.168.0.40")),
+        stubProvisioningJobService(
+            ProvisioningTargetOs.WINDOWS,
+            "1.1.0",
+            "https://example.invalid/clientmachine.exe"),
+        stubProvisioningJobRepository(Collections.emptyList(), Collections.emptyList()),
+        stubCredentialService(null, null),
+        new SshRemoteExecutor(1, 1));
+    ProvisioningJobSshUpdateInfo job = new ProvisioningJobSshUpdateInfo(
+        11L,
+        "192.168.0.40",
+        22,
+        ProvisioningTargetOs.WINDOWS,
+        ProvisioningJobStatus.SUCCEEDED,
+        "MainPc",
+        "ClientMachine",
+        "C:\\ProgramData\\ClientMachine\\ClientMachine.exe",
+        "C:\\ProgramData\\remote-administration\\conf.json",
+        false,
+        7L);
+
+    String command = ReflectionTestUtils.invokeMethod(service,
+        "buildWindowsUpdateCommand",
+        job,
+        "https://example.invalid/clientmachine.exe",
+        "C:\\ProgramData\\ClientMachine\\ClientMachine.exe");
+    String script = decodePowershellScript(command);
+
+    assertThat(script).contains("WaitForStatus");
+    assertThat(script).contains("update will recreate it");
+    assertThat(script).contains("Creating or repairing Windows service after update");
+    assertThat(script).contains("sc.exe config $serviceName binPath= $binaryPath");
+    assertThat(script).contains("sc.exe config $serviceName start= delayed-auto");
+    assertThat(script).contains("sc.exe config $serviceName depend= Tcpip/NlaSvc");
+    assertThat(script).contains("New-Service -Name $serviceName");
+    assertThat(script).contains("--service --service-name");
+    assertThat(script).doesNotContain("Start-Process -FilePath $installPath");
+  }
+
   private PCService stubPcService(PC pc) {
     return new PCService(null, null, null, null, null, null, null, null) {
       @Override
@@ -225,5 +271,13 @@ class ClientUpdateServiceTest {
     PC pc = new PC(id, "MainPc", ip, "AA:BB:CC:DD:EE:FF", os, true, null, false, new PCGroup());
     pc.setClientVersion(version);
     return pc;
+  }
+
+  private String decodePowershellScript(String command) {
+    String prefix = "-EncodedCommand ";
+    int idx = command.indexOf(prefix);
+    assertThat(idx).isGreaterThanOrEqualTo(0);
+    String encoded = command.substring(idx + prefix.length()).trim();
+    return new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_16LE);
   }
 }

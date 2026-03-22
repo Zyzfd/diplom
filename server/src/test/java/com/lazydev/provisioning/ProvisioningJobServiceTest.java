@@ -70,6 +70,8 @@ class ProvisioningJobServiceTest {
     assertThat(script).contains("--service --service-name");
     assertThat(script).contains("Start-Service -Name $serviceName");
     assertThat(script).contains("sc.exe delete $serviceName");
+    assertThat(script).contains("sc.exe config $serviceName start= delayed-auto");
+    assertThat(script).contains("sc.exe config $serviceName depend= Tcpip/NlaSvc");
     assertThat(script).doesNotContain("Register-ScheduledTask");
     assertThat(script).doesNotContain("Start-ScheduledTask");
   }
