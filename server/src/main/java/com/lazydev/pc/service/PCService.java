@@ -5,6 +5,7 @@ import com.lazydev.pc.repository.*;
 import com.lazydev.provisioning.repository.EnrollmentTokenInvalidException;
 import com.lazydev.provisioning.service.EnrollmentTokenService;
 import com.lazydev.program.repository.ProgramRepository;
+import com.lazydev.softwareinstall.repository.SoftwareInstallTargetJobRepository;
 import com.lazydev.user.service.UserService;
 import com.lazydev.util.validation.ValidatorUtil;
 import jakarta.transaction.Transactional;
@@ -29,6 +30,7 @@ public class PCService {
   private final PCRegistrationRepository pcRegistrationRepository;
   private final PCGroupRepository pcGroupRepository;
   private final ProgramRepository programRepository;
+  private final SoftwareInstallTargetJobRepository softwareInstallTargetJobRepository;
   private final EnrollmentTokenService enrollmentTokenService;
   private final UserService userService;
   private final ValidatorUtil validatorUtil;
@@ -60,6 +62,12 @@ public class PCService {
   @Transactional
   public List<PCGroup> findAllPCsByGroups() {
     return pcGroupRepository.findAll();
+  }
+
+  @Transactional
+  public PCGroup findGroupById(Long groupId) {
+    return pcGroupRepository.findById(groupId)
+        .orElseThrow(() -> new PCGroupNotFoundException(groupId));
   }
 
   @Transactional
@@ -315,10 +323,28 @@ public class PCService {
   @Transactional
   public void deletePC(Long pcId) {
     PC pc = findById(pcId);
+    softwareInstallTargetJobRepository.deleteByPcId(pcId);
     programRepository.deleteByPcId(pcId);
     pcRegistrationRepository.deleteByPcId(pcId);
     pcRepository.deleteById(pcId);
     log.info("PC deleted: id={}, name={}, ip={}, mac={}",
         pc.getId(), pc.getName(), pc.getIp(), pc.getMac());
+  }
+
+  @Transactional
+  public void deleteGroup(Long groupId) {
+    PCGroup group = findGroupById(groupId);
+    List<PC> pcs = pcRepository.findByPcGroupIdOrderByName(groupId);
+    List<Long> pcIds = pcs.stream()
+        .map(PC::getId)
+        .toList();
+
+    for (Long pcId : pcIds) {
+      deletePC(pcId);
+    }
+
+    pcGroupRepository.delete(group);
+    log.info("PC group deleted: id={}, name={}, deletedPcs={}",
+        group.getId(), group.getName(), pcIds.size());
   }
 }

@@ -13,6 +13,8 @@ public interface SoftwareInstallTargetJobRepository
     extends JpaRepository<SoftwareInstallTargetJob, Long> {
   List<SoftwareInstallTargetJob> findByJobIdOrderById(Long jobId);
 
+  void deleteByPcId(Long pcId);
+
   @Query("""
       select t.job.id as jobId, t.status as status, count(t) as total
       from SoftwareInstallTargetJob t

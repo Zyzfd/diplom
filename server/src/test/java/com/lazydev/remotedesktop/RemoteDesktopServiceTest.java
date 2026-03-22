@@ -162,7 +162,7 @@ class RemoteDesktopServiceTest {
   }
 
   private PCService pcServiceReturning(PC pc) {
-    return new PCService(null, null, null, null, null, null, null) {
+    return new PCService(null, null, null, null, null, null, null, null) {
       @Override
       public PC findById(Long id) {
         return pc;

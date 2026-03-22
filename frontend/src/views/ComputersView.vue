@@ -40,8 +40,11 @@
   <PcTree
     :groups="groups"
     :selected="selectedIds"
+    :allow-group-delete="true"
+    :deleting-group-id="deletingGroupId"
     @toggle="toggleSelect"
     @toggle-group="toggleGroup"
+    @delete-group="removeGroup"
   />
 
   <p v-if="error" class="error">{{ error }}</p>
@@ -50,7 +53,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import PcTree from '@/components/PcTree.vue';
-import { deletePc, fetchGroups, triggerClientUpdate, wakePc } from '@/api/pcs';
+import { deleteGroup, deletePc, fetchGroups, triggerClientUpdate, wakePc } from '@/api/pcs';
 import { runBatchCommand, runBatchCustomCommand } from '@/api/commands';
 import { useAuthStore } from '@/stores/auth';
 
@@ -60,6 +63,7 @@ const customCommand = ref('');
 const error = ref('');
 const loading = ref(false);
 const clientUpdateLoading = ref(false);
+const deletingGroupId = ref(null);
 const auth = useAuthStore();
 
 const hasSelection = computed(() => selectedIds.value.length > 0);
@@ -157,6 +161,26 @@ const runBatchDelete = async () => {
     await load();
   } catch (e) {
     error.value = e.message || 'Ошибка при удалении ПК';
+  }
+};
+
+const removeGroup = async (group) => {
+  if (!group?.id) return;
+  const pcIds = group.pcs?.map((pc) => pc.id) || [];
+  const confirmed = window.confirm(
+    `Удалить группу "${group.name}" и все ПК в ней (${pcIds.length})? Это действие необратимо.`
+  );
+  if (!confirmed) return;
+  error.value = '';
+  deletingGroupId.value = group.id;
+  try {
+    await deleteGroup(group.id);
+    selectedIds.value = selectedIds.value.filter((id) => !pcIds.includes(id));
+    await load();
+  } catch (e) {
+    error.value = e.message || 'Ошибка при удалении группы';
+  } finally {
+    deletingGroupId.value = null;
   }
 };
 

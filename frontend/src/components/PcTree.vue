@@ -7,6 +7,14 @@
           <div class="meta">{{ group.pcs?.length || 0 }} устройств</div>
         </div>
         <div class="head-actions">
+          <button
+            v-if="allowGroupDelete"
+            class="btn destructive btn-small"
+            :disabled="deletingGroupId === group.id"
+            @click="$emit('delete-group', group)"
+          >
+            {{ deletingGroupId === group.id ? 'Deleting...' : 'Удалить группу' }}
+          </button>
           <label
             class="checkbox"
             :class="{
@@ -65,7 +73,9 @@ import StatusPill from './StatusPill.vue';
 
 const props = defineProps({
   groups: { type: Array, default: () => [] },
-  selected: { type: Array, default: () => [] }
+  selected: { type: Array, default: () => [] },
+  allowGroupDelete: { type: Boolean, default: false },
+  deletingGroupId: { type: Number, default: null }
 });
 
 const groupIds = (group) => group.pcs?.map((pc) => pc.id) || [];

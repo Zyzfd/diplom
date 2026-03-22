@@ -42,4 +42,10 @@ public class PCWakeController {
     pcService.deletePC(pcId);
     log.debug("Deleted PC: {}", pcId);
   }
+
+  @DeleteMapping("/groups/{groupId}")
+  public void deleteGroup(@PathVariable Long groupId) {
+    pcService.deleteGroup(groupId);
+    log.debug("Deleted PC group: {}", groupId);
+  }
 }

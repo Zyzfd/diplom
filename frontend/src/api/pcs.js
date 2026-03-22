@@ -11,6 +11,7 @@ export const fetchClientUpdateStatus = (pcId) =>
 export const triggerClientUpdate = (pcId) =>
   api.post(`/pc/${pcId}/client-update`).then((r) => r.data);
 export const deletePc = (pcId) => api.delete(`/pc/${pcId}`).then((r) => r.data);
+export const deleteGroup = (groupId) => api.delete(`/pc/groups/${groupId}`).then((r) => r.data);
 export const fetchRemoteDesktopSettings = (pcId) =>
   api.get(`/pc/${pcId}/remote-desktop`).then((r) => r.data);
 export const updateRemoteDesktopSettings = (pcId, payload) =>

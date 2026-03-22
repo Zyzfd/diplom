@@ -9,6 +9,7 @@ import com.lazydev.command.service.CommandService;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCRegistration;
 import com.lazydev.pc.repository.MacNotFoundException;
+import com.lazydev.pc.repository.PCGroupRepository;
 import com.lazydev.pc.repository.PCRegistrationRepository;
 import com.lazydev.pc.repository.PCRepository;
 import com.lazydev.program.repository.ProgramRepository;
@@ -48,6 +49,9 @@ class PCRegistrationControllerTest {
   @Autowired
   private ProgramRepository programRepository;
 
+  @Autowired
+  private PCGroupRepository pcGroupRepository;
+
   @MockBean
   private CommandService commandService;
 
@@ -68,12 +72,20 @@ class PCRegistrationControllerTest {
   String pcJson = "{\"name\": \"name\", \"ip\": \"192.168.0.1\", \"mac\": \"00:00:00:00:00:00\", \"os\":"
       + " \"Debian\", \"alive\": true, \"pcGroup\": \"group1\"}";
 
+  String secondPcJson = "{\"name\": \"name2\", \"ip\": \"192.168.0.2\", \"mac\": \"00:00:00:00:00:01\", \"os\":"
+      + " \"Debian\", \"alive\": true, \"pcGroup\": \"group1\"}";
+
   @SneakyThrows
   MvcResult requestRegisterPc() {
+    return requestRegisterPc(pcJson);
+  }
+
+  @SneakyThrows
+  MvcResult requestRegisterPc(String payload) {
     return mvc
         .perform(post("http://localhost:8080/registration/")
             .contentType(MediaType.APPLICATION_JSON)
-            .accept(MediaType.APPLICATION_JSON).content(pcJson))
+            .accept(MediaType.APPLICATION_JSON).content(payload))
         .andExpect(status().is2xxSuccessful()).andReturn();
   }
 
@@ -136,5 +148,22 @@ class PCRegistrationControllerTest {
     assertThat(pcRepository.findAll()).isEmpty();
     assertThat(pcRegistrationRepository.findAll()).isEmpty();
     assertThat(programRepository.findAll()).isEmpty();
+  }
+
+  @Test
+  @SneakyThrows
+  void deleteGroupByEndpoint() {
+    requestRegisterPc(pcJson);
+    requestRegisterPc(secondPcJson);
+
+    Long groupId = pcGroupRepository.findAll().getFirst().getId();
+
+    mvc.perform(delete("http://localhost:8080/pc/groups/" + groupId))
+        .andExpect(status().is2xxSuccessful());
+
+    assertThat(pcRepository.findAll()).isEmpty();
+    assertThat(pcRegistrationRepository.findAll()).isEmpty();
+    assertThat(programRepository.findAll()).isEmpty();
+    assertThat(pcGroupRepository.findAll()).isEmpty();
   }
 }
