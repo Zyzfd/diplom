@@ -23,5 +23,10 @@ public class SoftwareInstallJobDto {
   private Date startedAt;
   private Date finishedAt;
   private String executionLog;
+  private long succeededCount;
+  private long failedCount;
+  private long skippedCount;
+  private long runningCount;
+  private long pendingCount;
   private List<SoftwareInstallTargetJobDto> targets;
 }

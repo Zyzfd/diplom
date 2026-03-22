@@ -17,10 +17,14 @@ import com.lazydev.softwareinstall.model.SoftwarePackageDto;
 import com.lazydev.softwareinstall.model.SoftwarePackageType;
 import com.lazydev.softwareinstall.repository.SoftwareInstallJobRepository;
 import com.lazydev.softwareinstall.repository.SoftwareInstallTargetJobRepository;
+import com.lazydev.softwareinstall.repository.SoftwareInstallTargetStatusCount;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Date;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +32,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -42,6 +48,8 @@ import org.springframework.web.client.RestTemplate;
 @Service
 @Log4j2
 public class SoftwareInstallJobService {
+  private static final Pattern MISDECODED_UTF16LE_SEGMENT =
+      Pattern.compile("(?:[^\\n\\r]\\u0004){3,}");
   private final SoftwareInstallJobRepository softwareInstallJobRepository;
   private final SoftwareInstallTargetJobRepository softwareInstallTargetJobRepository;
   private final SoftwarePackageService softwarePackageService;
@@ -111,14 +119,16 @@ public class SoftwareInstallJobService {
 
   @Transactional(readOnly = true)
   public List<SoftwareInstallJobDto> findLastJobs() {
-    return softwareInstallJobRepository.findTop50ByOrderByCreatedAtDesc().stream()
-        .map(this::toDto)
+    List<SoftwareInstallJob> jobs = softwareInstallJobRepository.findTop50ByOrderByCreatedAtDesc();
+    Map<Long, Map<SoftwareInstallStatus, Long>> statusCounts = loadStatusCounts(jobs);
+    return jobs.stream()
+        .map(job -> toDto(job, false, statusCounts.getOrDefault(job.getId(), Collections.emptyMap())))
         .toList();
   }
 
   @Transactional(readOnly = true)
   public SoftwareInstallJobDto findById(Long id) {
-    return toDto(findEntityById(id));
+    return toDto(findEntityById(id), true, Collections.emptyMap());
   }
 
   @Transactional
@@ -387,21 +397,36 @@ public class SoftwareInstallJobService {
 
   @Transactional(readOnly = true)
   public SoftwareInstallJobDto toDto(SoftwareInstallJob job) {
+    return toDto(job, true, Collections.emptyMap());
+  }
+
+  private SoftwareInstallJobDto toDto(SoftwareInstallJob job, boolean includeDetails,
+      Map<SoftwareInstallStatus, Long> precomputedCounts) {
     SoftwarePackageDto softwarePackage = softwarePackageService.toDto(job.getSoftwarePackage());
-    List<SoftwareInstallTargetJobDto> targetDtos = softwareInstallTargetJobRepository
-        .findByJobIdOrderById(job.getId()).stream()
-        .map(target -> new SoftwareInstallTargetJobDto(
-            target.getId(),
-            target.getPc().getId(),
-            target.getPc().getName(),
-            target.getPc().getIp(),
-            target.getPc().getOs(),
-            target.getStatus(),
-            target.getStatusMessage(),
-            target.getStartedAt(),
-            target.getFinishedAt(),
-            target.getExecutionLog()))
-        .toList();
+    List<SoftwareInstallTargetJobDto> targetDtos = List.of();
+    Map<SoftwareInstallStatus, Long> statusCounts = new EnumMap<>(SoftwareInstallStatus.class);
+
+    if (includeDetails) {
+      targetDtos = softwareInstallTargetJobRepository.findByJobIdOrderById(job.getId()).stream()
+          .map(target -> {
+            statusCounts.merge(target.getStatus(), 1L, Long::sum);
+            return new SoftwareInstallTargetJobDto(
+                target.getId(),
+                target.getPc().getId(),
+                target.getPc().getName(),
+                target.getPc().getIp(),
+                target.getPc().getOs(),
+                target.getStatus(),
+                target.getStatusMessage(),
+                target.getStartedAt(),
+                target.getFinishedAt(),
+                target.getExecutionLog());
+          })
+          .toList();
+    } else {
+      statusCounts.putAll(precomputedCounts);
+    }
+
     return new SoftwareInstallJobDto(
         job.getId(),
         softwarePackage.getId(),
@@ -413,8 +438,27 @@ public class SoftwareInstallJobService {
         job.getCreatedAt(),
         job.getStartedAt(),
         job.getFinishedAt(),
-        job.getExecutionLog(),
+        includeDetails ? job.getExecutionLog() : null,
+        statusCounts.getOrDefault(SoftwareInstallStatus.SUCCEEDED, 0L),
+        statusCounts.getOrDefault(SoftwareInstallStatus.FAILED, 0L),
+        statusCounts.getOrDefault(SoftwareInstallStatus.SKIPPED, 0L),
+        statusCounts.getOrDefault(SoftwareInstallStatus.RUNNING, 0L),
+        statusCounts.getOrDefault(SoftwareInstallStatus.PENDING, 0L),
         targetDtos);
+  }
+
+  private Map<Long, Map<SoftwareInstallStatus, Long>> loadStatusCounts(List<SoftwareInstallJob> jobs) {
+    if (jobs == null || jobs.isEmpty()) {
+      return Collections.emptyMap();
+    }
+    List<Long> jobIds = jobs.stream().map(SoftwareInstallJob::getId).toList();
+    Map<Long, Map<SoftwareInstallStatus, Long>> result = new HashMap<>();
+    for (SoftwareInstallTargetStatusCount row
+        : softwareInstallTargetJobRepository.findStatusCountsByJobIds(jobIds)) {
+      result.computeIfAbsent(row.getJobId(), ignored -> new EnumMap<>(SoftwareInstallStatus.class))
+          .put(row.getStatus(), row.getTotal());
+    }
+    return result;
   }
 
   private void appendLog(StringBuilder logBuilder, String line) {
@@ -462,7 +506,44 @@ public class SoftwareInstallJobService {
     if (value == null) {
       return null;
     }
-    return value.replace("\u0000", "");
+    String repaired = repairMisdecodedUtf16LeSegments(value);
+    StringBuilder cleaned = new StringBuilder(repaired.length());
+    for (int i = 0; i < repaired.length(); i++) {
+      char ch = repaired.charAt(i);
+      if (ch == '\n' || ch == '\r' || ch == '\t' || ch >= 32) {
+        cleaned.append(ch);
+      }
+    }
+    return cleaned.toString().replace("\u0000", "");
+  }
+
+  String repairMisdecodedUtf16LeSegments(String value) {
+    Matcher matcher = MISDECODED_UTF16LE_SEGMENT.matcher(value);
+    StringBuffer result = new StringBuffer();
+    while (matcher.find()) {
+      String segment = matcher.group();
+      String repaired = decodeMisdecodedUtf16LeSegment(segment);
+      matcher.appendReplacement(result, Matcher.quoteReplacement(repaired));
+    }
+    matcher.appendTail(result);
+    return result.toString();
+  }
+
+  private String decodeMisdecodedUtf16LeSegment(String segment) {
+    byte[] bytes = new byte[segment.length()];
+    for (int i = 0; i < segment.length(); i++) {
+      char ch = segment.charAt(i);
+      if (ch > 0xFF) {
+        return segment;
+      }
+      bytes[i] = (byte) ch;
+    }
+    String repaired = new String(bytes, StandardCharsets.UTF_16LE);
+    return containsCyrillic(repaired) ? repaired : segment;
+  }
+
+  private boolean containsCyrillic(String value) {
+    return value != null && value.chars().anyMatch(ch -> ch >= 0x0400 && ch <= 0x04FF);
   }
 
   private String cut(String value, int maxLength) {

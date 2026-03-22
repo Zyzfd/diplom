@@ -330,12 +330,32 @@ class AbstractPc:
         encodings = []
         if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
             encodings.extend(["utf-16", "utf-16-le", "utf-16-be"])
-        elif b"\x00" in raw[:256]:
+        elif self._looks_like_utf16(raw, "little"):
             encodings.extend(["utf-16", "utf-16-le", "utf-16-be"])
+        elif self._looks_like_utf16(raw, "big"):
+            encodings.extend(["utf-16-be", "utf-16", "utf-16-le"])
         encodings.extend(["utf-8", "cp1251", "latin-1"])
         for encoding in encodings:
             try:
-                return raw.decode(encoding, errors="replace").replace("\x00", "")
+                return self._sanitize_text_output(
+                    raw.decode(encoding, errors="replace")
+                )
             except Exception:
                 continue
         return ""
+
+    def _looks_like_utf16(self, raw, byte_order):
+        sample = raw[: min(len(raw), 2048)]
+        if len(sample) < 4:
+            return False
+        marker_bytes = sample[1::2] if byte_order == "little" else sample[0::2]
+        if not marker_bytes:
+            return False
+        marker_matches = sum(1 for value in marker_bytes if value in (0x00, 0x04))
+        return (marker_matches / len(marker_bytes)) >= 0.2
+
+    def _sanitize_text_output(self, value):
+        sanitized = value.replace("\x00", "")
+        return "".join(
+            ch for ch in sanitized if ch in "\n\r\t" or ord(ch) >= 32
+        )

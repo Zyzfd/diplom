@@ -119,6 +119,18 @@ class SoftwareInstallJobServiceTest {
     assertThat(result).isEqualTo("msilogtail");
   }
 
+  @Test
+  void sanitizeForStorageRepairsMisdecodedUtf16LeRussianSegment() {
+    SoftwareInstallJobService service = new SoftwareInstallJobService(
+        null, null, null, null, null, null, new ObjectMapper(), runnable -> {
+        });
+
+    String result = service.sanitizeForStorage(
+        "MSI: \u001f\u0004@\u0004>\u00044\u0004C\u0004:\u0004B\u0004:");
+
+    assertThat(result).contains("MSI: Продукт:");
+  }
+
   private SoftwareInstallJobRepository stubJobRepository(SoftwareInstallJob job,
       AtomicBoolean deleted) {
     return (SoftwareInstallJobRepository) Proxy.newProxyInstance(

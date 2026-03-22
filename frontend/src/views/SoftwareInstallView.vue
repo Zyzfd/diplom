@@ -680,6 +680,15 @@ const statusClass = (status) => {
 };
 
 const targetsSummary = (job) => {
+  if (
+    job?.succeededCount !== undefined ||
+    job?.failedCount !== undefined ||
+    job?.skippedCount !== undefined ||
+    job?.runningCount !== undefined ||
+    job?.pendingCount !== undefined
+  ) {
+    return `ok:${job.succeededCount || 0} fail:${job.failedCount || 0} skip:${job.skippedCount || 0} run:${job.runningCount || 0} pending:${job.pendingCount || 0}`;
+  }
   const counts = { SUCCEEDED: 0, FAILED: 0, SKIPPED: 0, RUNNING: 0, PENDING: 0 };
   (job.targets || []).forEach((target) => {
     counts[target.status] = (counts[target.status] || 0) + 1;
