@@ -164,7 +164,8 @@ class ClientUpdateServiceTest {
     String script = decodePowershellScript(command);
 
     assertThat(script).contains("Write-Step 'Stopping Windows service'");
-    assertThat(script).contains("Move-Item -Force -LiteralPath $tempPath -Destination $installPath");
+    assertThat(script).contains("[System.IO.File]::Replace($tempPath, $installPath, $null)");
+    assertThat(script).contains("Start-Sleep -Milliseconds 500");
     assertThat(script).contains("Write-Step 'Starting Windows service'");
     assertThat(script).contains("Write-Step 'Windows service not found, will start process directly'");
     assertThat(script).contains("Start-Process -FilePath $installPath -ArgumentList @('--config', $configPath)");
