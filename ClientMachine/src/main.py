@@ -1,4 +1,5 @@
 import argparse
+import logging
 import os
 import sys
 
@@ -29,10 +30,16 @@ if __name__ == "__main__":
         help="Explicit Windows service name override",
     )
     args = parser.parse_args()
+    logging.info(
+        "ClientMachine startup: serviceMode=%s, configPath=%s, serviceName=%s",
+        args.service,
+        args.config_path,
+        args.service_name,
+    )
 
     if args.service:
         if os.name != "nt":
-            print("Windows service mode is supported only on Windows")
+            logging.error("Windows service mode is supported only on Windows")
             sys.exit(1)
         run_windows_service(args.config_path, args.service_name)
         sys.exit(0)
@@ -40,8 +47,8 @@ if __name__ == "__main__":
     try:
         create_rest_api(config_path=args.config_path, auto_run=True)
     except FileNotFoundError:
-        print("Don't find configuration file")
+        logging.error("Configuration file not found")
         sys.exit(1)
     except RuntimeError as exc:
-        print(str(exc))
+        logging.exception("ClientMachine startup failed: %s", exc)
         sys.exit(1)

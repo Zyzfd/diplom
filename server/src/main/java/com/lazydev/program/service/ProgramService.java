@@ -26,7 +26,13 @@ public class ProgramService {
   @Transactional
   public Program createProgram(Program program) {
     validatorUtil.validate(program);
-    return programRepository.save(program);
+    Program saved = programRepository.save(program);
+    log.info("Program created: id={}, pcId={}, name={}, version={}",
+        saved.getId(),
+        saved.getPc() == null ? null : saved.getPc().getId(),
+        saved.getName(),
+        saved.getVersion());
+    return saved;
   }
 
   @Transactional
@@ -51,13 +57,22 @@ public class ProgramService {
       newProgram.setPc(program.getPc());
     }
     validatorUtil.validate(newProgram);
-    return programRepository.save(newProgram);
+    Program saved = programRepository.save(newProgram);
+    log.info("Program updated: id={}, pcId={}, name={}, version={}",
+        saved.getId(),
+        saved.getPc() == null ? null : saved.getPc().getId(),
+        saved.getName(),
+        saved.getVersion());
+    return saved;
   }
 
   @Transactional
   public List<Program> upsertProgramsForPc(Long pcId,
       List<ProgramUpsertDto> programs) {
     PC pc = pcService.findById(pcId);
+    int incomingCount = programs == null ? 0 : programs.size();
+    log.info("Upserting programs for PC: pcId={}, name={}, incomingPrograms={}",
+        pcId, pc.getName(), incomingCount);
     programRepository.deleteByPcId(pcId);
 
     List<Program> toSave = new ArrayList<>();
@@ -70,7 +85,9 @@ public class ProgramService {
       toSave.add(program);
     }
 
-    return programRepository.saveAll(toSave);
+    List<Program> saved = programRepository.saveAll(toSave);
+    log.info("Programs upserted for PC: pcId={}, savedPrograms={}", pcId, saved.size());
+    return saved;
   }
 
   @Transactional

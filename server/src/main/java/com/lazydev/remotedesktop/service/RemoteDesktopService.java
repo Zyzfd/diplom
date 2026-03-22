@@ -22,12 +22,14 @@ import javax.crypto.Mac;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
+@Log4j2
 public class RemoteDesktopService {
   private static final String CIPHER_ALGORITHM = "AES/CBC/PKCS5Padding";
   private static final String HMAC_ALGORITHM = "HmacSHA256";
@@ -91,7 +93,15 @@ public class RemoteDesktopService {
 
     validateSettings(pc, protocol);
     validatorUtil.validate(pc);
-    return toSettingsDto(pcRepository.save(pc));
+    PC saved = pcRepository.save(pc);
+    log.info("Remote desktop settings updated: pcId={}, name={}, enabled={}, protocol={}, host={}, port={}",
+        saved.getId(),
+        saved.getName(),
+        saved.getRemoteDesktopEnabled(),
+        protocol,
+        resolvedHost(saved),
+        saved.getRemoteDesktopPort() == null ? defaultPort(protocol) : saved.getRemoteDesktopPort());
+    return toSettingsDto(saved);
   }
 
   @Transactional
@@ -111,6 +121,13 @@ public class RemoteDesktopService {
     String launchUrl = LAUNCH_BASE_PATH + "?data="
         + URLEncoder.encode(authData, StandardCharsets.UTF_8);
 
+    log.info("Remote desktop launch created: pcId={}, name={}, protocol={}, host={}, port={}, expiresAt={}",
+        pc.getId(),
+        pc.getName(),
+        protocol,
+        resolvedHost(pc),
+        pc.getRemoteDesktopPort() == null ? defaultPort(protocol) : pc.getRemoteDesktopPort(),
+        new Date(expiresAtMillis));
     return new RemoteDesktopLaunchDto(launchUrl, authData, new Date(expiresAtMillis), protocol);
   }
 

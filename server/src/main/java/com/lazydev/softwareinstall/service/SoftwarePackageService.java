@@ -100,6 +100,12 @@ public class SoftwarePackageService {
     softwarePackage.setArchiveOriginalFileName(archive.getOriginalFilename());
     softwarePackage.setUpdatedAt(new Date());
     softwarePackage = softwarePackageRepository.save(softwarePackage);
+    log.info("Software package created: id={}, type={}, name={}, archiveFile={}, size={}",
+        softwarePackage.getId(),
+        softwarePackage.getType(),
+        softwarePackage.getName(),
+        softwarePackage.getArchiveOriginalFileName(),
+        archive.getSize());
     return toDto(softwarePackage);
   }
 
@@ -128,7 +134,15 @@ public class SoftwarePackageService {
         ? request.getAdditionalArgs().trim()
         : null);
     softwarePackage.setUpdatedAt(new Date());
-    return toDto(softwarePackageRepository.save(softwarePackage));
+    SoftwarePackage saved = softwarePackageRepository.save(softwarePackage);
+    log.info("Software package configured: id={}, type={}, selectedMsiPath={}, mstCount={}, properties={}, hasAdditionalArgs={}",
+        saved.getId(),
+        saved.getType(),
+        saved.getSelectedMsiPath(),
+        selectedMstPaths.size(),
+        request.getInstallProperties() == null ? 0 : request.getInstallProperties().size(),
+        StringUtils.hasText(saved.getAdditionalArgs()));
+    return toDto(saved);
   }
 
   @Transactional
@@ -142,7 +156,15 @@ public class SoftwarePackageService {
     softwarePackage.setWingetOverrideArgs(trimToNull(request.getOverrideArgs()));
     softwarePackage.setCreatedAt(new Date());
     softwarePackage.setUpdatedAt(softwarePackage.getCreatedAt());
-    return toDto(softwarePackageRepository.save(softwarePackage));
+    SoftwarePackage saved = softwarePackageRepository.save(softwarePackage);
+    log.info("Software package created: id={}, type={}, name={}, packageId={}, version={}, source={}",
+        saved.getId(),
+        saved.getType(),
+        saved.getName(),
+        saved.getWingetPackageId(),
+        saved.getWingetVersion(),
+        saved.getWingetSource());
+    return toDto(saved);
   }
 
   @Transactional
@@ -163,7 +185,15 @@ public class SoftwarePackageService {
     softwarePackage.setCalculatePackagesJson(writeJson(calculatePackages));
     softwarePackage.setCreatedAt(new Date());
     softwarePackage.setUpdatedAt(softwarePackage.getCreatedAt());
-    return toDto(softwarePackageRepository.save(softwarePackage));
+    SoftwarePackage saved = softwarePackageRepository.save(softwarePackage);
+    log.info("Software package created: id={}, type={}, name={}, debianPackages={}, archPackages={}, calculatePackages={}",
+        saved.getId(),
+        saved.getType(),
+        saved.getName(),
+        debianPackages.size(),
+        archPackages.size(),
+        calculatePackages.size());
+    return toDto(saved);
   }
 
   public Path resolveArchivePath(SoftwarePackage softwarePackage) {

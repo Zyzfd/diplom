@@ -13,10 +13,12 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
+@Log4j2
 public class SshRemoteExecutor {
   private final int connectTimeoutSec;
   private final int commandTimeoutSec;
@@ -37,6 +39,8 @@ public class SshRemoteExecutor {
       ProvisioningCredentialAuthType authType, String secret, String command, int timeoutSec) {
     Path keyFile = null;
     try {
+      log.info("SSH command starting: host={}, port={}, username={}, authType={}, timeoutSec={}, commandLength={}",
+          host, port, username, authType, timeoutSec, command == null ? 0 : command.length());
       List<String> sshCommand = new ArrayList<>();
       if (authType == ProvisioningCredentialAuthType.SSH_PRIVATE_KEY) {
         keyFile = Files.createTempFile("prov-ssh-", ".key");
@@ -64,6 +68,8 @@ public class SshRemoteExecutor {
       if (!finished) {
         process.destroyForcibly();
         reader.join();
+        log.warn("SSH command timed out: host={}, port={}, username={}, timeoutSec={}",
+            host, port, username, timeoutSec);
         throw new ProvisioningException("SSH command timed out after " + timeoutSec + " seconds");
       }
       reader.join();
@@ -83,8 +89,12 @@ public class SshRemoteExecutor {
             "SSH login/password rejected by remote host");
       }
 
+      log.info("SSH command finished: host={}, port={}, username={}, exitCode={}, outputLength={}",
+          host, port, username, exitCode, outputText.length());
       return new RemoteCommandResult(exitCode, outputText);
     } catch (IOException e) {
+      log.error("SSH command IO failure: host={}, port={}, username={}, authType={}",
+          host, port, username, authType, e);
       if (authType == ProvisioningCredentialAuthType.SSH_PASSWORD
           && isMissingBinary(e, "sshpass")) {
         throw new ProvisioningException(
@@ -93,6 +103,7 @@ public class SshRemoteExecutor {
       throw new ProvisioningException("Failed to execute ssh command. Ensure ssh is installed", e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
+      log.warn("SSH command interrupted: host={}, port={}, username={}", host, port, username, e);
       throw new ProvisioningException("SSH command execution was interrupted", e);
     } finally {
       if (keyFile != null) {

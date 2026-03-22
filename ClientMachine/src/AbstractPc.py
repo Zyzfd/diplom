@@ -1,4 +1,5 @@
 import ipaddress
+import logging
 import os
 import re
 import shlex
@@ -101,8 +102,14 @@ class AbstractPc:
             ) from e
 
     def _download_url_to_file(self, download_url, target_path):
+        logging.info("Downloading file: url=%s, target=%s", download_url, target_path)
         content = self._download_url_bytes(download_url)
         target_path.write_bytes(content)
+        logging.info(
+            "Download completed: target=%s, size=%s bytes",
+            target_path,
+            len(content),
+        )
         return content
 
     def _create_ssl_context(self):
@@ -116,6 +123,13 @@ class AbstractPc:
         if not package_id:
             raise RuntimeError("Winget packageId is required")
         winget_executable = self._resolve_winget_executable()
+        logging.info(
+            "Starting winget install: packageId=%s, version=%s, source=%s, hasOverrideArgs=%s",
+            package_id,
+            version,
+            source,
+            bool(override_args),
+        )
         command = [
             str(winget_executable),
             "install",
@@ -133,7 +147,9 @@ class AbstractPc:
             command.extend(["--version", version])
         if override_args:
             command.extend(["--override", override_args])
-        return self._run_process(command, "winget install failed")
+        result = self._run_process(command, "winget install failed")
+        logging.info("Winget install completed: packageId=%s", package_id)
+        return result
 
     def install_windows_archive_msi(
         self,
@@ -147,6 +163,14 @@ class AbstractPc:
             raise RuntimeError("MSI archive install is supported only on Windows")
         if not archive_url or not msi_path:
             raise RuntimeError("archiveUrl and msiPath are required")
+        logging.info(
+            "Starting MSI archive install: archiveUrl=%s, msiPath=%s, mstCount=%s, properties=%s, hasAdditionalArgs=%s",
+            archive_url,
+            msi_path,
+            len(mst_paths or []),
+            len(properties or {}),
+            bool(additional_args),
+        )
 
         with tempfile.TemporaryDirectory(prefix="clientmachine-install-") as work_dir:
             work_path = Path(work_dir)
@@ -186,6 +210,7 @@ class AbstractPc:
             log_tail = ""
             if log_path.exists():
                 log_tail = self._read_text_file(log_path)[-4000:]
+            logging.info("MSI archive install completed: msiPath=%s", msi_path)
             if log_tail:
                 return process_output + "\n\nmsiexec log tail:\n" + log_tail
             return process_output
@@ -198,6 +223,11 @@ class AbstractPc:
         packages = [pkg for pkg in (packages or []) if pkg]
         if not packages:
             raise RuntimeError("Linux package list is empty")
+        logging.info(
+            "Starting Linux package install: manager=%s, packages=%s",
+            manager,
+            packages,
+        )
 
         if manager == "apt":
             env = os.environ.copy()
@@ -210,19 +240,24 @@ class AbstractPc:
                 "apt-get install failed",
                 env=env,
             )
+            logging.info("Linux package install completed: manager=%s, packages=%s", manager, packages)
             return update_output + "\n" + install_output
 
         if manager == "pacman":
-            return self._run_process(
+            result = self._run_process(
                 ["pacman", "-Sy", "--noconfirm", *packages],
                 "pacman install failed",
             )
+            logging.info("Linux package install completed: manager=%s, packages=%s", manager, packages)
+            return result
 
         if manager == "emerge":
-            return self._run_process(
+            result = self._run_process(
                 ["emerge", "--ask=n", *packages],
                 "emerge install failed",
             )
+            logging.info("Linux package install completed: manager=%s, packages=%s", manager, packages)
+            return result
 
         raise RuntimeError(f"Unsupported Linux package manager: {manager}")
 
@@ -236,6 +271,7 @@ class AbstractPc:
 
     def _run_process(self, command, error_prefix, env=None):
         try:
+            logging.debug("Running process: command=%s", command)
             result = subprocess.run(
                 command,
                 stdout=subprocess.PIPE,
@@ -250,6 +286,11 @@ class AbstractPc:
         output = ((result.stdout or "") + "\n" + (result.stderr or "")).strip()
         normalized_output = self._normalize_process_output(output)
         if result.returncode != 0:
+            logging.warning(
+                "Process failed: errorPrefix=%s, exitCode=%s",
+                error_prefix,
+                result.returncode,
+            )
             raise RuntimeError(
                 f"{error_prefix} (exit code {result.returncode})\n{(normalized_output or output)[-4000:]}"
             )

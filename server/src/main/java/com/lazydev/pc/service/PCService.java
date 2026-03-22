@@ -100,7 +100,15 @@ public class PCService {
     // }
 
     validatorUtil.validate(pc);
-    return pcRepository.save(pc);
+    PC saved = pcRepository.save(pc);
+    log.info("PC created: id={}, name={}, ip={}, mac={}, os={}, group={}",
+        saved.getId(),
+        saved.getName(),
+        saved.getIp(),
+        saved.getMac(),
+        saved.getOs(),
+        saved.getPcGroup() == null ? null : saved.getPcGroup().getName());
+    return saved;
   }
 
   @Transactional
@@ -117,7 +125,10 @@ public class PCService {
     }
     newPc.setAlive(pc.getAlive());
     validatorUtil.validate(newPc);
-    return pcRepository.save(newPc);
+    PC saved = pcRepository.save(newPc);
+    log.info("PC updated: id={}, name={}, ip={}, mac={}, alive={}",
+        saved.getId(), saved.getName(), saved.getIp(), saved.getMac(), saved.getAlive());
+    return saved;
   }
 
   @Transactional
@@ -125,7 +136,10 @@ public class PCService {
     final PC pc = findById(pcId);
     pc.setAlive(alive);
     validatorUtil.validate(pc);
-    return pcRepository.save(pc);
+    PC saved = pcRepository.save(pc);
+    log.info("PC aliveness changed: id={}, name={}, alive={}",
+        saved.getId(), saved.getName(), saved.getAlive());
+    return saved;
   }
 
   @Transactional
@@ -133,7 +147,10 @@ public class PCService {
     final PC pc = findById(pcId);
     pc.setIsUpdate(isUpdate);
     validatorUtil.validate(pc);
-    return pcRepository.save(pc);
+    PC saved = pcRepository.save(pc);
+    log.info("PC update flag changed: id={}, name={}, isUpdate={}",
+        saved.getId(), saved.getName(), saved.getIsUpdate());
+    return saved;
   }
 
   @Transactional
@@ -146,7 +163,10 @@ public class PCService {
       pc.setWolPort(wolPort);
     }
     validatorUtil.validate(pc);
-    return pcRepository.save(pc);
+    PC saved = pcRepository.save(pc);
+    log.info("PC WOL settings updated: id={}, name={}, broadcastIp={}, wolPort={}",
+        saved.getId(), saved.getName(), saved.getBroadcastIp(), saved.getWolPort());
+    return saved;
   }
 
   @Transactional
@@ -227,6 +247,8 @@ public class PCService {
     } catch (EnrollmentTokenInvalidException e) {
       if (currentPcOpt.isPresent()) {
         resolvedPcGroupName = currentPcOpt.get().getPcGroup().getName();
+        log.warn("PC registration used fallback group because enrollment token was invalid: mac={}, existingGroup={}",
+            pcRegisterDto.getMac(), resolvedPcGroupName);
       } else {
         throw e;
       }
@@ -268,6 +290,14 @@ public class PCService {
         LocalDateTime.now(), true);
     validatorUtil.validate(pcRegistration);
     pcRegistrationRepository.save(pcRegistration);
+    log.info("PC registered: id={}, name={}, ip={}, mac={}, group={}, clientVersion={}, existingPc={}",
+        currentPc.getId(),
+        currentPc.getName(),
+        currentPc.getIp(),
+        currentPc.getMac(),
+        currentPc.getPcGroup() == null ? null : currentPc.getPcGroup().getName(),
+        currentPc.getClientVersion(),
+        currentPcOpt.isPresent());
     return currentPc;
   }
 
@@ -279,13 +309,16 @@ public class PCService {
         false);
     validatorUtil.validate(pcRegistration);
     pcRegistrationRepository.save(pcRegistration);
+    log.info("PC unregistered: id={}, name={}, ip={}", pc.getId(), pc.getName(), pc.getIp());
   }
 
   @Transactional
   public void deletePC(Long pcId) {
-    findById(pcId);
+    PC pc = findById(pcId);
     programRepository.deleteByPcId(pcId);
     pcRegistrationRepository.deleteByPcId(pcId);
     pcRepository.deleteById(pcId);
+    log.info("PC deleted: id={}, name={}, ip={}, mac={}",
+        pc.getId(), pc.getName(), pc.getIp(), pc.getMac());
   }
 }

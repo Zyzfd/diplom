@@ -14,11 +14,13 @@ import jakarta.transaction.Transactional;
 import java.util.Date;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
+@Log4j2
 public class ProvisioningCredentialService {
   private final ProvisioningCredentialRepository credentialRepository;
   private final ProvisioningJobRepository provisioningJobRepository;
@@ -53,7 +55,10 @@ public class ProvisioningCredentialService {
     credential.setUpdatedAt(now);
 
     validatorUtil.validate(credential);
-    return toDto(credentialRepository.save(credential));
+    ProvisioningCredential saved = credentialRepository.save(credential);
+    log.info("Provisioning credential created: id={}, name={}, username={}, authType={}",
+        saved.getId(), saved.getName(), saved.getUsername(), saved.getAuthType());
+    return toDto(saved);
   }
 
   @Transactional
@@ -92,6 +97,8 @@ public class ProvisioningCredentialService {
 
     credentialRepository.delete(credential);
     credentialRepository.flush();
+    log.info("Provisioning credential deleted: id={}, name={}, deletedJobs={}",
+        credential.getId(), credential.getName(), jobsCount);
   }
 
   @Transactional

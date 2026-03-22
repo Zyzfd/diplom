@@ -12,6 +12,10 @@ api.interceptors.response.use(
     const message = typeof responseData === 'string'
       ? responseData
       : responseData?.message || error.message;
+    const method = error?.config?.method?.toUpperCase?.() || 'REQUEST';
+    const url = error?.config?.url || 'unknown-url';
+    const status = error?.response?.status;
+    console.error(`[api] ${method} ${url} failed`, { status, message, responseData });
     return Promise.reject(new Error(message));
   }
 );

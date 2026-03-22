@@ -63,11 +63,14 @@ class RestApi(AbstractBackConnection):
         super().__init__()
         self.conf = conf
         self.address_connection = conf.ParseIp()
-        print(self.address_connection)
         self.machine_data = pc
         self._shutdown_event = None
         self._loop = None
-        print("start Diplom")
+        logging.info(
+            "ClientMachine REST API initialized: serverAddress=%s, autoRun=%s",
+            self.address_connection,
+            auto_run,
+        )
         if auto_run:
             self.run()
 
@@ -81,24 +84,29 @@ class RestApi(AbstractBackConnection):
 
     async def execute(self, request):
         cmd = request.rel_url.query["cmd"]
+        user = request.rel_url.query.get("user")
+        logging.info(
+            "Command request received: cmdLength=%s, user=%s",
+            len(cmd) if cmd else 0,
+            user,
+        )
         try:
             internal_result = self._handle_internal_command(cmd)
             if internal_result is not None:
                 response = {"result": internal_result}
+                logging.info("Internal client command completed: cmdLength=%s", len(cmd))
                 return web.json_response(response)
         except Exception as e:
-            logging.exception("internal client command failed")
+            logging.exception("Internal client command failed: cmdLength=%s", len(cmd))
             return web.json_response({"error": str(e)}, status=500)
         path = ""
-        user = ""
-        if "user" in request.rel_url.query:
-            user = request.rel_url.query["user"]
+        if user is not None:
             if self.__users_path.get(user) is None:
                 self.__users_path[user] = self.machine_data.getStartPath()
                 path = self.machine_data.getStartPath()
             else:
                 path = self.__users_path[user]
-        logging.info(f"server_cmd: {cmd}")
+        logging.info("Executing shell command: user=%s, context=%s", user, path or None)
         if len(path) != 0:
             if self.machine_data.getGoingCommand() in cmd:
                 result = self.machine_data.run_command(cmd, path, True)
@@ -110,7 +118,7 @@ class RestApi(AbstractBackConnection):
                 result = self.machine_data.run_command(cmd, path)
         else:
             result = self.machine_data.run_command(cmd)
-        logging.info(f"pc_response: {result}")
+        logging.info("Shell command completed: user=%s, responseLength=%s", user, len(result))
         response = {"result": result}
         return web.json_response(response)
 
@@ -158,8 +166,13 @@ class RestApi(AbstractBackConnection):
 
     async def health_check(self, request):
         result = self.machine_data.getData()
-        logging.info(f"machine_data: {result}")
-        print(result)
+        logging.info(
+            "Health check requested: name=%s, ip=%s, os=%s, group=%s",
+            result.get("name"),
+            result.get("ip"),
+            result.get("os"),
+            result.get("pcGroup"),
+        )
         return web.json_response(result)
 
     async def register(self):
@@ -167,6 +180,14 @@ class RestApi(AbstractBackConnection):
         # Сбор данных о пк
         try:
             data = self.machine_data.getData()
+            logging.info(
+                "Registering client on server: address=%s, name=%s, ip=%s, os=%s, group=%s",
+                self.address_connection,
+                data.get("name"),
+                data.get("ip"),
+                data.get("os"),
+                data.get("pcGroup"),
+            )
             # Создание сессии
             async with ClientSession() as session:
                 # headers={'User-Agent': 'MyApp/1.0', 'Accept': 'application/json'}
@@ -183,9 +204,8 @@ class RestApi(AbstractBackConnection):
                     )
                     # логируем
                     logging.info(f"register: {content}")
-                    print(data)
         except Exception as e:
-            logging.error(f"error registration on server: {e}")
+            logging.exception("Error registration on server")
 
     async def start(self):
         app = web.Application()
@@ -195,14 +215,17 @@ class RestApi(AbstractBackConnection):
         await runner.setup()
         try:
             site = web.TCPSite(runner, None, int(self.conf.ParsePort()))
+            logging.info("Starting HTTP server: port=%s", self.conf.ParsePort())
             await site.start()
             await self._shutdown_event.wait()
         finally:
+            logging.info("Stopping HTTP server")
             await runner.cleanup()
 
     async def main(self):
         self._loop = asyncio.get_running_loop()
         self._shutdown_event = asyncio.Event()
+        logging.info("ClientMachine main loop started")
         task1 = asyncio.create_task(self.register())
         task2 = asyncio.create_task(self.start())
 
@@ -210,5 +233,6 @@ class RestApi(AbstractBackConnection):
         try:
             await task2
         finally:
+            logging.info("ClientMachine main loop stopped")
             self._loop = None
             self._shutdown_event = None
