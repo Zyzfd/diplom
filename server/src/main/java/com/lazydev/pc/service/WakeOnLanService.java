@@ -18,6 +18,8 @@ public class WakeOnLanService {
   private static final Pattern MAC_PATTERN = Pattern.compile("^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$");
   private static final String LIMITED_BROADCAST_IP = "255.255.255.255";
   private static final List<Integer> COMMON_WOL_PORTS = List.of(9, 7, 40000);
+  private static final int SEND_REPEATS = 3;
+  private static final long REPEAT_DELAY_MS = 100L;
 
   public void wake(String macAddress, String broadcastIp, int port) {
     wake(macAddress, broadcastIp, Integer.valueOf(port), null);
@@ -38,14 +40,26 @@ public class WakeOnLanService {
     byte[] packet = buildMagicPacket(macAddress);
     int sentPackets = 0;
     Exception lastError = null;
+    log.info("Sending Wake-on-LAN packet: mac={}, targets={}, repeats={}",
+        macAddress, targets, SEND_REPEATS);
     try (DatagramSocket socket = new DatagramSocket()) {
       socket.setBroadcast(true);
       for (WakeTarget target : targets) {
         try {
           InetAddress address = InetAddress.getByName(target.address());
-          DatagramPacket datagramPacket = new DatagramPacket(packet, packet.length, address, target.port());
-          socket.send(datagramPacket);
-          sentPackets++;
+          for (int i = 0; i < SEND_REPEATS; i++) {
+            DatagramPacket datagramPacket = new DatagramPacket(packet, packet.length, address, target.port());
+            socket.send(datagramPacket);
+            sentPackets++;
+            if (i + 1 < SEND_REPEATS) {
+              Thread.sleep(REPEAT_DELAY_MS);
+            }
+          }
+          log.info("Wake-on-LAN packet sent: mac={}, target={}:{}, sentPacketsForTarget={}",
+              macAddress, target.address(), target.port(), SEND_REPEATS);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IllegalStateException("Wake-on-LAN sending was interrupted", e);
         } catch (Exception e) {
           lastError = e;
           log.warn("Failed to send Wake-on-LAN packet to {}:{} for mac {}", target.address(),
@@ -58,6 +72,7 @@ public class WakeOnLanService {
     if (sentPackets == 0) {
       throw new IllegalStateException("Failed to send Wake-on-LAN packet", lastError);
     }
+    log.info("Wake-on-LAN sending completed: mac={}, totalSentPackets={}", macAddress, sentPackets);
   }
 
   static LinkedHashSet<WakeTarget> buildTargets(String preferredAddress, Integer preferredPort,
@@ -66,10 +81,10 @@ public class WakeOnLanService {
     if (StringUtils.hasText(preferredAddress)) {
       addresses.add(preferredAddress.trim());
     }
-    addresses.add(LIMITED_BROADCAST_IP);
     if (StringUtils.hasText(fallbackIp)) {
       addresses.add(fallbackIp.trim());
     }
+    addresses.add(LIMITED_BROADCAST_IP);
 
     LinkedHashSet<Integer> ports = new LinkedHashSet<>();
     if (preferredPort != null && preferredPort > 0) {
