@@ -573,7 +573,7 @@ watch(() => route.params.id, async () => {
 .label { color: var(--muted); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .result-label { margin-top: 12px; color: var(--muted); }
-.error { color: var(--danger); }
+.error { color: var(--danger); white-space: pre-wrap; }
 .send-btn { margin-top: 10px; }
 .client-info {
   margin-bottom: 14px;
@@ -593,6 +593,9 @@ watch(() => route.params.id, async () => {
 .client-update-message {
   margin: 12px 0 0;
   color: var(--muted);
+  white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
 }
 .ghost-danger {
   background: rgba(255, 107, 107, 0.1);

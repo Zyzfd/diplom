@@ -15,12 +15,16 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
+@Log4j2
 public class ClientUpdateService {
+  private static final int CLIENT_UPDATE_LOG_TAIL = 6000;
+
   private final PCService pcService;
   private final ProvisioningJobService provisioningJobService;
   private final ProvisioningJobRepository provisioningJobRepository;
@@ -47,7 +51,15 @@ public class ClientUpdateService {
 
   public PCClientUpdateStatusDto triggerUpdate(Long pcId) {
     PC pc = pcService.findById(pcId);
+    log.info("Client update requested: pcId={}, name={}, ip={}, os={}",
+        pc.getId(), pc.getName(), pc.getIp(), pc.getOs());
     PCClientUpdateStatusDto status = getStatus(pcId);
+    log.info("Client update status resolved: pcId={}, currentVersion={}, latestVersion={}, updateAvailable={}, downloadUrl={}",
+        pc.getId(),
+        status.getCurrentVersion(),
+        status.getLatestVersion(),
+        status.getUpdateAvailable(),
+        status.getDownloadUrl());
     if (!Boolean.TRUE.equals(status.getUpdateAvailable())) {
       status.setMessage("ClientMachine is already up to date");
       return status;
@@ -57,12 +69,25 @@ public class ClientUpdateService {
     }
 
     ProvisioningJobSshUpdateInfo provisioningJob = resolveProvisioningJob(pc);
+    log.info("Client update provisioning resolved: pcId={}, provisioningJobId={}, targetHost={}, targetPort={}, targetOs={}, serviceName={}, installPath={}, configPath={}, useSudo={}",
+        pc.getId(),
+        provisioningJob.id(),
+        provisioningJob.targetHost(),
+        provisioningJob.targetPort(),
+        provisioningJob.targetOs(),
+        provisioningJob.serviceName(),
+        provisioningJob.clientInstallPath(),
+        provisioningJob.configPath(),
+        provisioningJob.useSudo());
     ProvisioningCredential credential = provisioningCredentialService
         .findEntityById(provisioningJob.credentialId());
     String credentialSecret = provisioningCredentialService.decryptSecret(credential);
     String command = buildUpdateCommand(provisioningJob, credential, credentialSecret,
         status.getDownloadUrl());
     String targetHost = StringUtils.hasText(pc.getIp()) ? pc.getIp() : provisioningJob.targetHost();
+    log.info("Executing client update via SSH: pcId={}, host={}, port={}, username={}, authType={}",
+        pc.getId(), targetHost, provisioningJob.targetPort(), credential.getUsername(),
+        credential.getAuthType());
 
     SshRemoteExecutor.RemoteCommandResult result = sshRemoteExecutor.execute(
         targetHost,
@@ -74,17 +99,25 @@ public class ClientUpdateService {
 
     if (result.exitCode() != 0) {
       String output = result.output() == null ? "" : result.output().toLowerCase();
+      String outputTail = cut(result.output(), CLIENT_UPDATE_LOG_TAIL);
+      log.warn("Client update failed via SSH: pcId={}, host={}, exitCode={}, outputTail={}",
+          pc.getId(), targetHost, result.exitCode(), outputTail);
       if (output.contains("sudo: a password is required")
           || output.contains("sudo: no tty present and no askpass program specified")
           || output.contains("sorry, try again")) {
         throw new ClientUpdateException(
-            "Client update via SSH failed: sudo password is required or incorrect");
+            "Client update via SSH failed: sudo password is required or incorrect\n"
+                + buildRemoteLogBlock(outputTail));
       }
       throw new ClientUpdateException(
-          "Client update via SSH failed (ssh exit code " + result.exitCode() + "): "
-              + cut(result.output(), 4000));
+          "Client update via SSH failed (ssh exit code " + result.exitCode() + ")\n"
+              + buildExecutionSummary(pc, provisioningJob, status, credential.getUsername(), targetHost)
+              + buildRemoteLogBlock(outputTail));
     }
-    status.setMessage(buildSuccessMessage(result.output()));
+    log.info("Client update completed via SSH: pcId={}, host={}, outputTail={}",
+        pc.getId(), targetHost, cut(result.output(), CLIENT_UPDATE_LOG_TAIL));
+    status.setMessage(buildSuccessMessage(pc, provisioningJob, status, credential.getUsername(),
+        targetHost, result.output()));
     return status;
   }
 
@@ -142,30 +175,56 @@ public class ClientUpdateService {
     String configPath = escapeForDoubleQuotedShell(job.configPath());
     String serviceName = escapeForDoubleQuotedShell(job.serviceName());
 
-    return "mkdir -p \"" + escapeForDoubleQuotedShell(installDir) + "\""
-        + " && curl -fsSL \"" + escapeForDoubleQuotedShell(downloadUrl) + "\" -o \"" + tempPath
-        + "\""
-        + " && header=$(od -An -tx1 -N4 \"" + tempPath + "\" | tr -d '[:space:]')"
-        + " && if [ \"$header\" != \"7f454c46\" ]; then "
+    return "set -eu; "
+        + "log(){ printf '[client-update][%s] %s\\n' \"$(date -Iseconds)\" \"$1\"; }; "
+        + "log \"Starting Linux client update\"; "
+        + "log \"Install path: " + installPath + "\"; "
+        + "log \"Service name: " + serviceName + "\"; "
+        + "log \"Download URL: " + escapeForDoubleQuotedShell(downloadUrl) + "\"; "
+        + "mkdir -p \"" + escapeForDoubleQuotedShell(installDir) + "\"; "
+        + "log \"Ensured install directory exists\"; "
+        + "curl -fsSL \"" + escapeForDoubleQuotedShell(downloadUrl) + "\" -o \"" + tempPath
+        + "\"; "
+        + "log \"Download completed to temporary file\"; "
+        + "header=$(od -An -tx1 -N4 \"" + tempPath + "\" | tr -d '[:space:]'); "
+        + "log \"Binary header: $header\"; "
+        + "if [ \"$header\" != \"7f454c46\" ]; then "
         + "echo 'Downloaded file is not a Linux ELF binary:' >&2; "
         + "head -n 5 \"" + tempPath + "\" >&2; "
         + "rm -f \"" + tempPath + "\"; "
         + "exit 1; "
-        + "fi"
-        + " && chmod +x \"" + tempPath + "\""
-        + " && mv -f \"" + tempPath + "\" \"" + installPath + "\""
-        + " && if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then "
+        + "fi; "
+        + "log \"Validated Linux ELF binary\"; "
+        + "chmod +x \"" + tempPath + "\"; "
+        + "log \"Applied executable bit\"; "
+        + "mv -f \"" + tempPath + "\" \"" + installPath + "\"; "
+        + "log \"Replaced installed binary\"; "
+        + "if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then "
+        + "log \"Restarting service via systemd\"; "
         + "systemctl restart \"" + serviceName + ".service\"; "
+        + "log \"Service restarted via systemd\"; "
         + "elif command -v rc-service >/dev/null 2>&1; then "
-        + "(rc-service \"" + serviceName + "\" restart >/dev/null 2>&1"
-        + " || rc-service \"" + serviceName + "\" start); "
+        + "log \"Restarting service via OpenRC\"; "
+        + "if rc-service \"" + serviceName + "\" restart >/dev/null 2>&1; then "
+        + "log \"Service restarted via OpenRC\"; "
         + "else "
+        + "rc-service \"" + serviceName + "\" start; "
+        + "log \"Service started via OpenRC\"; "
+        + "fi; "
+        + "else "
+        + "log \"No service manager found, starting process directly\"; "
         + "nohup \"" + installPath + "\" --config \"" + configPath + "\" >/dev/null 2>&1 & "
-        + "fi";
+        + "log \"Process started directly\"; "
+        + "fi; "
+        + "log \"Linux client update completed\"";
   }
 
   private String buildWindowsUpdateCommand(ProvisioningJobSshUpdateInfo job, String downloadUrl) {
     StringBuilder script = new StringBuilder();
+    script.append("function Write-Step([string]$Message) {\n");
+    script.append(
+        "  Write-Output ('[client-update][{0}] {1}' -f (Get-Date -Format o), $Message)\n");
+    script.append("}\n");
     script.append("$serviceName = '").append(escapePowershellSingleQuote(job.serviceName()))
         .append("'\n");
     script.append("$installPath = '")
@@ -176,25 +235,52 @@ public class ClientUpdateService {
     script.append("$downloadUrl = '").append(escapePowershellSingleQuote(downloadUrl))
         .append("'\n");
     script.append("$tempPath = $installPath + '.new'\n");
-    script.append("New-Item -ItemType Directory -Path (Split-Path -Path $installPath) -Force | Out-Null\n");
-    script.append("Invoke-WebRequest -Uri $downloadUrl -OutFile $tempPath -UseBasicParsing\n");
-    script.append("$bytes = [System.IO.File]::ReadAllBytes($tempPath)\n");
-    script.append("if ($bytes.Length -lt 2 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {\n");
-    script.append("  throw 'Downloaded file is not a Windows executable'\n");
-    script.append("}\n");
-    script.append("if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
-    script.append("  try {\n");
-    script.append("    Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue\n");
-    script.append("  } catch {\n");
+    script.append("try {\n");
+    script.append("  Write-Step 'Starting Windows client update'\n");
+    script.append("  Write-Step ('Install path: ' + $installPath)\n");
+    script.append("  Write-Step ('Service name: ' + $serviceName)\n");
+    script.append("  Write-Step ('Download URL: ' + $downloadUrl)\n");
+    script.append("  New-Item -ItemType Directory -Path (Split-Path -Path $installPath) -Force | Out-Null\n");
+    script.append("  Write-Step 'Ensured install directory exists'\n");
+    script.append("  Invoke-WebRequest -Uri $downloadUrl -OutFile $tempPath -UseBasicParsing\n");
+    script.append("  Write-Step ('Download completed to ' + $tempPath)\n");
+    script.append("  $bytes = [System.IO.File]::ReadAllBytes($tempPath)\n");
+    script.append("  if ($bytes.Length -lt 2) {\n");
+    script.append("    throw 'Downloaded file is too small to be a Windows executable'\n");
     script.append("  }\n");
+    script.append("  $header = '{0:X2}{1:X2}' -f $bytes[0], $bytes[1]\n");
+    script.append("  Write-Step ('Binary header: ' + $header)\n");
+    script.append("  if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {\n");
+    script.append("    throw 'Downloaded file is not a Windows executable'\n");
+    script.append("  }\n");
+    script.append("  Write-Step 'Validated Windows executable'\n");
+    script.append("  if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
+    script.append("    Write-Step 'Stopping Windows service'\n");
+    script.append("    try {\n");
+    script.append("      Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue\n");
+    script.append("      Write-Step 'Windows service stopped'\n");
+    script.append("    } catch {\n");
+    script.append("      Write-Step ('Stop-Service warning: ' + $_.Exception.Message)\n");
+    script.append("    }\n");
+    script.append("  } else {\n");
+    script.append("    Write-Step 'Windows service not found, will start process directly'\n");
+    script.append("  }\n");
+    script.append("  Move-Item -Force -LiteralPath $tempPath -Destination $installPath\n");
+    script.append("  Write-Step 'Replaced installed binary'\n");
+    script.append("  if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
+    script.append("    Write-Step 'Starting Windows service'\n");
+    script.append("    Start-Service -Name $serviceName\n");
+    script.append("    Write-Step 'Windows service started'\n");
+    script.append("  } else {\n");
+    script.append("    Write-Step 'Starting process directly with config file'\n");
+    script.append("    Start-Process -FilePath $installPath -ArgumentList @('--config', $configPath) | Out-Null\n");
+    script.append("    Write-Step 'Process started directly'\n");
+    script.append("  }\n");
+    script.append("  Write-Step 'Windows client update completed'\n");
+    script.append("} catch {\n");
+    script.append("  Write-Step ('FAILED: ' + $_.Exception.Message)\n");
+    script.append("  throw\n");
     script.append("}\n");
-    script.append("Move-Item -Force -LiteralPath $tempPath -Destination $installPath\n");
-    script.append("if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
-    script.append("  Start-Service -Name $serviceName\n");
-    script.append("} else {\n");
-    script.append("  Start-Process -FilePath $installPath -ArgumentList @('--config', $configPath) | Out-Null\n");
-    script.append("}\n");
-    script.append("Write-Output 'ClientMachine updated via SSH'\n");
     return powershellEncodedCommand(script.toString());
   }
 
@@ -254,13 +340,40 @@ public class ClientUpdateService {
     return targetOs == ProvisioningTargetOs.WINDOWS ? "C:\\" : "/";
   }
 
-  private String buildSuccessMessage(String output) {
+  private String buildSuccessMessage(PC pc, ProvisioningJobSshUpdateInfo provisioningJob,
+      PCClientUpdateStatusDto status, String username, String targetHost, String output) {
+    StringBuilder message = new StringBuilder();
+    message.append("ClientMachine updated via SSH. Version will refresh after the next registration.\n");
+    message.append(buildExecutionSummary(pc, provisioningJob, status, username, targetHost));
     String suffix = cut(output, 4000);
     if (StringUtils.hasText(suffix)) {
-      return "ClientMachine updated via SSH. Version will refresh after the next registration.\n"
-          + suffix;
+      message.append(buildRemoteLogBlock(suffix));
     }
-    return "ClientMachine updated via SSH. Version will refresh after the next registration.";
+    return message.toString().trim();
+  }
+
+  private String buildExecutionSummary(PC pc, ProvisioningJobSshUpdateInfo provisioningJob,
+      PCClientUpdateStatusDto status, String username, String targetHost) {
+    return "PC: " + nullSafe(pc.getName()) + " (#" + pc.getId() + ")\n"
+        + "Target: " + username + "@" + targetHost + ":" + provisioningJob.targetPort() + "\n"
+        + "Provisioning job: #" + provisioningJob.id() + "\n"
+        + "Target OS: " + provisioningJob.targetOs() + "\n"
+        + "Install path: " + provisioningJob.clientInstallPath() + "\n"
+        + "Config path: " + provisioningJob.configPath() + "\n"
+        + "Service: " + provisioningJob.serviceName() + "\n"
+        + "Current version: " + nullSafe(status.getCurrentVersion()) + "\n"
+        + "Latest version: " + nullSafe(status.getLatestVersion()) + "\n";
+  }
+
+  private String buildRemoteLogBlock(String output) {
+    if (!StringUtils.hasText(output)) {
+      return "";
+    }
+    return "\nRemote log:\n" + output.trim() + "\n";
+  }
+
+  private String nullSafe(String value) {
+    return StringUtils.hasText(value) ? value : "unknown";
   }
 
   private String cut(String value, int maxLength) {
