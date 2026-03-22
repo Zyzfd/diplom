@@ -133,7 +133,7 @@ class ClientUpdateServiceTest {
   }
 
   @Test
-  void windowsUpdateCommandRepairsServiceAndSetsNetworkDependencies() {
+  void windowsUpdateCommandUsesPreviousShortServiceFlow() {
     ClientUpdateService service = new ClientUpdateService(
         stubPcService(pc(4L, "Windows Server", "1.0.0", "192.168.0.40")),
         stubProvisioningJobService(
@@ -163,15 +163,14 @@ class ClientUpdateServiceTest {
         "C:\\ProgramData\\ClientMachine\\ClientMachine.exe");
     String script = decodePowershellScript(command);
 
-    assertThat(script).contains("WaitForStatus");
-    assertThat(script).contains("update will recreate it");
-    assertThat(script).contains("Creating or repairing Windows service after update");
-    assertThat(script).contains("sc.exe config $serviceName binPath= $binaryPath");
-    assertThat(script).contains("sc.exe config $serviceName start= delayed-auto");
-    assertThat(script).contains("sc.exe config $serviceName depend= Tcpip/NlaSvc");
-    assertThat(script).contains("New-Service -Name $serviceName");
-    assertThat(script).contains("--service --service-name");
-    assertThat(script).doesNotContain("Start-Process -FilePath $installPath");
+    assertThat(script).contains("Write-Step 'Stopping Windows service'");
+    assertThat(script).contains("Move-Item -Force -LiteralPath $tempPath -Destination $installPath");
+    assertThat(script).contains("Write-Step 'Starting Windows service'");
+    assertThat(script).contains("Write-Step 'Windows service not found, will start process directly'");
+    assertThat(script).contains("Start-Process -FilePath $installPath -ArgumentList @('--config', $configPath)");
+    assertThat(script).doesNotContain("WaitForStatus");
+    assertThat(script).doesNotContain("sc.exe config $serviceName depend= Tcpip/NlaSvc");
+    assertThat(script).doesNotContain("New-Service -Name $serviceName");
   }
 
   private PCService stubPcService(PC pc) {
