@@ -36,6 +36,7 @@ class CalculatePc(AbstractPc):
         self._start_path = "/etc/"
 
         self.__Name_Pc = conf.ParseName()
+        self.__client_port = conf.ParsePort()
         adapter = conf.ParseAdapter()
         cidr = self.run_command(
             "ip -o -4 addr show %s | awk '{print $4}' | head -n1" % adapter
@@ -96,4 +97,5 @@ class CalculatePc(AbstractPc):
             self.__os,
             self.__group,
             self.__broadcast_ip,
+            client_port=self.__client_port,
         )

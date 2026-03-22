@@ -6,10 +6,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazydev.os.OS;
 import com.lazydev.os.OSFactory;
 import com.lazydev.pc.model.PC;
+import com.lazydev.pc.service.PCClientEndpointResolver;
 import com.lazydev.pc.service.PCService;
 import com.lazydev.program.model.ProgramUpsertDto;
 import com.lazydev.program.service.ProgramService;
 import jakarta.transaction.Transactional;
+import java.net.URI;
 import java.util.List;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -35,10 +37,13 @@ public class CommandService {
     this.objectMapper = objectMapper;
   }
 
-  private String sendCommnd(String command, String host, Long userId) {
-    String url = "http://" + host + ":9876/command?cmd=" + command + "&user="
-        + userId;
-    return this.restTemplate.getForObject(url, String.class);
+  static URI buildCommandUri(PC pc, String command, Long userId) {
+    return PCClientEndpointResolver.buildCommandUri(pc, command, userId);
+  }
+
+  private String sendCommnd(String command, PC pc, Long userId) {
+    return this.restTemplate.getForObject(buildCommandUri(pc, command, userId),
+        String.class);
   }
 
   @Transactional
@@ -48,8 +53,9 @@ public class CommandService {
     OSFactory factory = new OSFactory();
     OS os = factory.getOS(pc.getOs().toLowerCase());
     boolean isGetApplications = false;
-    log.info("PC command requested: pcId={}, name={}, ip={}, command={}",
-        pcId, pc.getName(), pc.getIp(), requestedCommand);
+    log.info("PC command requested: pcId={}, name={}, ip={}, clientPort={}, command={}",
+        pcId, pc.getName(), pc.getIp(), PCClientEndpointResolver.resolveClientPort(pc),
+        requestedCommand);
     switch (command) {
     case "update":
       pcService.setPCIsUpdate(pcId, true);
@@ -68,10 +74,10 @@ public class CommandService {
     default:
       throw new IllegalArgumentException("Wrong command type:" + command);
     }
-    String url = "http://" + pc.getIp() + ":9876/command?cmd={command}";
     String result;
     try {
-      result = this.restTemplate.getForObject(url, String.class, command);
+      result = this.restTemplate.getForObject(buildCommandUri(pc, command, null),
+          String.class);
     } catch (Exception e) {
       log.error("PC command failed: pcId={}, name={}, ip={}, command={}",
           pcId, pc.getName(), pc.getIp(), requestedCommand, e);
@@ -94,7 +100,7 @@ public class CommandService {
     log.info("PC custom command requested: pcId={}, name={}, ip={}, userId={}, commandLength={}",
         pcId, pc.getName(), pc.getIp(), userId, command == null ? 0 : command.length());
     try {
-      String result = sendCommnd(command, pc.getIp(), userId);
+      String result = sendCommnd(command, pc, userId);
       log.info("PC custom command completed: pcId={}, name={}, userId={}, responseLength={}",
           pcId, pc.getName(), userId, result == null ? 0 : result.length());
       return result;

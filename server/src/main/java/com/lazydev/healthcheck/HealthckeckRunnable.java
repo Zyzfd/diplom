@@ -2,7 +2,9 @@ package com.lazydev.healthcheck;
 
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCRegisterDto;
+import com.lazydev.pc.service.PCClientEndpointResolver;
 import com.lazydev.pc.service.PCService;
+import java.net.URI;
 import lombok.RequiredArgsConstructor;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
@@ -20,7 +22,7 @@ public class HealthckeckRunnable implements Runnable {
   private final PCService pcService;
 
   public void run() {
-    final String uri = "http://" + pc.getIp() + ":9876/health";
+    final URI uri = PCClientEndpointResolver.buildHealthUri(pc);
     RestTemplate restTemplate = new RestTemplate(getClientHttpRequestFactory());
 
     try {

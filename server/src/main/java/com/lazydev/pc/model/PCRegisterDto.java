@@ -1,5 +1,7 @@
 package com.lazydev.pc.model;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -25,6 +27,10 @@ public class PCRegisterDto {
   private Integer wolPort;
   @Getter
   private String clientVersion;
+  @Getter
+  @Min(1)
+  @Max(65535)
+  private Integer clientPort;
 
   public PCRegisterDto(PC pc) {
     this.id = pc.getId();
@@ -36,5 +42,6 @@ public class PCRegisterDto {
     this.broadcastIp = pc.getBroadcastIp();
     this.wolPort = pc.getWolPort();
     this.clientVersion = pc.getClientVersion();
+    this.clientPort = pc.getClientPort();
   }
 }

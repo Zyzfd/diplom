@@ -51,6 +51,7 @@ class WinPc(AbstractPc):
         self._start_path = "C:\\"
 
         self.__Name_Pc = conf.ParseName()
+        self.__client_port = conf.ParsePort()
 
         adapter = conf.ParseAdapter()
         cidr_result = self.run_powershell(
@@ -138,4 +139,5 @@ class WinPc(AbstractPc):
             self.__os,
             self.__group,
             self.__broadcast_ip,
+            client_port=self.__client_port,
         )

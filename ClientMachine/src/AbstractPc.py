@@ -70,6 +70,7 @@ class AbstractPc:
         group,
         broadcast_ip=None,
         wol_port=None,
+        client_port=None,
     ):
         data = {
             "name": name,
@@ -83,6 +84,11 @@ class AbstractPc:
             data["broadcastIp"] = broadcast_ip
         if wol_port is not None:
             data["wolPort"] = wol_port
+        if client_port is not None:
+            try:
+                data["clientPort"] = int(client_port)
+            except (TypeError, ValueError):
+                logging.warning("Ignoring invalid client port in registration payload: %s", client_port)
         return data
 
     def _download_url_bytes(self, download_url):

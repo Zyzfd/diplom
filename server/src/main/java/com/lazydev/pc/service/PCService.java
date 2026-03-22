@@ -287,8 +287,10 @@ public class PCService {
     Integer wolPort = pcRegisterDto.getWolPort() != null
         ? pcRegisterDto.getWolPort()
         : 9;
+    Integer clientPort = resolveRegisteredClientPort(currentPcOpt, pcRegisterDto.getClientPort());
     currentPc.setBroadcastIp(broadcastIp);
     currentPc.setWolPort(wolPort);
+    currentPc.setClientPort(clientPort);
     if (StringUtils.hasText(pcRegisterDto.getClientVersion())) {
       currentPc.setClientVersion(pcRegisterDto.getClientVersion().trim());
     }
@@ -298,15 +300,26 @@ public class PCService {
         LocalDateTime.now(), true);
     validatorUtil.validate(pcRegistration);
     pcRegistrationRepository.save(pcRegistration);
-    log.info("PC registered: id={}, name={}, ip={}, mac={}, group={}, clientVersion={}, existingPc={}",
+    log.info("PC registered: id={}, name={}, ip={}, clientPort={}, mac={}, group={}, clientVersion={}, existingPc={}",
         currentPc.getId(),
         currentPc.getName(),
         currentPc.getIp(),
+        currentPc.getClientPort(),
         currentPc.getMac(),
         currentPc.getPcGroup() == null ? null : currentPc.getPcGroup().getName(),
         currentPc.getClientVersion(),
         currentPcOpt.isPresent());
     return currentPc;
+  }
+
+  private Integer resolveRegisteredClientPort(Optional<PC> currentPcOpt, Integer requestedClientPort) {
+    if (requestedClientPort != null) {
+      return requestedClientPort;
+    }
+    if (currentPcOpt.isPresent() && currentPcOpt.get().getClientPort() != null) {
+      return currentPcOpt.get().getClientPort();
+    }
+    return PCClientEndpointResolver.DEFAULT_CLIENT_PORT;
   }
 
   @Transactional

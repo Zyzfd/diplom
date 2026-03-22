@@ -17,6 +17,6 @@ COPY --from=build /home/app/target/wol-relay-0.0.1-SNAPSHOT.jar app.jar
 ARG DEBUG=false
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
-  CMD curl -f http://localhost:8081/actuator/health || exit 1
+  CMD curl -f http://localhost:${WOL_RELAY_SERVER_PORT:-8081}/actuator/health || exit 1
 
 CMD java -jar /app/app.jar --spring.application.name=wol-relay --debug=$DEBUG

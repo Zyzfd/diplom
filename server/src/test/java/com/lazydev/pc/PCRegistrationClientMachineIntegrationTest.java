@@ -82,6 +82,7 @@ class PCRegistrationClientMachineIntegrationTest {
             + clientMachine.getMappedPort(9876) + "/health",
         PCRegisterDto.class);
     PCRegisterDto dto = responseEntity.getBody();
+    assertThat(dto).isNotNull();
 
     mvc.perform(post("http://localhost:8080/registration/")
         .contentType(MediaType.APPLICATION_JSON)
@@ -91,6 +92,7 @@ class PCRegistrationClientMachineIntegrationTest {
 
     PC pc = pcRepository.findOneByMacIgnoreCase(dto.getMac())
         .orElseThrow(() -> new MacNotFoundException(dto.getMac()));
+    assertThat(pc.getClientPort()).isEqualTo(9876);
 
     List<Program> programs = programRepository.findByPcId(pc.getId());
     assertThat(programs).isNotEmpty();

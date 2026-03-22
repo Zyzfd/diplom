@@ -75,6 +75,9 @@ class PCRegistrationControllerTest {
   String secondPcJson = "{\"name\": \"name2\", \"ip\": \"192.168.0.2\", \"mac\": \"00:00:00:00:00:01\", \"os\":"
       + " \"Debian\", \"alive\": true, \"pcGroup\": \"group1\"}";
 
+  String customPortPcJson = "{\"name\": \"name3\", \"ip\": \"192.168.0.3\", \"mac\": \"00:00:00:00:00:02\", \"os\":"
+      + " \"Debian\", \"alive\": true, \"pcGroup\": \"group1\", \"clientPort\": 12345}";
+
   @SneakyThrows
   MvcResult requestRegisterPc() {
     return requestRegisterPc(pcJson);
@@ -165,5 +168,19 @@ class PCRegistrationControllerTest {
     assertThat(pcRegistrationRepository.findAll()).isEmpty();
     assertThat(programRepository.findAll()).isEmpty();
     assertThat(pcGroupRepository.findAll()).isEmpty();
+  }
+
+  @Test
+  @SneakyThrows
+  void registrationPersistsClientPort() {
+    requestRegisterPc(customPortPcJson);
+
+    PC pc = pcRepository.findOneByMacIgnoreCase("00:00:00:00:00:02")
+        .orElseThrow(() -> new MacNotFoundException("00:00:00:00:00:02"));
+
+    assertThat(pc.getClientPort()).isEqualTo(12345);
+
+    pcRegistrationRepository.deleteAll();
+    pcRepository.deleteAll();
   }
 }

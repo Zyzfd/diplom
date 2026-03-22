@@ -221,6 +221,8 @@ spec:
           env:
             - name: DEBUG
               value: 'false'
+            - name: WOL_RELAY_SERVER_PORT
+              value: '8081'
           image: registry.zyzf.space/main/diplom:wol-relay-latest
           imagePullPolicy: Always
           ports:

@@ -21,6 +21,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
@@ -102,6 +104,13 @@ public class PC {
   @Getter
   @Setter
   private String clientVersion;
+
+  @Column(nullable = true)
+  @Min(1)
+  @Max(65535)
+  @Getter
+  @Setter
+  private Integer clientPort;
 
   @JsonIgnore
   @Column(nullable = true)

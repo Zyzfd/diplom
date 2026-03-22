@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCGroup;
 import com.lazydev.pc.repository.PCGroupRepository;
+import com.lazydev.pc.service.PCClientEndpointResolver;
 import com.lazydev.pc.service.PCService;
 import com.lazydev.softwareinstall.model.SoftwareInstallJob;
 import com.lazydev.softwareinstall.model.SoftwareInstallJobCreateDto;
@@ -351,9 +352,9 @@ public class SoftwareInstallJobService {
 
   private String executePcCommand(PC pc, String command) {
     RestTemplate restTemplate = restTemplateBuilder.build();
-    String url = "http://" + pc.getIp() + ":9876/command?cmd={command}";
     try {
-      String responseBody = restTemplate.getForObject(url, String.class, command);
+      String responseBody = restTemplate.getForObject(
+          PCClientEndpointResolver.buildCommandUri(pc, command, null), String.class);
       return extractResultText(responseBody);
     } catch (RestClientException e) {
       throw new IllegalStateException("Failed to execute command on PC " + pc.getName()
