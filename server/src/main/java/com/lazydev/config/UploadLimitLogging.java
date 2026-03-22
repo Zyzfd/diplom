@@ -16,9 +16,11 @@ public class UploadLimitLogging {
   @EventListener(ApplicationReadyEvent.class)
   public void logEffectiveUploadLimits() {
     log.info(
-        "Upload limits configured: multipart.max-file-size={}, multipart.max-request-size={}, tomcat.max-http-form-post-size={}",
+        "Upload limits configured: software.install.max-upload-size={}, multipart.max-file-size={}, multipart.max-request-size={}, tomcat.max-http-form-post-size={}, tomcat.max-swallow-size={}",
+        environment.getProperty("software.install.max-upload-size"),
         environment.getProperty("spring.servlet.multipart.max-file-size"),
         environment.getProperty("spring.servlet.multipart.max-request-size"),
-        environment.getProperty("server.tomcat.max-http-form-post-size"));
+        environment.getProperty("server.tomcat.max-http-form-post-size"),
+        environment.getProperty("server.tomcat.max-swallow-size"));
   }
 }

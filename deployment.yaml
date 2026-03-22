@@ -85,6 +85,16 @@ spec:
               value: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
             - name: SOFTWARE_INSTALL_STORAGE_PATH
               value: /data/software-install-storage
+            - name: SOFTWARE_INSTALL_MAX_UPLOAD_SIZE
+              value: 2047MB
+            - name: SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE
+              value: 2047MB
+            - name: SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE
+              value: 2047MB
+            - name: SERVER_TOMCAT_MAX_HTTP_FORM_POST_SIZE
+              value: 2047MB
+            - name: SERVER_TOMCAT_MAX_SWALLOW_SIZE
+              value: 2047MB
             - name: REMOTE_DESKTOP_ENABLED
               value: 'true'
             - name: REMOTE_DESKTOP_JSON_SECRET_KEY
@@ -92,8 +102,6 @@ spec:
                 secretKeyRef:
                   name: remote-desktop-config
                   key: REMOTE_DESKTOP_JSON_SECRET_KEY
-            - name: SOFTWARE_INSTALL_MAX_UPLOAD_SIZE
-              value: 4096MB
           volumeMounts:
             - name: software-install-storage
               mountPath: /data/software-install-storage
