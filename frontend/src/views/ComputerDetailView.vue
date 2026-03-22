@@ -16,7 +16,7 @@
       </div>
       <div class="actions">
         <button class="btn" @click="sendCommand('update')">Обновить систему</button>
-        <button class="btn secondary" :disabled="clientUpdateLoading || !pc?.alive" @click="updateClient">
+        <button class="btn secondary" :disabled="clientUpdateLoading" @click="updateClient">
           {{ clientUpdateLoading ? 'Обновляю ClientMachine...' : 'Обновить ClientMachine' }}
         </button>
         <button class="btn secondary" @click="sendCommand('reboot')">Перезагрузить</button>
@@ -67,7 +67,7 @@
       </button>
       <button
         class="btn"
-        :disabled="clientUpdateLoading || !pc?.alive || !clientUpdateStatus?.updateAvailable"
+        :disabled="clientUpdateLoading || !clientUpdateStatus?.updateAvailable"
         @click="updateClient"
       >
         {{ clientUpdateLoading ? 'Запускаю обновление...' : 'Запустить обновление' }}
@@ -283,9 +283,6 @@ const clientVersionChipClass = computed(() => {
   return clientUpdateStatus.value.updateAvailable ? 'warning' : 'success';
 });
 const clientUpdateSummary = computed(() => {
-  if (!pc.value?.alive) {
-    return 'ПК офлайн, запуск обновления недоступен';
-  }
   if (!clientUpdateStatus.value) {
     return 'Статус не загружен';
   }
@@ -501,7 +498,7 @@ const wake = async () => {
 };
 
 const updateClient = async () => {
-  if (clientUpdateLoading.value || !pc.value?.alive) return;
+  if (clientUpdateLoading.value) return;
   error.value = '';
   clientUpdateLoading.value = true;
   clientUpdateMessage.value = '';

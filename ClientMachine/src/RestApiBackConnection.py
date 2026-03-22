@@ -2,7 +2,6 @@ import asyncio
 import base64
 import json
 import logging
-import os
 
 from aiohttp import ClientSession, web
 
@@ -24,7 +23,6 @@ class RestApi(AbstractBackConnection):
         self.address_connection = conf.ParseIp()
         print(self.address_connection)
         self.machine_data = pc
-        self._shutdown_scheduled = False
         self._shutdown_event = None
         self._loop = None
         print("start Diplom")
@@ -75,22 +73,6 @@ class RestApi(AbstractBackConnection):
         return web.json_response(response)
 
     def _handle_internal_command(self, cmd):
-        self_update_prefix = "__client_self_update__ "
-        if cmd.startswith(self_update_prefix):
-            encoded_url = cmd[len(self_update_prefix) :].strip()
-            if not encoded_url:
-                raise ValueError("Client update command does not contain payload")
-            padded = encoded_url + "=" * (-len(encoded_url) % 4)
-            download_url = base64.urlsafe_b64decode(padded.encode("ascii")).decode(
-                "utf-8"
-            )
-            service_name = self.conf.ParseServiceName()
-            result = self.machine_data.schedule_self_update(
-                download_url, self.conf.address, service_name
-            )
-            self._schedule_shutdown()
-            return result
-
         winget_payload = self._extract_json_payload(cmd, "__software_install_winget__ ")
         if winget_payload is not None:
             return self.machine_data.install_winget_package(
@@ -131,13 +113,6 @@ class RestApi(AbstractBackConnection):
         padded = encoded_payload + "=" * (-len(encoded_payload) % 4)
         decoded = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
         return json.loads(decoded)
-
-    def _schedule_shutdown(self):
-        if self._shutdown_scheduled:
-            return
-        self._shutdown_scheduled = True
-        loop = asyncio.get_running_loop()
-        loop.call_later(1.5, lambda: os._exit(0))
 
     async def health_check(self, request):
         result = self.machine_data.getData()

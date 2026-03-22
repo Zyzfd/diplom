@@ -11,5 +11,9 @@ public interface ProvisioningJobRepository extends JpaRepository<ProvisioningJob
 
   List<ProvisioningJob> findByCredentialIdOrderByCreatedAtDesc(Long credentialId);
 
+  List<ProvisioningJob> findByTargetHostOrderByCreatedAtDesc(String targetHost);
+
+  List<ProvisioningJob> findByPcNameIgnoreCaseOrderByCreatedAtDesc(String pcName);
+
   long countByCredentialId(Long credentialId);
 }

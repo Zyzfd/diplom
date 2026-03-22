@@ -2,25 +2,30 @@ package com.lazydev.pc.service;
 
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCClientUpdateStatusDto;
+import com.lazydev.provisioning.model.ProvisioningCredential;
+import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
+import com.lazydev.provisioning.model.ProvisioningJob;
+import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.model.ProvisioningTargetOs;
+import com.lazydev.provisioning.repository.ProvisioningJobRepository;
+import com.lazydev.provisioning.service.ProvisioningCredentialService;
 import com.lazydev.provisioning.service.ProvisioningJobService;
-import java.nio.charset.StandardCharsets;
+import com.lazydev.provisioning.service.SshRemoteExecutor;
 import java.util.Base64;
+import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.client.RestTemplate;
 
 @Service
 @RequiredArgsConstructor
 public class ClientUpdateService {
   private final PCService pcService;
   private final ProvisioningJobService provisioningJobService;
-  private final RestTemplateBuilder restTemplateBuilder;
+  private final ProvisioningJobRepository provisioningJobRepository;
+  private final ProvisioningCredentialService provisioningCredentialService;
+  private final SshRemoteExecutor sshRemoteExecutor;
 
   public PCClientUpdateStatusDto getStatus(Long pcId) {
     PC pc = pcService.findById(pcId);
@@ -51,21 +56,35 @@ public class ClientUpdateService {
       throw new ClientUpdateException("Latest ClientMachine download URL is empty");
     }
 
-    String command = buildInternalUpdateCommand(status.getDownloadUrl());
-    String url = "http://" + pc.getIp() + ":9876/command?cmd={command}";
-    RestTemplate restTemplate = restTemplateBuilder.build();
-    try {
-      String response = restTemplate.getForObject(url, String.class, command);
-      status.setMessage(response);
-    } catch (RestClientResponseException e) {
-      String body = StringUtils.hasText(e.getResponseBodyAsString())
-          ? e.getResponseBodyAsString()
-          : e.getStatusText();
+    ProvisioningJob provisioningJob = resolveProvisioningJob(pc);
+    ProvisioningCredential credential = provisioningCredentialService
+        .findEntityById(provisioningJob.getCredential().getId());
+    String credentialSecret = provisioningCredentialService.decryptSecret(credential);
+    String command = buildUpdateCommand(provisioningJob, credential, credentialSecret,
+        status.getDownloadUrl());
+    String targetHost = StringUtils.hasText(pc.getIp()) ? pc.getIp() : provisioningJob.getTargetHost();
+
+    SshRemoteExecutor.RemoteCommandResult result = sshRemoteExecutor.execute(
+        targetHost,
+        provisioningJob.getTargetPort(),
+        credential.getUsername(),
+        credential.getAuthType(),
+        credentialSecret,
+        command);
+
+    if (result.exitCode() != 0) {
+      String output = result.output() == null ? "" : result.output().toLowerCase();
+      if (output.contains("sudo: a password is required")
+          || output.contains("sudo: no tty present and no askpass program specified")
+          || output.contains("sorry, try again")) {
+        throw new ClientUpdateException(
+            "Client update via SSH failed: sudo password is required or incorrect");
+      }
       throw new ClientUpdateException(
-          "Client update trigger failed: HTTP " + e.getRawStatusCode() + " " + body, e);
-    } catch (RestClientException e) {
-      throw new ClientUpdateException("Client update trigger failed: " + e.getMessage(), e);
+          "Client update via SSH failed (ssh exit code " + result.exitCode() + "): "
+              + cut(result.output(), 4000));
     }
+    status.setMessage(buildSuccessMessage(result.output()));
     return status;
   }
 
@@ -76,10 +95,176 @@ public class ClientUpdateService {
     return ProvisioningTargetOs.LINUX;
   }
 
-  private String buildInternalUpdateCommand(String downloadUrl) {
-    String encodedUrl = Base64.getUrlEncoder()
-        .withoutPadding()
-        .encodeToString(downloadUrl.getBytes(StandardCharsets.UTF_8));
-    return "__client_self_update__ " + encodedUrl;
+  private ProvisioningJob resolveProvisioningJob(PC pc) {
+    ProvisioningJob matched = findLatestSucceeded(
+        provisioningJobRepository.findByTargetHostOrderByCreatedAtDesc(pc.getIp()));
+    if (matched != null) {
+      return matched;
+    }
+    if (StringUtils.hasText(pc.getName())) {
+      matched = findLatestSucceeded(
+          provisioningJobRepository.findByPcNameIgnoreCaseOrderByCreatedAtDesc(pc.getName()));
+      if (matched != null) {
+        return matched;
+      }
+    }
+    throw new ClientUpdateException(
+        "No successful provisioning job found for PC " + pc.getName()
+            + ". SSH update requires an existing provisioning record.");
+  }
+
+  private ProvisioningJob findLatestSucceeded(List<ProvisioningJob> jobs) {
+    if (jobs == null) {
+      return null;
+    }
+    return jobs.stream()
+        .filter(job -> job.getStatus() == ProvisioningJobStatus.SUCCEEDED)
+        .findFirst()
+        .orElse(null);
+  }
+
+  private String buildUpdateCommand(ProvisioningJob job, ProvisioningCredential credential,
+      String credentialSecret, String downloadUrl) {
+    if (job.getTargetOs() == ProvisioningTargetOs.WINDOWS) {
+      return buildWindowsUpdateCommand(job, downloadUrl);
+    }
+    return wrapLinuxCommand(buildLinuxUpdateCommand(job, downloadUrl),
+        job.getUseSudo(),
+        resolveSudoPassword(credential, credentialSecret));
+  }
+
+  private String buildLinuxUpdateCommand(ProvisioningJob job, String downloadUrl) {
+    String installDir = parentPath(job.getClientInstallPath(), ProvisioningTargetOs.LINUX);
+    String installPath = escapeForDoubleQuotedShell(job.getClientInstallPath());
+    String tempPath = installPath + ".new";
+    String configPath = escapeForDoubleQuotedShell(job.getConfigPath());
+    String serviceName = escapeForDoubleQuotedShell(job.getServiceName());
+
+    return "mkdir -p \"" + escapeForDoubleQuotedShell(installDir) + "\""
+        + " && curl -fsSL \"" + escapeForDoubleQuotedShell(downloadUrl) + "\" -o \"" + tempPath
+        + "\""
+        + " && header=$(od -An -tx1 -N4 \"" + tempPath + "\" | tr -d '[:space:]')"
+        + " && if [ \"$header\" != \"7f454c46\" ]; then "
+        + "echo 'Downloaded file is not a Linux ELF binary:' >&2; "
+        + "head -n 5 \"" + tempPath + "\" >&2; "
+        + "rm -f \"" + tempPath + "\"; "
+        + "exit 1; "
+        + "fi"
+        + " && chmod +x \"" + tempPath + "\""
+        + " && mv -f \"" + tempPath + "\" \"" + installPath + "\""
+        + " && if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then "
+        + "systemctl restart \"" + serviceName + ".service\"; "
+        + "elif command -v rc-service >/dev/null 2>&1; then "
+        + "(rc-service \"" + serviceName + "\" restart >/dev/null 2>&1"
+        + " || rc-service \"" + serviceName + "\" start); "
+        + "else "
+        + "nohup \"" + installPath + "\" --config \"" + configPath + "\" >/dev/null 2>&1 & "
+        + "fi";
+  }
+
+  private String buildWindowsUpdateCommand(ProvisioningJob job, String downloadUrl) {
+    StringBuilder script = new StringBuilder();
+    script.append("$serviceName = '").append(escapePowershellSingleQuote(job.getServiceName()))
+        .append("'\n");
+    script.append("$installPath = '")
+        .append(escapePowershellSingleQuote(job.getClientInstallPath()))
+        .append("'\n");
+    script.append("$configPath = '").append(escapePowershellSingleQuote(job.getConfigPath()))
+        .append("'\n");
+    script.append("$downloadUrl = '").append(escapePowershellSingleQuote(downloadUrl))
+        .append("'\n");
+    script.append("$tempPath = $installPath + '.new'\n");
+    script.append("New-Item -ItemType Directory -Path (Split-Path -Path $installPath) -Force | Out-Null\n");
+    script.append("Invoke-WebRequest -Uri $downloadUrl -OutFile $tempPath -UseBasicParsing\n");
+    script.append("$bytes = [System.IO.File]::ReadAllBytes($tempPath)\n");
+    script.append("if ($bytes.Length -lt 2 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {\n");
+    script.append("  throw 'Downloaded file is not a Windows executable'\n");
+    script.append("}\n");
+    script.append("if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
+    script.append("  try {\n");
+    script.append("    Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue\n");
+    script.append("  } catch {\n");
+    script.append("  }\n");
+    script.append("}\n");
+    script.append("Move-Item -Force -LiteralPath $tempPath -Destination $installPath\n");
+    script.append("if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
+    script.append("  Start-Service -Name $serviceName\n");
+    script.append("} else {\n");
+    script.append("  Start-Process -FilePath $installPath -ArgumentList @('--config', $configPath) | Out-Null\n");
+    script.append("}\n");
+    script.append("Write-Output 'ClientMachine updated via SSH'\n");
+    return powershellEncodedCommand(script.toString());
+  }
+
+  private String resolveSudoPassword(ProvisioningCredential credential, String credentialSecret) {
+    if (credential.getAuthType() == ProvisioningCredentialAuthType.SSH_PASSWORD) {
+      return credentialSecret;
+    }
+    return null;
+  }
+
+  private String wrapLinuxCommand(String command, Boolean useSudo, String sudoPassword) {
+    String escaped = escapeForDoubleQuotedShell(command);
+    if (Boolean.TRUE.equals(useSudo)) {
+      if (StringUtils.hasText(sudoPassword)) {
+        String escapedPassword = escapeForSingleQuotedShell(sudoPassword);
+        return "printf '%s\\n' '" + escapedPassword
+            + "' | sudo -S -p '' bash -lc \"" + escaped + "\"";
+      }
+      return "sudo -n bash -lc \"" + escaped + "\"";
+    }
+    return "bash -lc \"" + escaped + "\"";
+  }
+
+  private String powershellEncodedCommand(String script) {
+    String normalizedScript = "$ProgressPreference='SilentlyContinue'; "
+        + "$InformationPreference='SilentlyContinue'; "
+        + "$ErrorActionPreference='Stop'; "
+        + script;
+    String encodedScript = Base64.getEncoder()
+        .encodeToString(normalizedScript.getBytes(java.nio.charset.StandardCharsets.UTF_16LE));
+    return "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass"
+        + " -EncodedCommand " + encodedScript;
+  }
+
+  private String escapeForDoubleQuotedShell(String value) {
+    return value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("$", "\\$")
+        .replace("`", "\\`");
+  }
+
+  private String escapeForSingleQuotedShell(String value) {
+    return value.replace("'", "'\"'\"'");
+  }
+
+  private String escapePowershellSingleQuote(String value) {
+    return value.replace("'", "''");
+  }
+
+  private String parentPath(String path, ProvisioningTargetOs targetOs) {
+    String separator = targetOs == ProvisioningTargetOs.WINDOWS ? "\\" : "/";
+    int idx = path.lastIndexOf(separator);
+    if (idx > 0) {
+      return path.substring(0, idx);
+    }
+    return targetOs == ProvisioningTargetOs.WINDOWS ? "C:\\" : "/";
+  }
+
+  private String buildSuccessMessage(String output) {
+    String suffix = cut(output, 4000);
+    if (StringUtils.hasText(suffix)) {
+      return "ClientMachine updated via SSH. Version will refresh after the next registration.\n"
+          + suffix;
+    }
+    return "ClientMachine updated via SSH. Version will refresh after the next registration.";
+  }
+
+  private String cut(String value, int maxLength) {
+    if (!StringUtils.hasText(value) || value.length() <= maxLength) {
+      return value;
+    }
+    return value.substring(value.length() - maxLength);
   }
 }

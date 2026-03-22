@@ -7,23 +7,38 @@ import com.lazydev.pc.model.PCClientUpdateStatusDto;
 import com.lazydev.pc.model.PCGroup;
 import com.lazydev.pc.service.ClientUpdateService;
 import com.lazydev.pc.service.PCService;
+import com.lazydev.provisioning.model.ProvisioningCredential;
+import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
+import com.lazydev.provisioning.model.ProvisioningJob;
+import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.model.ProvisioningTargetOs;
+import com.lazydev.provisioning.repository.ProvisioningJobRepository;
+import com.lazydev.provisioning.service.ProvisioningCredentialService;
 import com.lazydev.provisioning.service.ProvisioningJobService;
+import com.lazydev.provisioning.service.SshRemoteExecutor;
+import java.lang.reflect.Proxy;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 
 class ClientUpdateServiceTest {
 
   @Test
   void getStatusDetectsAvailableUpdate() {
     PC pc = pc(1L, "Arch Linux", "1.0.0", "192.168.0.10");
-    PCService pcService = stubPcService(pc);
-    ProvisioningJobService provisioningJobService = stubProvisioningJobService(
-        ProvisioningTargetOs.LINUX,
-        "1.1.0",
-        "https://example.invalid/clientmachine-linux");
     ClientUpdateService service = new ClientUpdateService(
-        pcService, provisioningJobService, new RestTemplateBuilder());
+        stubPcService(pc),
+        stubProvisioningJobService(
+            ProvisioningTargetOs.LINUX,
+            "1.1.0",
+            "https://example.invalid/clientmachine-linux"),
+        stubProvisioningJobRepository(Collections.emptyList(), Collections.emptyList()),
+        stubCredentialService(null, null),
+        new SshRemoteExecutor(1, 1));
 
     PCClientUpdateStatusDto status = service.getStatus(1L);
 
@@ -33,20 +48,84 @@ class ClientUpdateServiceTest {
   }
 
   @Test
-  void triggerUpdateSkipsRemoteCallWhenAlreadyUpToDate() {
+  void triggerUpdateSkipsSshWhenAlreadyUpToDate() {
     PC pc = pc(2L, "Windows Server", "1.1.0", "192.168.0.20");
-    PCService pcService = stubPcService(pc);
-    ProvisioningJobService provisioningJobService = stubProvisioningJobService(
-        ProvisioningTargetOs.WINDOWS,
-        "1.1.0",
-        "https://example.invalid/clientmachine.exe");
+    AtomicBoolean sshCalled = new AtomicBoolean(false);
     ClientUpdateService service = new ClientUpdateService(
-        pcService, provisioningJobService, new RestTemplateBuilder());
+        stubPcService(pc),
+        stubProvisioningJobService(
+            ProvisioningTargetOs.WINDOWS,
+            "1.1.0",
+            "https://example.invalid/clientmachine.exe"),
+        stubProvisioningJobRepository(Collections.emptyList(), Collections.emptyList()),
+        stubCredentialService(null, null),
+        new SshRemoteExecutor(1, 1) {
+          @Override
+          public RemoteCommandResult execute(String host, Integer port, String username,
+              ProvisioningCredentialAuthType authType, String secret, String command) {
+            sshCalled.set(true);
+            return new RemoteCommandResult(0, "unexpected");
+          }
+        });
 
     PCClientUpdateStatusDto status = service.triggerUpdate(2L);
 
     assertThat(status.getUpdateAvailable()).isFalse();
     assertThat(status.getMessage()).isEqualTo("ClientMachine is already up to date");
+    assertThat(sshCalled.get()).isFalse();
+  }
+
+  @Test
+  void triggerUpdateUsesSshProvisioningFlow() {
+    PC pc = pc(3L, "Arch Linux", "1.0.0", "192.168.0.30");
+    ProvisioningCredential credential = new ProvisioningCredential(
+        9L,
+        "linux-cred",
+        "root",
+        ProvisioningCredentialAuthType.SSH_PASSWORD,
+        "encrypted",
+        true,
+        new Date(),
+        new Date());
+    ProvisioningJob job = new ProvisioningJob();
+    job.setStatus(ProvisioningJobStatus.SUCCEEDED);
+    job.setTargetHost("192.168.0.30");
+    job.setTargetPort(22);
+    job.setTargetOs(ProvisioningTargetOs.LINUX);
+    job.setCredential(credential);
+    job.setClientInstallPath("/opt/remote-administration/remote-administration");
+    job.setConfigPath("/etc/remote-administration/conf.json");
+    job.setServiceName("remote-administration");
+    job.setUseSudo(true);
+
+    AtomicReference<String> executedCommand = new AtomicReference<>();
+    ClientUpdateService service = new ClientUpdateService(
+        stubPcService(pc),
+        stubProvisioningJobService(
+            ProvisioningTargetOs.LINUX,
+            "1.1.0",
+            "https://example.invalid/clientmachine-linux"),
+        stubProvisioningJobRepository(List.of(job), Collections.emptyList()),
+        stubCredentialService(credential, "secret"),
+        new SshRemoteExecutor(1, 1) {
+          @Override
+          public RemoteCommandResult execute(String host, Integer port, String username,
+              ProvisioningCredentialAuthType authType, String secret, String command) {
+            assertThat(host).isEqualTo("192.168.0.30");
+            assertThat(port).isEqualTo(22);
+            assertThat(username).isEqualTo("root");
+            assertThat(authType).isEqualTo(ProvisioningCredentialAuthType.SSH_PASSWORD);
+            assertThat(secret).isEqualTo("secret");
+            executedCommand.set(command);
+            return new RemoteCommandResult(0, "ClientMachine updated via SSH");
+          }
+        });
+
+    PCClientUpdateStatusDto status = service.triggerUpdate(3L);
+
+    assertThat(executedCommand.get()).contains("curl -fsSL");
+    assertThat(executedCommand.get()).doesNotContain("__client_self_update__");
+    assertThat(status.getMessage()).contains("ClientMachine updated via SSH");
   }
 
   private PCService stubPcService(PC pc) {
@@ -74,6 +153,48 @@ class ClientUpdateServiceTest {
         return version;
       }
     };
+  }
+
+  private ProvisioningCredentialService stubCredentialService(
+      ProvisioningCredential credential,
+      String secret) {
+    return new ProvisioningCredentialService(null, null, null, null, null) {
+      @Override
+      public ProvisioningCredential findEntityById(Long id) {
+        return credential;
+      }
+
+      @Override
+      public String decryptSecret(ProvisioningCredential value) {
+        return secret;
+      }
+    };
+  }
+
+  private ProvisioningJobRepository stubProvisioningJobRepository(
+      List<ProvisioningJob> byTargetHost,
+      List<ProvisioningJob> byPcName) {
+    return (ProvisioningJobRepository) Proxy.newProxyInstance(
+        ProvisioningJobRepository.class.getClassLoader(),
+        new Class<?>[]{ProvisioningJobRepository.class},
+        (proxy, method, args) -> {
+          if (method.getDeclaringClass() == Object.class) {
+            if ("toString".equals(method.getName())) {
+              return "StubProvisioningJobRepository";
+            }
+            if ("hashCode".equals(method.getName())) {
+              return System.identityHashCode(proxy);
+            }
+            if ("equals".equals(method.getName())) {
+              return proxy == args[0];
+            }
+          }
+          return switch (method.getName()) {
+            case "findByTargetHostOrderByCreatedAtDesc" -> byTargetHost;
+            case "findByPcNameIgnoreCaseOrderByCreatedAtDesc" -> byPcName;
+            default -> throw new UnsupportedOperationException(method.getName());
+          };
+        });
   }
 
   private PC pc(Long id, String os, String version, String ip) {
