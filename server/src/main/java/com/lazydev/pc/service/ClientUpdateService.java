@@ -82,9 +82,13 @@ public class ClientUpdateService {
     ProvisioningCredential credential = provisioningCredentialService
         .findEntityById(provisioningJob.credentialId());
     String credentialSecret = provisioningCredentialService.decryptSecret(credential);
-    String command = buildUpdateCommand(provisioningJob, credential, credentialSecret,
-        status.getDownloadUrl());
     String targetHost = StringUtils.hasText(pc.getIp()) ? pc.getIp() : provisioningJob.targetHost();
+    String effectiveInstallPath = resolveEffectiveInstallPath(
+        provisioningJob, credential, credentialSecret, status.getDownloadUrl(), targetHost);
+    log.info("Client update install path resolved: pcId={}, configuredPath={}, effectivePath={}",
+        pc.getId(), provisioningJob.clientInstallPath(), effectiveInstallPath);
+    String command = buildUpdateCommand(provisioningJob, credential, credentialSecret,
+        status.getDownloadUrl(), effectiveInstallPath);
     log.info("Executing client update via SSH: pcId={}, host={}, port={}, username={}, authType={}",
         pc.getId(), targetHost, provisioningJob.targetPort(), credential.getUsername(),
         credential.getAuthType());
@@ -111,13 +115,14 @@ public class ClientUpdateService {
       }
       throw new ClientUpdateException(
           "Client update via SSH failed (ssh exit code " + result.exitCode() + ")\n"
-              + buildExecutionSummary(pc, provisioningJob, status, credential.getUsername(), targetHost)
+              + buildExecutionSummary(pc, provisioningJob, status, credential.getUsername(),
+                  targetHost, effectiveInstallPath)
               + buildRemoteLogBlock(outputTail));
     }
     log.info("Client update completed via SSH: pcId={}, host={}, outputTail={}",
         pc.getId(), targetHost, cut(result.output(), CLIENT_UPDATE_LOG_TAIL));
     status.setMessage(buildSuccessMessage(pc, provisioningJob, status, credential.getUsername(),
-        targetHost, result.output()));
+        targetHost, effectiveInstallPath, result.output()));
     return status;
   }
 
@@ -159,18 +164,19 @@ public class ClientUpdateService {
 
   private String buildUpdateCommand(ProvisioningJobSshUpdateInfo job,
       ProvisioningCredential credential,
-      String credentialSecret, String downloadUrl) {
+      String credentialSecret, String downloadUrl, String effectiveInstallPath) {
     if (job.targetOs() == ProvisioningTargetOs.WINDOWS) {
-      return buildWindowsUpdateCommand(job, downloadUrl);
+      return buildWindowsUpdateCommand(job, downloadUrl, effectiveInstallPath);
     }
-    return wrapLinuxCommand(buildLinuxUpdateCommand(job, downloadUrl),
+    return wrapLinuxCommand(buildLinuxUpdateCommand(job, downloadUrl, effectiveInstallPath),
         job.useSudo(),
         resolveSudoPassword(credential, credentialSecret));
   }
 
-  private String buildLinuxUpdateCommand(ProvisioningJobSshUpdateInfo job, String downloadUrl) {
-    String installDir = parentPath(job.clientInstallPath(), ProvisioningTargetOs.LINUX);
-    String installPath = escapeForDoubleQuotedShell(job.clientInstallPath());
+  private String buildLinuxUpdateCommand(ProvisioningJobSshUpdateInfo job, String downloadUrl,
+      String effectiveInstallPath) {
+    String installDir = parentPath(effectiveInstallPath, ProvisioningTargetOs.LINUX);
+    String installPath = escapeForDoubleQuotedShell(effectiveInstallPath);
     String tempPath = installPath + ".new";
     String configPath = escapeForDoubleQuotedShell(job.configPath());
     String serviceName = escapeForDoubleQuotedShell(job.serviceName());
@@ -219,7 +225,8 @@ public class ClientUpdateService {
         + "log \"Linux client update completed\"";
   }
 
-  private String buildWindowsUpdateCommand(ProvisioningJobSshUpdateInfo job, String downloadUrl) {
+  private String buildWindowsUpdateCommand(ProvisioningJobSshUpdateInfo job, String downloadUrl,
+      String effectiveInstallPath) {
     StringBuilder script = new StringBuilder();
     script.append("function Write-Step([string]$Message) {\n");
     script.append(
@@ -228,7 +235,7 @@ public class ClientUpdateService {
     script.append("$serviceName = '").append(escapePowershellSingleQuote(job.serviceName()))
         .append("'\n");
     script.append("$installPath = '")
-        .append(escapePowershellSingleQuote(job.clientInstallPath()))
+        .append(escapePowershellSingleQuote(effectiveInstallPath))
         .append("'\n");
     script.append("$configPath = '").append(escapePowershellSingleQuote(job.configPath()))
         .append("'\n");
@@ -341,10 +348,12 @@ public class ClientUpdateService {
   }
 
   private String buildSuccessMessage(PC pc, ProvisioningJobSshUpdateInfo provisioningJob,
-      PCClientUpdateStatusDto status, String username, String targetHost, String output) {
+      PCClientUpdateStatusDto status, String username, String targetHost,
+      String effectiveInstallPath, String output) {
     StringBuilder message = new StringBuilder();
     message.append("ClientMachine updated via SSH. Version will refresh after the next registration.\n");
-    message.append(buildExecutionSummary(pc, provisioningJob, status, username, targetHost));
+    message.append(buildExecutionSummary(pc, provisioningJob, status, username, targetHost,
+        effectiveInstallPath));
     String suffix = cut(output, 4000);
     if (StringUtils.hasText(suffix)) {
       message.append(buildRemoteLogBlock(suffix));
@@ -353,16 +362,125 @@ public class ClientUpdateService {
   }
 
   private String buildExecutionSummary(PC pc, ProvisioningJobSshUpdateInfo provisioningJob,
-      PCClientUpdateStatusDto status, String username, String targetHost) {
+      PCClientUpdateStatusDto status, String username, String targetHost,
+      String effectiveInstallPath) {
     return "PC: " + nullSafe(pc.getName()) + " (#" + pc.getId() + ")\n"
         + "Target: " + username + "@" + targetHost + ":" + provisioningJob.targetPort() + "\n"
         + "Provisioning job: #" + provisioningJob.id() + "\n"
         + "Target OS: " + provisioningJob.targetOs() + "\n"
-        + "Install path: " + provisioningJob.clientInstallPath() + "\n"
+        + "Configured install path: " + provisioningJob.clientInstallPath() + "\n"
+        + "Effective install path: " + effectiveInstallPath + "\n"
         + "Config path: " + provisioningJob.configPath() + "\n"
         + "Service: " + provisioningJob.serviceName() + "\n"
         + "Current version: " + nullSafe(status.getCurrentVersion()) + "\n"
         + "Latest version: " + nullSafe(status.getLatestVersion()) + "\n";
+  }
+
+  private String resolveEffectiveInstallPath(ProvisioningJobSshUpdateInfo job,
+      ProvisioningCredential credential, String credentialSecret, String downloadUrl,
+      String targetHost) {
+    String command = job.targetOs() == ProvisioningTargetOs.WINDOWS
+        ? buildWindowsInstallPathProbeCommand(job, downloadUrl)
+        : bashCommand(buildLinuxInstallPathProbeCommand(job, downloadUrl));
+    try {
+      SshRemoteExecutor.RemoteCommandResult result = sshRemoteExecutor.execute(
+          targetHost,
+          job.targetPort(),
+          credential.getUsername(),
+          credential.getAuthType(),
+          credentialSecret,
+          command);
+      if (result.exitCode() != 0) {
+        log.warn("Install path probe failed, using configured path: jobId={}, host={}, exitCode={}, output={}",
+            job.id(), targetHost, result.exitCode(), cut(result.output(), 2000));
+        return job.clientInstallPath();
+      }
+      String resolved = extractFirstNonBlankLine(result.output());
+      if (!StringUtils.hasText(resolved)) {
+        return job.clientInstallPath();
+      }
+      return resolved;
+    } catch (RuntimeException e) {
+      log.warn("Install path probe threw exception, using configured path: jobId={}, host={}, message={}",
+          job.id(), targetHost, e.getMessage());
+      return job.clientInstallPath();
+    }
+  }
+
+  private String buildLinuxInstallPathProbeCommand(ProvisioningJobSshUpdateInfo job,
+      String downloadUrl) {
+    String configuredPath = escapeForDoubleQuotedShell(job.clientInstallPath());
+    String serviceName = escapeForDoubleQuotedShell(job.serviceName());
+    String downloadFileName = escapeForDoubleQuotedShell(fileNameFromUrl(downloadUrl));
+    return "path=\"" + configuredPath + "\"; "
+        + "service=\"" + serviceName + "\"; "
+        + "download_name=\"" + downloadFileName + "\"; "
+        + "if [ -d \"$path\" ]; then "
+        + "for candidate in \"$path/$service\" \"$path/$download_name\" \"$path/clientmachine-linux\"; do "
+        + "if [ -f \"$candidate\" ]; then printf '%s\\n' \"$candidate\"; exit 0; fi; "
+        + "done; "
+        + "printf '%s/%s\\n' \"$path\" \"$service\"; "
+        + "else printf '%s\\n' \"$path\"; fi";
+  }
+
+  private String buildWindowsInstallPathProbeCommand(ProvisioningJobSshUpdateInfo job,
+      String downloadUrl) {
+    String serviceName = escapePowershellSingleQuote(job.serviceName());
+    String configuredPath = escapePowershellSingleQuote(job.clientInstallPath());
+    String downloadFileName = escapePowershellSingleQuote(fileNameFromUrl(downloadUrl));
+    StringBuilder script = new StringBuilder();
+    script.append("$path = '").append(configuredPath).append("'\n");
+    script.append("$serviceName = '").append(serviceName).append("'\n");
+    script.append("$downloadFileName = '").append(downloadFileName).append("'\n");
+    script.append("if (Test-Path -LiteralPath $path -PathType Container) {\n");
+    script.append("  $candidates = @(\n");
+    script.append("    (Join-Path $path $serviceName),\n");
+    script.append("    (Join-Path $path ($serviceName + '.exe')),\n");
+    script.append("    (Join-Path $path $downloadFileName),\n");
+    script.append("    (Join-Path $path 'ClientMachine.exe')\n");
+    script.append("  )\n");
+    script.append("  foreach ($candidate in $candidates) {\n");
+    script.append("    if (Test-Path -LiteralPath $candidate -PathType Leaf) {\n");
+    script.append("      Write-Output $candidate\n");
+    script.append("      exit 0\n");
+    script.append("    }\n");
+    script.append("  }\n");
+    script.append("  Write-Output (Join-Path $path ($serviceName + '.exe'))\n");
+    script.append("} else {\n");
+    script.append("  Write-Output $path\n");
+    script.append("}\n");
+    return powershellEncodedCommand(script.toString());
+  }
+
+  private String fileNameFromUrl(String value) {
+    if (!StringUtils.hasText(value)) {
+      return "";
+    }
+    String sanitized = value;
+    int queryIndex = sanitized.indexOf('?');
+    if (queryIndex >= 0) {
+      sanitized = sanitized.substring(0, queryIndex);
+    }
+    int slashIndex = sanitized.lastIndexOf('/');
+    if (slashIndex >= 0 && slashIndex + 1 < sanitized.length()) {
+      return sanitized.substring(slashIndex + 1);
+    }
+    return sanitized;
+  }
+
+  private String bashCommand(String command) {
+    return "bash -lc \"" + escapeForDoubleQuotedShell(command) + "\"";
+  }
+
+  private String extractFirstNonBlankLine(String output) {
+    if (!StringUtils.hasText(output)) {
+      return null;
+    }
+    return output.lines()
+        .map(String::trim)
+        .filter(StringUtils::hasText)
+        .findFirst()
+        .orElse(null);
   }
 
   private String buildRemoteLogBlock(String output) {
