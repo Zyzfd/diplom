@@ -1042,6 +1042,9 @@ const selectJob = async (jobId) => {
 onMounted(async () => {
   await Promise.all([loadGroups(), loadPackages(), loadJobs()]);
   jobsTimer = window.setInterval(() => {
+    if (jobsLoading.value || jobDetailLoading.value) {
+      return;
+    }
     loadJobs();
   }, AUTO_REFRESH_MS);
 });

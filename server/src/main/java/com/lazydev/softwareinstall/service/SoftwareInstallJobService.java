@@ -402,7 +402,7 @@ public class SoftwareInstallJobService {
 
   private SoftwareInstallJobDto toDto(SoftwareInstallJob job, boolean includeDetails,
       Map<SoftwareInstallStatus, Long> precomputedCounts) {
-    SoftwarePackageDto softwarePackage = softwarePackageService.toDto(job.getSoftwarePackage());
+    SoftwarePackage softwarePackage = job.getSoftwarePackage();
     List<SoftwareInstallTargetJobDto> targetDtos = List.of();
     Map<SoftwareInstallStatus, Long> statusCounts = new EnumMap<>(SoftwareInstallStatus.class);
 
