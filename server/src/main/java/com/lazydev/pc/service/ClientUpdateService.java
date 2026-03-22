@@ -4,10 +4,10 @@ import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCClientUpdateStatusDto;
 import com.lazydev.provisioning.model.ProvisioningCredential;
 import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
-import com.lazydev.provisioning.model.ProvisioningJob;
 import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.model.ProvisioningTargetOs;
 import com.lazydev.provisioning.repository.ProvisioningJobRepository;
+import com.lazydev.provisioning.repository.ProvisioningJobSshUpdateInfo;
 import com.lazydev.provisioning.service.ProvisioningCredentialService;
 import com.lazydev.provisioning.service.ProvisioningJobService;
 import com.lazydev.provisioning.service.SshRemoteExecutor;
@@ -56,17 +56,17 @@ public class ClientUpdateService {
       throw new ClientUpdateException("Latest ClientMachine download URL is empty");
     }
 
-    ProvisioningJob provisioningJob = resolveProvisioningJob(pc);
+    ProvisioningJobSshUpdateInfo provisioningJob = resolveProvisioningJob(pc);
     ProvisioningCredential credential = provisioningCredentialService
-        .findEntityById(provisioningJob.getCredential().getId());
+        .findEntityById(provisioningJob.credentialId());
     String credentialSecret = provisioningCredentialService.decryptSecret(credential);
     String command = buildUpdateCommand(provisioningJob, credential, credentialSecret,
         status.getDownloadUrl());
-    String targetHost = StringUtils.hasText(pc.getIp()) ? pc.getIp() : provisioningJob.getTargetHost();
+    String targetHost = StringUtils.hasText(pc.getIp()) ? pc.getIp() : provisioningJob.targetHost();
 
     SshRemoteExecutor.RemoteCommandResult result = sshRemoteExecutor.execute(
         targetHost,
-        provisioningJob.getTargetPort(),
+        provisioningJob.targetPort(),
         credential.getUsername(),
         credential.getAuthType(),
         credentialSecret,
@@ -95,15 +95,16 @@ public class ClientUpdateService {
     return ProvisioningTargetOs.LINUX;
   }
 
-  private ProvisioningJob resolveProvisioningJob(PC pc) {
-    ProvisioningJob matched = findLatestSucceeded(
-        provisioningJobRepository.findByTargetHostOrderByCreatedAtDesc(pc.getIp()));
+  private ProvisioningJobSshUpdateInfo resolveProvisioningJob(PC pc) {
+    ProvisioningJobSshUpdateInfo matched = findLatestSucceeded(
+        provisioningJobRepository.findSshUpdateInfoByTargetHostOrderByCreatedAtDesc(pc.getIp()));
     if (matched != null) {
       return matched;
     }
     if (StringUtils.hasText(pc.getName())) {
       matched = findLatestSucceeded(
-          provisioningJobRepository.findByPcNameIgnoreCaseOrderByCreatedAtDesc(pc.getName()));
+          provisioningJobRepository.findSshUpdateInfoByPcNameIgnoreCaseOrderByCreatedAtDesc(
+              pc.getName()));
       if (matched != null) {
         return matched;
       }
@@ -113,32 +114,33 @@ public class ClientUpdateService {
             + ". SSH update requires an existing provisioning record.");
   }
 
-  private ProvisioningJob findLatestSucceeded(List<ProvisioningJob> jobs) {
+  private ProvisioningJobSshUpdateInfo findLatestSucceeded(List<ProvisioningJobSshUpdateInfo> jobs) {
     if (jobs == null) {
       return null;
     }
     return jobs.stream()
-        .filter(job -> job.getStatus() == ProvisioningJobStatus.SUCCEEDED)
+        .filter(job -> job.status() == ProvisioningJobStatus.SUCCEEDED)
         .findFirst()
         .orElse(null);
   }
 
-  private String buildUpdateCommand(ProvisioningJob job, ProvisioningCredential credential,
+  private String buildUpdateCommand(ProvisioningJobSshUpdateInfo job,
+      ProvisioningCredential credential,
       String credentialSecret, String downloadUrl) {
-    if (job.getTargetOs() == ProvisioningTargetOs.WINDOWS) {
+    if (job.targetOs() == ProvisioningTargetOs.WINDOWS) {
       return buildWindowsUpdateCommand(job, downloadUrl);
     }
     return wrapLinuxCommand(buildLinuxUpdateCommand(job, downloadUrl),
-        job.getUseSudo(),
+        job.useSudo(),
         resolveSudoPassword(credential, credentialSecret));
   }
 
-  private String buildLinuxUpdateCommand(ProvisioningJob job, String downloadUrl) {
-    String installDir = parentPath(job.getClientInstallPath(), ProvisioningTargetOs.LINUX);
-    String installPath = escapeForDoubleQuotedShell(job.getClientInstallPath());
+  private String buildLinuxUpdateCommand(ProvisioningJobSshUpdateInfo job, String downloadUrl) {
+    String installDir = parentPath(job.clientInstallPath(), ProvisioningTargetOs.LINUX);
+    String installPath = escapeForDoubleQuotedShell(job.clientInstallPath());
     String tempPath = installPath + ".new";
-    String configPath = escapeForDoubleQuotedShell(job.getConfigPath());
-    String serviceName = escapeForDoubleQuotedShell(job.getServiceName());
+    String configPath = escapeForDoubleQuotedShell(job.configPath());
+    String serviceName = escapeForDoubleQuotedShell(job.serviceName());
 
     return "mkdir -p \"" + escapeForDoubleQuotedShell(installDir) + "\""
         + " && curl -fsSL \"" + escapeForDoubleQuotedShell(downloadUrl) + "\" -o \"" + tempPath
@@ -162,14 +164,14 @@ public class ClientUpdateService {
         + "fi";
   }
 
-  private String buildWindowsUpdateCommand(ProvisioningJob job, String downloadUrl) {
+  private String buildWindowsUpdateCommand(ProvisioningJobSshUpdateInfo job, String downloadUrl) {
     StringBuilder script = new StringBuilder();
-    script.append("$serviceName = '").append(escapePowershellSingleQuote(job.getServiceName()))
+    script.append("$serviceName = '").append(escapePowershellSingleQuote(job.serviceName()))
         .append("'\n");
     script.append("$installPath = '")
-        .append(escapePowershellSingleQuote(job.getClientInstallPath()))
+        .append(escapePowershellSingleQuote(job.clientInstallPath()))
         .append("'\n");
-    script.append("$configPath = '").append(escapePowershellSingleQuote(job.getConfigPath()))
+    script.append("$configPath = '").append(escapePowershellSingleQuote(job.configPath()))
         .append("'\n");
     script.append("$downloadUrl = '").append(escapePowershellSingleQuote(downloadUrl))
         .append("'\n");

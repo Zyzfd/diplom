@@ -190,8 +190,32 @@ class ClientUpdateServiceTest {
             }
           }
           return switch (method.getName()) {
-            case "findByTargetHostOrderByCreatedAtDesc" -> byTargetHost;
-            case "findByPcNameIgnoreCaseOrderByCreatedAtDesc" -> byPcName;
+            case "findSshUpdateInfoByTargetHostOrderByCreatedAtDesc" ->
+                byTargetHost.stream().map(job -> new com.lazydev.provisioning.repository.ProvisioningJobSshUpdateInfo(
+                    job.getId(),
+                    job.getTargetHost(),
+                    job.getTargetPort(),
+                    job.getTargetOs(),
+                    job.getStatus(),
+                    job.getPcName(),
+                    job.getServiceName(),
+                    job.getClientInstallPath(),
+                    job.getConfigPath(),
+                    job.getUseSudo(),
+                    job.getCredential().getId())).toList();
+            case "findSshUpdateInfoByPcNameIgnoreCaseOrderByCreatedAtDesc" ->
+                byPcName.stream().map(job -> new com.lazydev.provisioning.repository.ProvisioningJobSshUpdateInfo(
+                    job.getId(),
+                    job.getTargetHost(),
+                    job.getTargetPort(),
+                    job.getTargetOs(),
+                    job.getStatus(),
+                    job.getPcName(),
+                    job.getServiceName(),
+                    job.getClientInstallPath(),
+                    job.getConfigPath(),
+                    job.getUseSudo(),
+                    job.getCredential().getId())).toList();
             default -> throw new UnsupportedOperationException(method.getName());
           };
         });
