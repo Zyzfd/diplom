@@ -87,19 +87,30 @@ public class ClientUpdateService {
         provisioningJob, credential, credentialSecret, status.getDownloadUrl(), targetHost);
     log.info("Client update install path resolved: pcId={}, configuredPath={}, effectivePath={}",
         pc.getId(), provisioningJob.clientInstallPath(), effectiveInstallPath);
-    String command = buildUpdateCommand(provisioningJob, credential, credentialSecret,
-        status.getDownloadUrl(), effectiveInstallPath);
-    log.info("Executing client update via SSH: pcId={}, host={}, port={}, username={}, authType={}",
-        pc.getId(), targetHost, provisioningJob.targetPort(), credential.getUsername(),
-        credential.getAuthType());
-
-    SshRemoteExecutor.RemoteCommandResult result = sshRemoteExecutor.execute(
-        targetHost,
-        provisioningJob.targetPort(),
-        credential.getUsername(),
-        credential.getAuthType(),
-        credentialSecret,
-        command);
+    SshRemoteExecutor.RemoteCommandResult result;
+    if (provisioningJob.targetOs() == ProvisioningTargetOs.WINDOWS) {
+      result = executeWindowsUpdateViaSsh(
+          pc,
+          provisioningJob,
+          credential,
+          credentialSecret,
+          status.getDownloadUrl(),
+          effectiveInstallPath,
+          targetHost);
+    } else {
+      String command = buildUpdateCommand(provisioningJob, credential, credentialSecret,
+          status.getDownloadUrl(), effectiveInstallPath);
+      log.info("Executing client update via SSH: pcId={}, host={}, port={}, username={}, authType={}",
+          pc.getId(), targetHost, provisioningJob.targetPort(), credential.getUsername(),
+          credential.getAuthType());
+      result = sshRemoteExecutor.execute(
+          targetHost,
+          provisioningJob.targetPort(),
+          credential.getUsername(),
+          credential.getAuthType(),
+          credentialSecret,
+          command);
+    }
 
     if (result.exitCode() != 0) {
       String output = result.output() == null ? "" : result.output().toLowerCase();
@@ -165,9 +176,6 @@ public class ClientUpdateService {
   private String buildUpdateCommand(ProvisioningJobSshUpdateInfo job,
       ProvisioningCredential credential,
       String credentialSecret, String downloadUrl, String effectiveInstallPath) {
-    if (job.targetOs() == ProvisioningTargetOs.WINDOWS) {
-      return buildWindowsUpdateCommand(job, downloadUrl, effectiveInstallPath);
-    }
     return wrapLinuxCommand(buildLinuxUpdateCommand(job, downloadUrl, effectiveInstallPath),
         job.useSudo(),
         resolveSudoPassword(credential, credentialSecret));
@@ -254,8 +262,112 @@ public class ClientUpdateService {
         + "log \"Linux client update completed\"";
   }
 
-  private String buildWindowsUpdateCommand(ProvisioningJobSshUpdateInfo job, String downloadUrl,
-      String effectiveInstallPath) {
+  private SshRemoteExecutor.RemoteCommandResult executeWindowsUpdateViaSsh(PC pc,
+      ProvisioningJobSshUpdateInfo job, ProvisioningCredential credential, String credentialSecret,
+      String downloadUrl, String effectiveInstallPath, String targetHost) {
+    StringBuilder output = new StringBuilder();
+    List<String> commands = buildWindowsUpdateCommands(job, downloadUrl, effectiveInstallPath);
+    for (int i = 0; i < commands.size(); i++) {
+      String command = commands.get(i);
+      log.info("Executing Windows client update step via SSH: pcId={}, host={}, stepIndex={}, totalSteps={}, commandLength={}",
+          pc.getId(), targetHost, i + 1, commands.size(), command.length());
+      SshRemoteExecutor.RemoteCommandResult result = sshRemoteExecutor.execute(
+          targetHost,
+          job.targetPort(),
+          credential.getUsername(),
+          credential.getAuthType(),
+          credentialSecret,
+          command);
+      appendRemoteOutput(output, result.output());
+      if (result.exitCode() != 0) {
+        return new SshRemoteExecutor.RemoteCommandResult(result.exitCode(), output.toString());
+      }
+    }
+    return new SshRemoteExecutor.RemoteCommandResult(0, output.toString());
+  }
+
+  private List<String> buildWindowsUpdateCommands(ProvisioningJobSshUpdateInfo job,
+      String downloadUrl, String effectiveInstallPath) {
+    return List.of(
+        buildWindowsUpdateStepCommand(job, downloadUrl, effectiveInstallPath,
+            """
+                Write-Step 'Starting Windows client update'
+                Write-Step ('Install path: ' + $installPath)
+                Write-Step ('Service name: ' + $serviceName)
+                Write-Step ('Download URL: ' + $downloadUrl)
+                New-Item -ItemType Directory -Path (Split-Path -Path $installPath) -Force | Out-Null
+                Write-Step 'Ensured install directory exists'
+                Invoke-WebRequest -Uri $downloadUrl -OutFile $tempPath -UseBasicParsing
+                Write-Step ('Download completed to ' + $tempPath)
+                """),
+        buildWindowsUpdateStepCommand(job, downloadUrl, effectiveInstallPath,
+            """
+                $bytes = [System.IO.File]::ReadAllBytes($tempPath)
+                if ($bytes.Length -lt 2) {
+                  throw 'Downloaded file is too small to be a Windows executable'
+                }
+                $header = '{0:X2}{1:X2}' -f $bytes[0], $bytes[1]
+                Write-Step ('Binary header: ' + $header)
+                if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+                  throw 'Downloaded file is not a Windows executable'
+                }
+                Write-Step 'Validated Windows executable'
+                """),
+        buildWindowsUpdateStepCommand(job, downloadUrl, effectiveInstallPath,
+            """
+                if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
+                  Write-Step 'Stopping Windows service'
+                  try {
+                    Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
+                    Write-Step 'Windows service stopped'
+                  } catch {
+                    Write-Step ('Stop-Service warning: ' + $_.Exception.Message)
+                  }
+                } else {
+                  Write-Step 'Windows service not found, will start process directly'
+                }
+                """),
+        buildWindowsUpdateStepCommand(job, downloadUrl, effectiveInstallPath,
+            """
+                if (Test-Path -LiteralPath $backupPath) {
+                  Remove-Item -LiteralPath $backupPath -Force -ErrorAction SilentlyContinue
+                }
+                for ($i = 0; $i -lt 20; $i++) {
+                  try {
+                    if (Test-Path -LiteralPath $installPath) {
+                      Move-Item -Force -LiteralPath $installPath -Destination $backupPath
+                    }
+                    Move-Item -Force -LiteralPath $tempPath -Destination $installPath
+                    if (Test-Path -LiteralPath $backupPath) {
+                      Remove-Item -LiteralPath $backupPath -Force -ErrorAction SilentlyContinue
+                    }
+                    break
+                  } catch {
+                    if ($i -ge 19) {
+                      throw
+                    }
+                    Start-Sleep -Milliseconds 500
+                  }
+                }
+                Write-Step 'Replaced installed binary'
+                """),
+        buildWindowsUpdateStepCommand(job, downloadUrl, effectiveInstallPath,
+            """
+                if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
+                  Write-Step 'Starting Windows service'
+                  Start-Service -Name $serviceName
+                  Write-Step 'Windows service started'
+                } else {
+                  Write-Step 'Starting process directly with config file'
+                  Start-Process -FilePath $installPath -ArgumentList @('--config', $configPath) | Out-Null
+                  Write-Step 'Process started directly'
+                }
+                Write-Step 'Windows client update completed'
+                """));
+  }
+
+  private String buildWindowsUpdateStepCommand(ProvisioningJobSshUpdateInfo job,
+      String downloadUrl, String effectiveInstallPath, String body) {
     StringBuilder script = new StringBuilder();
     script.append("function Write-Step([string]$Message) {\n");
     script.append(
@@ -273,71 +385,29 @@ public class ClientUpdateService {
     script.append("$tempPath = $installPath + '.new'\n");
     script.append("$backupPath = $installPath + '.bak'\n");
     script.append("try {\n");
-    script.append("  Write-Step 'Starting Windows client update'\n");
-    script.append("  Write-Step ('Install path: ' + $installPath)\n");
-    script.append("  Write-Step ('Service name: ' + $serviceName)\n");
-    script.append("  Write-Step ('Download URL: ' + $downloadUrl)\n");
-    script.append("  New-Item -ItemType Directory -Path (Split-Path -Path $installPath) -Force | Out-Null\n");
-    script.append("  Write-Step 'Ensured install directory exists'\n");
-    script.append("  Invoke-WebRequest -Uri $downloadUrl -OutFile $tempPath -UseBasicParsing\n");
-    script.append("  Write-Step ('Download completed to ' + $tempPath)\n");
-    script.append("  $bytes = [System.IO.File]::ReadAllBytes($tempPath)\n");
-    script.append("  if ($bytes.Length -lt 2) {\n");
-    script.append("    throw 'Downloaded file is too small to be a Windows executable'\n");
-    script.append("  }\n");
-    script.append("  $header = '{0:X2}{1:X2}' -f $bytes[0], $bytes[1]\n");
-    script.append("  Write-Step ('Binary header: ' + $header)\n");
-    script.append("  if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {\n");
-    script.append("    throw 'Downloaded file is not a Windows executable'\n");
-    script.append("  }\n");
-    script.append("  Write-Step 'Validated Windows executable'\n");
-    script.append("  if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
-    script.append("    Write-Step 'Stopping Windows service'\n");
-    script.append("    try {\n");
-    script.append("      Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue\n");
-    script.append("      Write-Step 'Windows service stopped'\n");
-    script.append("    } catch {\n");
-    script.append("      Write-Step ('Stop-Service warning: ' + $_.Exception.Message)\n");
-    script.append("    }\n");
-    script.append("  } else {\n");
-    script.append("    Write-Step 'Windows service not found, will start process directly'\n");
-    script.append("  }\n");
-    script.append("  if (Test-Path -LiteralPath $backupPath) {\n");
-    script.append("    Remove-Item -LiteralPath $backupPath -Force -ErrorAction SilentlyContinue\n");
-    script.append("  }\n");
-    script.append("  for ($i = 0; $i -lt 20; $i++) {\n");
-    script.append("    try {\n");
-    script.append("      if (Test-Path -LiteralPath $installPath) {\n");
-    script.append("        Move-Item -Force -LiteralPath $installPath -Destination $backupPath\n");
-    script.append("      }\n");
-    script.append("      Move-Item -Force -LiteralPath $tempPath -Destination $installPath\n");
-    script.append("      if (Test-Path -LiteralPath $backupPath) {\n");
-    script.append("        Remove-Item -LiteralPath $backupPath -Force -ErrorAction SilentlyContinue\n");
-    script.append("      }\n");
-    script.append("      break\n");
-    script.append("    } catch {\n");
-    script.append("      if ($i -ge 19) {\n");
-    script.append("        throw\n");
-    script.append("      }\n");
-    script.append("      Start-Sleep -Milliseconds 500\n");
-    script.append("    }\n");
-    script.append("  }\n");
-    script.append("  Write-Step 'Replaced installed binary'\n");
-    script.append("  if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
-    script.append("    Write-Step 'Starting Windows service'\n");
-    script.append("    Start-Service -Name $serviceName\n");
-    script.append("    Write-Step 'Windows service started'\n");
-    script.append("  } else {\n");
-    script.append("    Write-Step 'Starting process directly with config file'\n");
-    script.append("    Start-Process -FilePath $installPath -ArgumentList @('--config', $configPath) | Out-Null\n");
-    script.append("    Write-Step 'Process started directly'\n");
-    script.append("  }\n");
-    script.append("  Write-Step 'Windows client update completed'\n");
+    script.append(body);
+    if (!body.endsWith("\n")) {
+      script.append('\n');
+    }
     script.append("} catch {\n");
     script.append("  Write-Step ('FAILED: ' + $_.Exception.Message)\n");
     script.append("  throw\n");
     script.append("}\n");
     return powershellEncodedCommand(script.toString());
+  }
+
+  private void appendRemoteOutput(StringBuilder output, String text) {
+    if (!StringUtils.hasText(text)) {
+      return;
+    }
+    String normalized = text.trim();
+    if (!StringUtils.hasText(normalized)) {
+      return;
+    }
+    if (output.length() > 0) {
+      output.append(System.lineSeparator());
+    }
+    output.append(normalized);
   }
 
   private String resolveSudoPassword(ProvisioningCredential credential, String credentialSecret) {

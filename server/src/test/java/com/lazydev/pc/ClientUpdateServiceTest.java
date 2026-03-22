@@ -133,7 +133,7 @@ class ClientUpdateServiceTest {
   }
 
   @Test
-  void windowsUpdateCommandUsesPreviousShortServiceFlow() {
+  void windowsUpdateUsesMultipleShortPowerShellCommands() {
     ClientUpdateService service = new ClientUpdateService(
         stubPcService(pc(4L, "Windows Server", "1.0.0", "192.168.0.40")),
         stubProvisioningJobService(
@@ -156,23 +156,32 @@ class ClientUpdateServiceTest {
         false,
         7L);
 
-    String command = ReflectionTestUtils.invokeMethod(service,
-        "buildWindowsUpdateCommand",
+    @SuppressWarnings("unchecked")
+    List<String> commands = ReflectionTestUtils.invokeMethod(service,
+        "buildWindowsUpdateCommands",
         job,
         "https://example.invalid/clientmachine.exe",
         "C:\\ProgramData\\ClientMachine\\ClientMachine.exe");
-    String script = decodePowershellScript(command);
+    List<String> scripts = commands.stream()
+        .map(this::decodePowershellScript)
+        .toList();
 
-    assertThat(script).contains("Write-Step 'Stopping Windows service'");
-    assertThat(script).contains("$backupPath = $installPath + '.bak'");
-    assertThat(script).contains("Move-Item -Force -LiteralPath $installPath -Destination $backupPath");
-    assertThat(script).contains("Start-Sleep -Milliseconds 500");
-    assertThat(script).contains("Write-Step 'Starting Windows service'");
-    assertThat(script).contains("Write-Step 'Windows service not found, will start process directly'");
-    assertThat(script).contains("Start-Process -FilePath $installPath -ArgumentList @('--config', $configPath)");
-    assertThat(script).doesNotContain("WaitForStatus");
-    assertThat(script).doesNotContain("sc.exe config $serviceName depend= Tcpip/NlaSvc");
-    assertThat(script).doesNotContain("New-Service -Name $serviceName");
+    assertThat(commands).hasSize(5);
+    assertThat(commands).allSatisfy(command -> assertThat(command.length()).isLessThan(8000));
+    assertThat(scripts.get(0)).contains("Starting Windows client update");
+    assertThat(scripts.get(0)).contains("Invoke-WebRequest -Uri $downloadUrl -OutFile $tempPath -UseBasicParsing");
+    assertThat(scripts.get(1)).contains("Validated Windows executable");
+    assertThat(scripts.get(2)).contains("Write-Step 'Stopping Windows service'");
+    assertThat(scripts.get(3)).contains("$backupPath = $installPath + '.bak'");
+    assertThat(scripts.get(3)).contains("Move-Item -Force -LiteralPath $installPath -Destination $backupPath");
+    assertThat(scripts.get(3)).contains("Start-Sleep -Milliseconds 500");
+    assertThat(scripts.get(4)).contains("Write-Step 'Starting Windows service'");
+    assertThat(scripts.get(4)).contains("Write-Step 'Windows client update completed'");
+    assertThat(scripts).allSatisfy(script -> {
+      assertThat(script).doesNotContain("WaitForStatus");
+      assertThat(script).doesNotContain("sc.exe config $serviceName depend= Tcpip/NlaSvc");
+      assertThat(script).doesNotContain("New-Service -Name $serviceName");
+    });
   }
 
   private PCService stubPcService(PC pc) {
