@@ -271,6 +271,7 @@ public class ClientUpdateService {
     script.append("$downloadUrl = '").append(escapePowershellSingleQuote(downloadUrl))
         .append("'\n");
     script.append("$tempPath = $installPath + '.new'\n");
+    script.append("$backupPath = $installPath + '.bak'\n");
     script.append("try {\n");
     script.append("  Write-Step 'Starting Windows client update'\n");
     script.append("  Write-Step ('Install path: ' + $installPath)\n");
@@ -301,12 +302,17 @@ public class ClientUpdateService {
     script.append("  } else {\n");
     script.append("    Write-Step 'Windows service not found, will start process directly'\n");
     script.append("  }\n");
+    script.append("  if (Test-Path -LiteralPath $backupPath) {\n");
+    script.append("    Remove-Item -LiteralPath $backupPath -Force -ErrorAction SilentlyContinue\n");
+    script.append("  }\n");
     script.append("  for ($i = 0; $i -lt 20; $i++) {\n");
     script.append("    try {\n");
     script.append("      if (Test-Path -LiteralPath $installPath) {\n");
-    script.append("        [System.IO.File]::Replace($tempPath, $installPath, $null)\n");
-    script.append("      } else {\n");
-    script.append("        Move-Item -Force -LiteralPath $tempPath -Destination $installPath\n");
+    script.append("        Move-Item -Force -LiteralPath $installPath -Destination $backupPath\n");
+    script.append("      }\n");
+    script.append("      Move-Item -Force -LiteralPath $tempPath -Destination $installPath\n");
+    script.append("      if (Test-Path -LiteralPath $backupPath) {\n");
+    script.append("        Remove-Item -LiteralPath $backupPath -Force -ErrorAction SilentlyContinue\n");
     script.append("      }\n");
     script.append("      break\n");
     script.append("    } catch {\n");
