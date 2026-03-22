@@ -183,12 +183,37 @@ public class ClientUpdateService {
 
     return "set -eu; "
         + "log(){ printf '[client-update][%s] %s\\n' \"$(date -Iseconds)\" \"$1\"; }; "
+        + "service_state=none; "
+        + "cleanup(){ code=$?; if [ $code -ne 0 ]; then "
+        + "log \"Update failed with exit code $code\"; "
+        + "rm -f \"" + tempPath + "\" >/dev/null 2>&1 || true; "
+        + "if [ \"$service_state\" = systemd-stopped ]; then "
+        + "log \"Attempting to restore service via systemd after failure\"; "
+        + "systemctl start \"" + serviceName + ".service\" >/dev/null 2>&1 || true; "
+        + "fi; "
+        + "if [ \"$service_state\" = openrc-stopped ]; then "
+        + "log \"Attempting to restore service via OpenRC after failure\"; "
+        + "rc-service \"" + serviceName + "\" start >/dev/null 2>&1 || true; "
+        + "fi; "
+        + "fi; }; "
+        + "trap cleanup EXIT; "
         + "log \"Starting Linux client update\"; "
         + "log \"Install path: " + installPath + "\"; "
         + "log \"Service name: " + serviceName + "\"; "
         + "log \"Download URL: " + escapeForDoubleQuotedShell(downloadUrl) + "\"; "
         + "mkdir -p \"" + escapeForDoubleQuotedShell(installDir) + "\"; "
         + "log \"Ensured install directory exists\"; "
+        + "if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then "
+        + "service_state=systemd-stopped; "
+        + "log \"Stopping service via systemd before download\"; "
+        + "systemctl stop \"" + serviceName + ".service\"; "
+        + "log \"Service stopped via systemd\"; "
+        + "elif command -v rc-service >/dev/null 2>&1; then "
+        + "service_state=openrc-stopped; "
+        + "log \"Stopping service via OpenRC before download\"; "
+        + "rc-service \"" + serviceName + "\" stop >/dev/null 2>&1 || true; "
+        + "log \"Service stop requested via OpenRC\"; "
+        + "fi; "
         + "curl -fsSL \"" + escapeForDoubleQuotedShell(downloadUrl) + "\" -o \"" + tempPath
         + "\"; "
         + "log \"Download completed to temporary file\"; "
@@ -205,21 +230,25 @@ public class ClientUpdateService {
         + "log \"Applied executable bit\"; "
         + "mv -f \"" + tempPath + "\" \"" + installPath + "\"; "
         + "log \"Replaced installed binary\"; "
-        + "if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then "
-        + "log \"Restarting service via systemd\"; "
-        + "systemctl restart \"" + serviceName + ".service\"; "
-        + "log \"Service restarted via systemd\"; "
-        + "elif command -v rc-service >/dev/null 2>&1; then "
-        + "log \"Restarting service via OpenRC\"; "
-        + "if rc-service \"" + serviceName + "\" restart >/dev/null 2>&1; then "
-        + "log \"Service restarted via OpenRC\"; "
-        + "else "
-        + "rc-service \"" + serviceName + "\" start; "
+        + "if [ \"$service_state\" = systemd-stopped ]; then "
+        + "log \"Starting service via systemd after update\"; "
+        + "systemctl start \"" + serviceName + ".service\"; "
+        + "service_state=systemd-started; "
+        + "log \"Service started via systemd\"; "
+        + "elif [ \"$service_state\" = openrc-stopped ]; then "
+        + "log \"Starting service via OpenRC after update\"; "
+        + "if rc-service \"" + serviceName + "\" start >/dev/null 2>&1; then "
+        + "service_state=openrc-started; "
         + "log \"Service started via OpenRC\"; "
+        + "else "
+        + "rc-service \"" + serviceName + "\" restart; "
+        + "service_state=openrc-started; "
+        + "log \"Service restarted via OpenRC\"; "
         + "fi; "
         + "else "
         + "log \"No service manager found, starting process directly\"; "
         + "nohup \"" + installPath + "\" --config \"" + configPath + "\" >/dev/null 2>&1 & "
+        + "service_state=direct-started; "
         + "log \"Process started directly\"; "
         + "fi; "
         + "log \"Linux client update completed\"";
@@ -242,6 +271,7 @@ public class ClientUpdateService {
     script.append("$downloadUrl = '").append(escapePowershellSingleQuote(downloadUrl))
         .append("'\n");
     script.append("$tempPath = $installPath + '.new'\n");
+    script.append("$serviceStopped = $false\n");
     script.append("try {\n");
     script.append("  Write-Step 'Starting Windows client update'\n");
     script.append("  Write-Step ('Install path: ' + $installPath)\n");
@@ -249,6 +279,18 @@ public class ClientUpdateService {
     script.append("  Write-Step ('Download URL: ' + $downloadUrl)\n");
     script.append("  New-Item -ItemType Directory -Path (Split-Path -Path $installPath) -Force | Out-Null\n");
     script.append("  Write-Step 'Ensured install directory exists'\n");
+    script.append("  if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
+    script.append("    Write-Step 'Stopping Windows service before download'\n");
+    script.append("    try {\n");
+    script.append("      Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue\n");
+    script.append("      $serviceStopped = $true\n");
+    script.append("      Write-Step 'Windows service stopped'\n");
+    script.append("    } catch {\n");
+    script.append("      Write-Step ('Stop-Service warning: ' + $_.Exception.Message)\n");
+    script.append("    }\n");
+    script.append("  } else {\n");
+    script.append("    Write-Step 'Windows service not found, will start process directly'\n");
+    script.append("  }\n");
     script.append("  Invoke-WebRequest -Uri $downloadUrl -OutFile $tempPath -UseBasicParsing\n");
     script.append("  Write-Step ('Download completed to ' + $tempPath)\n");
     script.append("  $bytes = [System.IO.File]::ReadAllBytes($tempPath)\n");
@@ -261,22 +303,12 @@ public class ClientUpdateService {
     script.append("    throw 'Downloaded file is not a Windows executable'\n");
     script.append("  }\n");
     script.append("  Write-Step 'Validated Windows executable'\n");
-    script.append("  if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
-    script.append("    Write-Step 'Stopping Windows service'\n");
-    script.append("    try {\n");
-    script.append("      Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue\n");
-    script.append("      Write-Step 'Windows service stopped'\n");
-    script.append("    } catch {\n");
-    script.append("      Write-Step ('Stop-Service warning: ' + $_.Exception.Message)\n");
-    script.append("    }\n");
-    script.append("  } else {\n");
-    script.append("    Write-Step 'Windows service not found, will start process directly'\n");
-    script.append("  }\n");
     script.append("  Move-Item -Force -LiteralPath $tempPath -Destination $installPath\n");
     script.append("  Write-Step 'Replaced installed binary'\n");
-    script.append("  if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {\n");
-    script.append("    Write-Step 'Starting Windows service'\n");
+    script.append("  if ($serviceStopped -and (Get-Service -Name $serviceName -ErrorAction SilentlyContinue)) {\n");
+    script.append("    Write-Step 'Starting Windows service after update'\n");
     script.append("    Start-Service -Name $serviceName\n");
+    script.append("    $serviceStopped = $false\n");
     script.append("    Write-Step 'Windows service started'\n");
     script.append("  } else {\n");
     script.append("    Write-Step 'Starting process directly with config file'\n");
@@ -286,6 +318,15 @@ public class ClientUpdateService {
     script.append("  Write-Step 'Windows client update completed'\n");
     script.append("} catch {\n");
     script.append("  Write-Step ('FAILED: ' + $_.Exception.Message)\n");
+    script.append("  if ($serviceStopped -and (Get-Service -Name $serviceName -ErrorAction SilentlyContinue)) {\n");
+    script.append("    try {\n");
+    script.append("      Write-Step 'Attempting to restore Windows service after failure'\n");
+    script.append("      Start-Service -Name $serviceName\n");
+    script.append("      Write-Step 'Windows service restore requested'\n");
+    script.append("    } catch {\n");
+    script.append("      Write-Step ('Restore warning: ' + $_.Exception.Message)\n");
+    script.append("    }\n");
+    script.append("  }\n");
     script.append("  throw\n");
     script.append("}\n");
     return powershellEncodedCommand(script.toString());
