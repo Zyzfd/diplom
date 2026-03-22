@@ -104,6 +104,34 @@ container_scanning_frontend:
       - gl-container-scanning-report.json
       - gl-container-scanning-report-frontend.json
 
+container_scanning_wol_relay:
+  extends: container_scanning
+  stage: buildImages
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
+    - when: on_success
+  needs:
+    - job: buildImageWolRelay
+  variables:
+    CS_IMAGE: '$CI_REGISTRY_IMAGE:wol-relay-latest'
+    CS_REPORT_NAME: 'wol-relay'
+  after_script:
+    - |
+      if [ -f gl-container-scanning-report.json ]; then
+        cp gl-container-scanning-report.json gl-container-scanning-report-${CS_REPORT_NAME}.json
+      fi
+  artifacts:
+    reports:
+      container_scanning: gl-container-scanning-report.json
+    paths:
+      - gl-container-scanning-report.json
+      - gl-container-scanning-report-wol-relay.json
+
 security_report:
   stage: release
   image: harbor.zyzf.space/dockerhub/library/python:3.12-alpine
@@ -118,6 +146,9 @@ security_report:
       artifacts: true
       optional: true
     - job: container_scanning_frontend
+      artifacts: true
+      optional: true
+    - job: container_scanning_wol_relay
       artifacts: true
       optional: true
   script:
@@ -229,7 +260,7 @@ security_report:
       else:
         parts.append("<p>gl-sast-report.json not found.</p>")
 
-      for name in ("machine", "server", "frontend"):
+      for name in ("machine", "server", "frontend", "wol-relay"):
         path = find_first([
           f"gl-container-scanning-report-{name}.json",
           f"**/gl-container-scanning-report-{name}.json",
@@ -395,6 +426,40 @@ buildImageServer:
         --opt filename=Dockerfile \
         --opt build-arg:DEBUG=false \
         --output type=image,name=$CI_REGISTRY_IMAGE:server-latest,push=true
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
+      allow_failure: false
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
+    - when: always
+
+buildImageWolRelay:
+  stage: buildImages
+  needs:
+    - job: runServerTests
+  image:
+    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
+    entrypoint: ['']
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+    CACHE_NS: 'wol-relay'
+    CACHE_IMAGE: '$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG'
+  before_script:
+    - mkdir -p ~/.docker
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
+  script:
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=${CI_PROJECT_DIR}/wol-relay \
+        --local dockerfile=${CI_PROJECT_DIR}/wol-relay \
+        --export-cache type=registry,ref=$CACHE_IMAGE \
+        --import-cache type=registry,ref=$CACHE_IMAGE \
+        --opt filename=Dockerfile \
+        --opt build-arg:DEBUG=false \
+        --output type=image,name=$CI_REGISTRY_IMAGE:wol-relay-latest,push=true
   rules:
     - if: $CI_COMMIT_TAG
       when: never
@@ -738,6 +803,7 @@ deployKubernetes:
   stage: deploy
   needs:
     - job: buildImageServer
+    - job: buildImageWolRelay
     - job: buildImageClientMachine
     - job: buildImageFrontend
   image: harbor.zyzf.space/dockerhub/alpine/kubectl:latest

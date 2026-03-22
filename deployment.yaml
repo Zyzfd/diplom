@@ -81,6 +81,8 @@ spec:
                   key: DB_PASSWORD
             - name: DEBUG
               value: 'false'
+            - name: WOL_RELAY_BASE_URL
+              value: http://wol-relay-http:8081
             - name: PROVISIONING_CLIENT_LATEST_RELEASE_API_URL
               value: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
             - name: SOFTWARE_INSTALL_STORAGE_PATH
@@ -185,6 +187,88 @@ spec:
     - hosts:
         - api.remote-administration.zyzf.space
       secretName: api-remote-administration-zyzf-space-secret
+## WOL RELAY
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wol-relay
+  namespace: diplom
+spec:
+  replicas: 1
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wol-relay
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wol-relay
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: wol-relay
+          resources:
+            requests:
+              cpu: '50m'
+              memory: '128Mi'
+            limits:
+              cpu: '250m'
+              memory: '256Mi'
+          env:
+            - name: DEBUG
+              value: 'false'
+          image: registry.zyzf.space/main/diplom:wol-relay-latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8081
+              name: http
+              protocol: TCP
+          livenessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            timeoutSeconds: 1
+          readinessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            timeoutSeconds: 1
+          startupProbe:
+            failureThreshold: 30
+            periodSeconds: 5
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health
+              port: http
+            timeoutSeconds: 1
+      imagePullSecrets:
+        - name: regcred
+      restartPolicy: Always
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wol-relay-http
+  namespace: diplom
+spec:
+  ports:
+    - name: http
+      port: 8081
+      protocol: TCP
+      targetPort: http
+  selector:
+    app.kubernetes.io/name: wol-relay
+  type: ClusterIP
 ## FRONTEND
 ---
 apiVersion: apps/v1
