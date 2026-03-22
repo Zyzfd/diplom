@@ -2,6 +2,7 @@ import logging
 import os
 
 from AbstractConfigure import AbstractConfigure
+from ArchPc import ArchPc
 from CalculatePc import CalculatePc
 from CommandShellAnalysis import CommandShellAnalysis
 from DebianPc import DebianPc
@@ -41,7 +42,7 @@ def build_pc(conf):
     if platform_name == "Debian":
         return DebianPc(conf)
     if platform_name == "Arch":
-        return DebianPc(conf)
+        return ArchPc(conf)
     if platform_name == "Calculate":
         return CalculatePc(conf)
     raise RuntimeError("Unknown OS")

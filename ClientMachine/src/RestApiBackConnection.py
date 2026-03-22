@@ -1,11 +1,13 @@
 import asyncio
 import base64
+import certifi
 import json
 import logging
 import os
+import ssl
 from pathlib import Path
 
-from aiohttp import ClientSession, web
+from aiohttp import ClientSession, TCPConnector, web
 
 from AbstractBackConnection import AbstractBackConnection
 
@@ -51,6 +53,10 @@ def _configure_logging():
         stream_handler.setFormatter(formatter)
         root_logger.addHandler(stream_handler)
     root_logger._clientmachine_logging_configured = True
+
+
+def _create_ssl_context():
+    return ssl.create_default_context(cafile=certifi.where())
 
 
 _configure_logging()
@@ -188,8 +194,10 @@ class RestApi(AbstractBackConnection):
                 data.get("os"),
                 data.get("pcGroup"),
             )
+            ssl_context = _create_ssl_context()
+            logging.info("Using certifi CA bundle for registration: cafile=%s", certifi.where())
             # Создание сессии
-            async with ClientSession() as session:
+            async with ClientSession(connector=TCPConnector(ssl=ssl_context)) as session:
                 # headers={'User-Agent': 'MyApp/1.0', 'Accept': 'application/json'}
                 # передаем url или ip и данные о машине
                 # + добавляем порт, но это потом
