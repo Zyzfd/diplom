@@ -8,6 +8,10 @@ import com.lazydev.program.repository.ProgramNotFoundException;
 import com.lazydev.program.repository.ProgramRepository;
 import com.lazydev.util.validation.ValidatorUtil;
 import jakarta.transaction.Transactional;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +24,7 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class ProgramService {
   private static final int PROGRAM_FIELD_MAX_LENGTH = 64;
+  private static final Charset CP866 = Charset.forName("CP866");
 
   private final ProgramRepository programRepository;
   private final PCService pcService;
@@ -101,17 +106,59 @@ public class ProgramService {
   @Transactional
   public List<Program> getProgramsForPc(Long pcId) {
     pcService.findById(pcId);
-    return programRepository.findByPcId(pcId);
+    List<Program> programs = programRepository.findByPcId(pcId);
+    programs.forEach(this::normalizePersistedProgram);
+    return programs;
   }
 
   private String normalizeProgramField(String value) {
     if (!StringUtils.hasText(value)) {
       return null;
     }
-    String normalized = value.trim();
+    String normalized = repairUtf8DecodedAsCp866(value.trim());
     if (normalized.length() > PROGRAM_FIELD_MAX_LENGTH) {
       return normalized.substring(0, PROGRAM_FIELD_MAX_LENGTH);
     }
     return normalized;
+  }
+
+  private void normalizePersistedProgram(Program program) {
+    String normalizedName = normalizeProgramField(program.getName());
+    if (StringUtils.hasText(normalizedName) && !normalizedName.equals(program.getName())) {
+      program.setName(normalizedName);
+    }
+
+    String normalizedVersion = normalizeProgramField(program.getVersion());
+    if (StringUtils.hasText(normalizedVersion)
+        && !normalizedVersion.equals(program.getVersion())) {
+      program.setVersion(normalizedVersion);
+    }
+
+    String normalizedInstallSource = normalizeProgramField(program.getInstallSource());
+    if (StringUtils.hasText(normalizedInstallSource)
+        && !normalizedInstallSource.equals(program.getInstallSource())) {
+      program.setInstallSource(normalizedInstallSource);
+    }
+  }
+
+  private String repairUtf8DecodedAsCp866(String value) {
+    if (value.indexOf('╨') < 0 && value.indexOf('╤') < 0) {
+      return value;
+    }
+    try {
+      String repaired = StandardCharsets.UTF_8.newDecoder()
+          .onMalformedInput(CodingErrorAction.REPORT)
+          .onUnmappableCharacter(CodingErrorAction.REPORT)
+          .decode(CP866.encode(value))
+          .toString();
+      return containsCyrillic(repaired) ? repaired : value;
+    } catch (CharacterCodingException e) {
+      return value;
+    }
+  }
+
+  private boolean containsCyrillic(String value) {
+    return value != null
+        && value.codePoints().anyMatch(codePoint -> codePoint >= 0x0400 && codePoint <= 0x04FF);
   }
 }

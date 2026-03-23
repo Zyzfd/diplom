@@ -107,6 +107,31 @@ class ProgramServiceTest {
     pcGroupRepository.deleteAll();
   }
 
+  @Test
+  @SneakyThrows
+  void getProgramsForPcRepairsCp866MojibakeNames() {
+    PC pc = createPc("00:00:00:00:00:13");
+    programRepository.save(new com.lazydev.program.model.Program(
+        "╨б╤А╨╡╨┤╨░ ╨▓╤Л╨┐╨╛╨╗╨╜╨╡╨╜╨╕╤П Microsoft Edge WebView2 Runtime",
+        "134.0.3124.72",
+        "manual",
+        pc));
+
+    assertThat(programService.getProgramsForPc(pc.getId()))
+        .hasSize(1)
+        .extracting(p -> p.getName())
+        .containsExactly("Среда выполнения Microsoft Edge WebView2 Runtime");
+
+    assertThat(programRepository.findByPcId(pc.getId()))
+        .hasSize(1)
+        .extracting(p -> p.getName())
+        .containsExactly("Среда выполнения Microsoft Edge WebView2 Runtime");
+
+    programRepository.deleteAll();
+    pcRepository.deleteAll();
+    pcGroupRepository.deleteAll();
+  }
+
   private PC createPc(String mac) {
     PCGroup group = pcGroupRepository.save(new PCGroup("group-" + mac));
     PC pc = new PC("pc", "192.168.0.2", mac, "Debian", true, group);

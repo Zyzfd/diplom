@@ -10,6 +10,24 @@ import subprocess
 from AbstractPc import AbstractPc
 
 class WinPc(AbstractPc):
+    def _decode_windows_output(self, payload, prefer_utf8=False):
+        if not payload:
+            return ""
+        encodings = ["utf-8", "utf-8-sig", self._codec, "cp1251"]
+        if not prefer_utf8:
+            encodings = [self._codec, "cp1251", "utf-8", "utf-8-sig"]
+        seen = set()
+        for encoding in encodings:
+            if not encoding or encoding in seen:
+                continue
+            seen.add(encoding)
+            try:
+                return payload.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+        fallback = self._codec or "utf-8"
+        return payload.decode(fallback, errors="replace")
+
     def _should_run_without_shell(self, cmd, going):
         if going or not cmd:
             return False
@@ -34,8 +52,7 @@ class WinPc(AbstractPc):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 cwd=context,
-                text=True,
-                encoding=self._codec,
+                text=False,
             )
         except OSError:
             if not use_shell:
@@ -49,12 +66,14 @@ class WinPc(AbstractPc):
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     cwd=context,
-                    text=True,
-                    encoding=self._codec,
+                    text=False,
                 )
             else:
                 raise
-        return result.stderr + result.stdout
+        prefer_utf8 = not use_shell
+        return self._decode_windows_output(
+            result.stderr, prefer_utf8=prefer_utf8
+        ) + self._decode_windows_output(result.stdout, prefer_utf8=prefer_utf8)
 
     def run_powershell(self, script):
         result = subprocess.run(
@@ -69,10 +88,12 @@ class WinPc(AbstractPc):
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
-            encoding=self._codec,
+            text=False,
         )
-        return (result.stderr + result.stdout).strip()
+        return (
+            self._decode_windows_output(result.stderr, prefer_utf8=True)
+            + self._decode_windows_output(result.stdout, prefer_utf8=True)
+        ).strip()
 
     def __init__(self, conf):
         super().__init__()
