@@ -81,6 +81,32 @@ class ProgramServiceTest {
     pcGroupRepository.deleteAll();
   }
 
+  @Test
+  @SneakyThrows
+  void upsertProgramsTruncatesOverlongFieldsAndSkipsBlankEntries() {
+    PC pc = createPc("00:00:00:00:00:12");
+
+    ProgramUpsertDto longProgram = dto(
+        "A".repeat(80),
+        "1".repeat(70),
+        "manual-source-name-that-is-way-too-long-for-the-current-schema-limit");
+    ProgramUpsertDto blankProgram = dto("   ", "2.0", "manual");
+
+    programService.upsertProgramsForPc(pc.getId(), List.of(longProgram, blankProgram));
+
+    assertThat(programRepository.findByPcId(pc.getId()))
+        .hasSize(1)
+        .allSatisfy(program -> {
+          assertThat(program.getName()).hasSize(64);
+          assertThat(program.getVersion()).hasSize(64);
+          assertThat(program.getInstallSource()).hasSize(64);
+        });
+
+    programRepository.deleteAll();
+    pcRepository.deleteAll();
+    pcGroupRepository.deleteAll();
+  }
+
   private PC createPc(String mac) {
     PCGroup group = pcGroupRepository.save(new PCGroup("group-" + mac));
     PC pc = new PC("pc", "192.168.0.2", mac, "Debian", true, group);

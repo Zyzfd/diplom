@@ -129,7 +129,7 @@ public class CommandService {
         log.info("Applications payload parsed: pcId={}, programs={}", pcId, programs.size());
       }
     } catch (Exception e) {
-      log.warn("Failed to parse applications payload: pcId={}, responseLength={}",
+      log.warn("Failed to process applications payload: pcId={}, responseLength={}",
           pcId, responseBody.length(), e);
     }
   }

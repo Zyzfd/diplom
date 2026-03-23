@@ -19,6 +19,8 @@ import org.springframework.util.StringUtils;
 @Log4j2
 @RequiredArgsConstructor
 public class ProgramService {
+  private static final int PROGRAM_FIELD_MAX_LENGTH = 64;
+
   private final ProgramRepository programRepository;
   private final PCService pcService;
   private final ValidatorUtil validatorUtil;
@@ -77,9 +79,15 @@ public class ProgramService {
 
     List<Program> toSave = new ArrayList<>();
     for (ProgramUpsertDto dto : programs) {
-      String name = dto.getName().trim();
-      String version = dto.getVersion().trim();
-      String installSource = dto.getInstallSource().trim();
+      String name = normalizeProgramField(dto.getName());
+      String version = normalizeProgramField(dto.getVersion());
+      String installSource = normalizeProgramField(dto.getInstallSource());
+      if (!StringUtils.hasText(name) || !StringUtils.hasText(version)
+          || !StringUtils.hasText(installSource)) {
+        log.warn("Skipping invalid program entry for PC: pcId={}, name={}, version={}, source={}",
+            pcId, dto.getName(), dto.getVersion(), dto.getInstallSource());
+        continue;
+      }
       Program program = new Program(name, version, installSource, pc);
       validatorUtil.validate(program);
       toSave.add(program);
@@ -94,5 +102,16 @@ public class ProgramService {
   public List<Program> getProgramsForPc(Long pcId) {
     pcService.findById(pcId);
     return programRepository.findByPcId(pcId);
+  }
+
+  private String normalizeProgramField(String value) {
+    if (!StringUtils.hasText(value)) {
+      return null;
+    }
+    String normalized = value.trim();
+    if (normalized.length() > PROGRAM_FIELD_MAX_LENGTH) {
+      return normalized.substring(0, PROGRAM_FIELD_MAX_LENGTH);
+    }
+    return normalized;
   }
 }
