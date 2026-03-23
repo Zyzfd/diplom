@@ -1,33 +1,15 @@
 package com.lazydev.os.classes;
 
 import com.lazydev.os.OS;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 public class Windows implements OS {
   private String name = "Windows";
   private String poweroffCommand = "cmd.exe /c \"shutdown.exe\"";
   private String rebootCommand = "cmd.exe /c \"shutdown.exe /r /t 0 /f\"";
   private String updateCommand = buildWindowsUpdateCommand();
-  private String getApplicationsCommand = "cmd.exe /c \"powershell -NoProfile -Command \\\"$ErrorActionPreference='SilentlyContinue';"
-      + " $items = New-Object System.Collections.Generic.List[object]; function"
-      + " Add-Item([string]$n,[string]$v,[string]$s){ if([string]::IsNullOrWhiteSpace($n) -or"
-      + " [string]::IsNullOrWhiteSpace($v)){return};"
-      + " $items.Add([PSCustomObject]@{name=$n.Trim();version=$v.Trim();installSource=$s}) };"
-      + " $lines = winget list --source winget | Select-Object -Skip 2; foreach($line in"
-      + " $lines){ if([string]::IsNullOrWhiteSpace($line)){continue}; $parts = $line -split"
-      + " '\\\\s{2,}'; if($parts.Length -ge 3 -and $parts[0] -ne 'Name'){ Add-Item $parts[0]"
-      + " $parts[2] 'winget' } }; $lines = winget list --source msstore | Select-Object -Skip"
-      + " 2; foreach($line in $lines){ if([string]::IsNullOrWhiteSpace($line)){continue};"
-      + " $parts = $line -split '\\\\s{2,}'; if($parts.Length -ge 3 -and $parts[0] -ne 'Name'){"
-      + " Add-Item $parts[0] $parts[2] 'msstore' } }; Get-ItemProperty"
-      + " HKLM:\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\* |"
-      + " Where-Object { $_.DisplayName -and $_.DisplayVersion } | ForEach-Object { Add-Item"
-      + " $_.DisplayName $_.DisplayVersion 'manual' }; Get-ItemProperty"
-      + " HKLM:\\\\Software\\\\Wow6432Node\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\*"
-      + " | Where-Object { $_.DisplayName -and $_.DisplayVersion } | ForEach-Object { Add-Item"
-      + " $_.DisplayName $_.DisplayVersion 'manual' }; Get-ItemProperty"
-      + " HKCU:\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\* |"
-      + " Where-Object { $_.DisplayName -and $_.DisplayVersion } | ForEach-Object { Add-Item"
-      + " $_.DisplayName $_.DisplayVersion 'manual' }; $items | ConvertTo-Json -Compress\\\"\"";
+  private String getApplicationsCommand = buildWindowsApplicationsCommand();
 
   private static String buildWindowsUpdateCommand() {
     String script = """
@@ -97,6 +79,102 @@ public class Windows implements OS {
         .replaceAll("\\s{2,}", " ");
     return "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \""
         + compactScript + "\"";
+  }
+
+  private static String buildWindowsApplicationsCommand() {
+    String script = """
+        $ProgressPreference='SilentlyContinue';
+        $ErrorActionPreference='SilentlyContinue';
+        $items = New-Object System.Collections.Generic.List[object];
+        function Add-Item([string]$n,[string]$v,[string]$s) {
+          if ([string]::IsNullOrWhiteSpace($n) -or [string]::IsNullOrWhiteSpace($v)) {
+            return
+          }
+          $items.Add([PSCustomObject]@{
+            name = $n.Trim()
+            version = $v.Trim()
+            installSource = $s
+          })
+        }
+        function Resolve-WingetExecutable() {
+          $candidates = New-Object System.Collections.Generic.List[string]
+          $programFiles = [Environment]::GetEnvironmentVariable('ProgramFiles')
+          if ([string]::IsNullOrWhiteSpace($programFiles)) {
+            $programFiles = 'C:\\Program Files'
+          }
+          $windowsAppsDir = Join-Path $programFiles 'WindowsApps'
+          if (Test-Path -LiteralPath $windowsAppsDir) {
+            Get-ChildItem -Path (Join-Path $windowsAppsDir 'Microsoft.DesktopAppInstaller_*__8wekyb3d8bbwe\\winget.exe') -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending |
+              ForEach-Object { $candidates.Add($_.FullName) }
+          }
+          $wingetCommand = Get-Command winget.exe -ErrorAction SilentlyContinue
+          if ($wingetCommand -and $wingetCommand.Source) {
+            $candidates.Add($wingetCommand.Source)
+          }
+          $localAppData = [Environment]::GetEnvironmentVariable('LOCALAPPDATA')
+          if (-not [string]::IsNullOrWhiteSpace($localAppData)) {
+            $candidates.Add((Join-Path $localAppData 'Microsoft\\WindowsApps\\winget.exe'))
+          }
+          foreach ($candidate in $candidates) {
+            if (-not [string]::IsNullOrWhiteSpace($candidate) -and (Test-Path -LiteralPath $candidate)) {
+              return $candidate
+            }
+          }
+          return $null
+        }
+        function Add-WingetItems([string]$source, [string]$wingetExe) {
+          if ([string]::IsNullOrWhiteSpace($wingetExe)) {
+            return
+          }
+          try {
+            $lines = & $wingetExe list --source $source --accept-source-agreements 2>$null | Select-Object -Skip 2
+            foreach ($line in $lines) {
+              if ([string]::IsNullOrWhiteSpace($line)) {
+                continue
+              }
+              $parts = $line -split '\\s{2,}'
+              if ($parts.Length -ge 3 -and $parts[0] -ne 'Name') {
+                Add-Item $parts[0] $parts[2] $source
+              }
+            }
+          } catch {
+          }
+        }
+        $wingetExe = Resolve-WingetExecutable
+        Add-WingetItems 'winget' $wingetExe
+        Add-WingetItems 'msstore' $wingetExe
+        Get-ItemProperty HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* |
+          Where-Object { $_.DisplayName -and $_.DisplayVersion } |
+          ForEach-Object { Add-Item $_.DisplayName $_.DisplayVersion 'manual' }
+        Get-ItemProperty HKLM:\\Software\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* |
+          Where-Object { $_.DisplayName -and $_.DisplayVersion } |
+          ForEach-Object { Add-Item $_.DisplayName $_.DisplayVersion 'manual' }
+        Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* |
+          Where-Object { $_.DisplayName -and $_.DisplayVersion } |
+          ForEach-Object { Add-Item $_.DisplayName $_.DisplayVersion 'manual' }
+        if ($items.Count -eq 0) {
+          Write-Output '[]'
+          exit 0
+        }
+        $uniqueItems = New-Object System.Collections.Generic.List[object]
+        $items |
+          Sort-Object name, version, installSource -Unique |
+          ForEach-Object { $uniqueItems.Add($_) | Out-Null }
+        $uniqueItems.ToArray() | ConvertTo-Json -Compress
+        """;
+    return buildEncodedPowerShellCommand(script);
+  }
+
+  private static String buildEncodedPowerShellCommand(String script) {
+    String compactScript = script.strip()
+        .replace("\r", "")
+        .replace("\n", " ")
+        .replaceAll("\\s{2,}", " ");
+    String encoded = Base64.getEncoder()
+        .encodeToString(compactScript.getBytes(StandardCharsets.UTF_16LE));
+    return "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand "
+        + encoded;
   }
 
   @Override
