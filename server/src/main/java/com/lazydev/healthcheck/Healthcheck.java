@@ -1,6 +1,7 @@
 package com.lazydev.healthcheck;
 
 import com.lazydev.pc.model.PC;
+import com.lazydev.pc.service.PCClientRequestService;
 import com.lazydev.pc.service.PCService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 @Log4j2
 public class Healthcheck {
   private final PCService pcService;
+  private final PCClientRequestService pcClientRequestService;
 
   @Scheduled(fixedRate = 900000)
   public void doHealthchecks() {
@@ -20,7 +22,8 @@ public class Healthcheck {
 
     pcs.forEach(pc -> {
       HealthckeckRunnable healthckeckRunnable = new HealthckeckRunnable(pc,
-          pcService);
+          pcService,
+          pcClientRequestService);
       Thread thread = new Thread(healthckeckRunnable);
       log.debug("Send healthcheck for PC: {}", pc);
       thread.start();

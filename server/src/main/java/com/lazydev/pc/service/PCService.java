@@ -323,6 +323,22 @@ public class PCService {
   }
 
   @Transactional
+  public void updateClientPort(Long pcId, Integer clientPort) {
+    if (clientPort == null || clientPort < 1 || clientPort > 65535) {
+      return;
+    }
+    PC pc = findById(pcId);
+    if (java.util.Objects.equals(pc.getClientPort(), clientPort)) {
+      return;
+    }
+    pc.setClientPort(clientPort);
+    validatorUtil.validate(pc);
+    pcRepository.save(pc);
+    log.info("PC client port updated: id={}, name={}, ip={}, clientPort={}",
+        pc.getId(), pc.getName(), pc.getIp(), pc.getClientPort());
+  }
+
+  @Transactional
   public void unregister(Long pcId) {
     setPCAliveness(pcId, false);
     PC pc = findById(pcId);

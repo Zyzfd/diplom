@@ -7,6 +7,7 @@ import com.lazydev.os.OS;
 import com.lazydev.os.OSFactory;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.service.PCClientEndpointResolver;
+import com.lazydev.pc.service.PCClientRequestService;
 import com.lazydev.pc.service.PCService;
 import com.lazydev.program.model.ProgramUpsertDto;
 import com.lazydev.program.service.ProgramService;
@@ -14,25 +15,23 @@ import jakarta.transaction.Transactional;
 import java.net.URI;
 import java.util.List;
 import lombok.extern.log4j.Log4j2;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestTemplate;
 
 @Service
 @Log4j2
 public class CommandService {
 
   private final PCService pcService;
-  private final RestTemplate restTemplate;
+  private final PCClientRequestService pcClientRequestService;
   private final ProgramService programService;
   private final ObjectMapper objectMapper;
 
   public CommandService(PCService pcService,
-      RestTemplateBuilder restTemplateBuilder, ProgramService programService,
+      PCClientRequestService pcClientRequestService, ProgramService programService,
       ObjectMapper objectMapper) {
     this.pcService = pcService;
-    this.restTemplate = restTemplateBuilder.build();
+    this.pcClientRequestService = pcClientRequestService;
     this.programService = programService;
     this.objectMapper = objectMapper;
   }
@@ -42,8 +41,7 @@ public class CommandService {
   }
 
   private String sendCommnd(String command, PC pc, Long userId) {
-    return this.restTemplate.getForObject(buildCommandUri(pc, command, userId),
-        String.class);
+    return pcClientRequestService.executeCommand(pc, command, userId);
   }
 
   @Transactional
@@ -76,8 +74,7 @@ public class CommandService {
     }
     String result;
     try {
-      result = this.restTemplate.getForObject(buildCommandUri(pc, command, null),
-          String.class);
+      result = pcClientRequestService.executeCommand(pc, command, null);
     } catch (Exception e) {
       log.error("PC command failed: pcId={}, name={}, ip={}, command={}",
           pcId, pc.getName(), pc.getIp(), requestedCommand, e);

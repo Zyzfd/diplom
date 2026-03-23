@@ -10,6 +10,7 @@ public record ProvisioningJobSshUpdateInfo(
     ProvisioningTargetOs targetOs,
     ProvisioningJobStatus status,
     String pcName,
+    Integer machinePort,
     String serviceName,
     String clientInstallPath,
     String configPath,

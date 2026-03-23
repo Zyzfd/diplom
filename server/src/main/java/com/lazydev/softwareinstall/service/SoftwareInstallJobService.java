@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCGroup;
 import com.lazydev.pc.repository.PCGroupRepository;
-import com.lazydev.pc.service.PCClientEndpointResolver;
+import com.lazydev.pc.service.PCClientRequestService;
 import com.lazydev.pc.service.PCService;
 import com.lazydev.softwareinstall.model.SoftwareInstallJob;
 import com.lazydev.softwareinstall.model.SoftwareInstallJobCreateDto;
@@ -37,14 +37,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 
 @Service
 @Log4j2
@@ -56,7 +54,7 @@ public class SoftwareInstallJobService {
   private final SoftwarePackageService softwarePackageService;
   private final PCService pcService;
   private final PCGroupRepository pcGroupRepository;
-  private final RestTemplateBuilder restTemplateBuilder;
+  private final PCClientRequestService pcClientRequestService;
   private final ObjectMapper objectMapper;
   private final Executor executor;
   private final Set<Long> cancelledJobIds = ConcurrentHashMap.newKeySet();
@@ -67,7 +65,7 @@ public class SoftwareInstallJobService {
       SoftwarePackageService softwarePackageService,
       PCService pcService,
       PCGroupRepository pcGroupRepository,
-      RestTemplateBuilder restTemplateBuilder,
+      PCClientRequestService pcClientRequestService,
       ObjectMapper objectMapper,
       @Qualifier("provisioningExecutor") Executor executor) {
     this.softwareInstallJobRepository = softwareInstallJobRepository;
@@ -75,7 +73,7 @@ public class SoftwareInstallJobService {
     this.softwarePackageService = softwarePackageService;
     this.pcService = pcService;
     this.pcGroupRepository = pcGroupRepository;
-    this.restTemplateBuilder = restTemplateBuilder;
+    this.pcClientRequestService = pcClientRequestService;
     this.objectMapper = objectMapper;
     this.executor = executor;
   }
@@ -351,10 +349,8 @@ public class SoftwareInstallJobService {
   }
 
   private String executePcCommand(PC pc, String command) {
-    RestTemplate restTemplate = restTemplateBuilder.build();
     try {
-      String responseBody = restTemplate.getForObject(
-          PCClientEndpointResolver.buildCommandUri(pc, command, null), String.class);
+      String responseBody = pcClientRequestService.executeCommand(pc, command, null);
       return extractResultText(responseBody);
     } catch (RestClientException e) {
       throw new IllegalStateException("Failed to execute command on PC " + pc.getName()

@@ -20,12 +20,16 @@ public final class PCClientEndpointResolver {
   }
 
   public static URI buildCommandUri(PC pc, String command, Long userId) {
+    return buildCommandUri(pc, resolveClientPort(pc), command, userId);
+  }
+
+  public static URI buildCommandUri(PC pc, int port, String command, Long userId) {
     String encodedCommand = URLEncoder.encode(command, StandardCharsets.UTF_8)
         .replace("+", "%20");
     StringBuilder builder = new StringBuilder("http://")
         .append(pc.getIp())
         .append(":")
-        .append(resolveClientPort(pc))
+        .append(port)
         .append("/command?cmd=")
         .append(encodedCommand);
     if (userId != null) {
@@ -35,6 +39,10 @@ public final class PCClientEndpointResolver {
   }
 
   public static URI buildHealthUri(PC pc) {
-    return URI.create("http://" + pc.getIp() + ":" + resolveClientPort(pc) + "/health");
+    return buildHealthUri(pc, resolveClientPort(pc));
+  }
+
+  public static URI buildHealthUri(PC pc, int port) {
+    return URI.create("http://" + pc.getIp() + ":" + port + "/health");
   }
 }
