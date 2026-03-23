@@ -39,6 +39,7 @@ class WindowsOsTest {
     String script = new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_16LE);
 
     assertThat(script)
+        .contains("\n")
         .contains("Resolve-WingetExecutable")
         .contains("Get-Command winget.exe")
         .contains("Select-Object -Skip 2")

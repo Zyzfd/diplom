@@ -168,9 +168,7 @@ public class Windows implements OS {
 
   private static String buildEncodedPowerShellCommand(String script) {
     String compactScript = script.strip()
-        .replace("\r", "")
-        .replace("\n", " ")
-        .replaceAll("\\s{2,}", " ");
+        .replace("\r", "");
     String encoded = Base64.getEncoder()
         .encodeToString(compactScript.getBytes(StandardCharsets.UTF_16LE));
     return "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand "
