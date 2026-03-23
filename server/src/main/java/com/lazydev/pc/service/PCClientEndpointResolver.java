@@ -23,14 +23,19 @@ public final class PCClientEndpointResolver {
     return buildCommandUri(pc, resolveClientPort(pc), command, userId);
   }
 
+  public static URI buildCommandEndpointUri(PC pc) {
+    return buildCommandEndpointUri(pc, resolveClientPort(pc));
+  }
+
+  public static URI buildCommandEndpointUri(PC pc, int port) {
+    return URI.create("http://" + pc.getIp() + ":" + port + "/command");
+  }
+
   public static URI buildCommandUri(PC pc, int port, String command, Long userId) {
     String encodedCommand = URLEncoder.encode(command, StandardCharsets.UTF_8)
         .replace("+", "%20");
-    StringBuilder builder = new StringBuilder("http://")
-        .append(pc.getIp())
-        .append(":")
-        .append(port)
-        .append("/command?cmd=")
+    StringBuilder builder = new StringBuilder(buildCommandEndpointUri(pc, port).toString())
+        .append("?cmd=")
         .append(encodedCommand);
     if (userId != null) {
       builder.append("&user=").append(userId);

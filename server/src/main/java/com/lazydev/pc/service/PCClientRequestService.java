@@ -1,6 +1,7 @@
 package com.lazydev.pc.service;
 
 import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCClientCommandRequest;
 import com.lazydev.pc.model.PCRegisterDto;
 import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.repository.ProvisioningJobRepository;
@@ -12,10 +13,12 @@ import java.util.Set;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.http.HttpStatus;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
@@ -23,15 +26,15 @@ import org.springframework.web.client.RestTemplate;
 @RequiredArgsConstructor
 @Log4j2
 public class PCClientRequestService {
+  private static final int LEGACY_GET_COMMAND_URI_LIMIT = 7900;
+
   private final RestTemplateBuilder restTemplateBuilder;
   private final ProvisioningJobRepository provisioningJobRepository;
   private final PCService pcService;
 
   public String executeCommand(PC pc, String command, Long userId) {
     return executeWithFallback(pc,
-        port -> restTemplate -> restTemplate.getForObject(
-            PCClientEndpointResolver.buildCommandUri(pc, port, command, userId),
-            String.class));
+        port -> restTemplate -> executeCommand(restTemplate, pc, port, command, userId));
   }
 
   public ResponseEntity<PCRegisterDto> fetchHealth(PC pc) {
@@ -56,6 +59,29 @@ public class PCClientRequestService {
 
   protected RestTemplate createRestTemplate() {
     return restTemplateBuilder.build();
+  }
+
+  protected String executeCommand(RestTemplate restTemplate, PC pc, int port, String command,
+      Long userId) {
+    URI commandEndpoint = PCClientEndpointResolver.buildCommandEndpointUri(pc, port);
+    try {
+      return restTemplate.postForObject(commandEndpoint,
+          new PCClientCommandRequest(command, userId), String.class);
+    } catch (HttpClientErrorException e) {
+      if (supportsLegacyGetFallback(e)) {
+        URI legacyUri = PCClientEndpointResolver.buildCommandUri(pc, port, command, userId);
+        if (legacyUri.toString().length() > LEGACY_GET_COMMAND_URI_LIMIT) {
+          throw new IllegalStateException(
+              "ClientMachine on PC " + pc.getId()
+                  + " does not support POST /command and the legacy GET command is too long. "
+                  + "Update ClientMachine on the target PC.");
+        }
+        log.info("Falling back to legacy GET /command: pcId={}, name={}, ip={}, port={}",
+            pc.getId(), pc.getName(), pc.getIp(), port);
+        return restTemplate.getForObject(legacyUri, String.class);
+      }
+      throw e;
+    }
   }
 
   private <T> T executeWithFallback(PC pc, Function<Integer, ClientCall<T>> callFactory) {
@@ -120,6 +146,11 @@ public class PCClientRequestService {
       return;
     }
     ports.add(port);
+  }
+
+  private boolean supportsLegacyGetFallback(HttpClientErrorException exception) {
+    HttpStatus statusCode = HttpStatus.resolve(exception.getStatusCode().value());
+    return statusCode == HttpStatus.METHOD_NOT_ALLOWED || statusCode == HttpStatus.NOT_FOUND;
   }
 
   @FunctionalInterface

@@ -88,11 +88,28 @@ class RestApi(AbstractBackConnection):
             return
         self._loop.call_soon_threadsafe(self._shutdown_event.set)
 
+    async def _read_command_request(self, request):
+        cmd = None
+        user = None
+        if request.method == "POST":
+            try:
+                payload = await request.json()
+            except Exception:
+                payload = {}
+            cmd = payload.get("cmd")
+            user = payload.get("user")
+        else:
+            cmd = request.rel_url.query.get("cmd")
+            user = request.rel_url.query.get("user")
+        if not cmd:
+            raise web.HTTPBadRequest(text="Missing cmd")
+        return cmd, user
+
     async def execute(self, request):
-        cmd = request.rel_url.query["cmd"]
-        user = request.rel_url.query.get("user")
+        cmd, user = await self._read_command_request(request)
         logging.info(
-            "Command request received: cmdLength=%s, user=%s",
+            "Command request received: method=%s, cmdLength=%s, user=%s",
+            request.method,
             len(cmd) if cmd else 0,
             user,
         )
@@ -218,6 +235,7 @@ class RestApi(AbstractBackConnection):
     async def start(self):
         app = web.Application()
         app.add_routes([web.get("/command", self.execute)])
+        app.add_routes([web.post("/command", self.execute)])
         app.add_routes([web.get("/health", self.health_check)])
         runner = web.AppRunner(app)
         await runner.setup()

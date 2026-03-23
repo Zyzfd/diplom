@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
 class PCClientRequestServiceTest {
@@ -54,12 +56,17 @@ class PCClientRequestServiceTest {
           protected RestTemplate createRestTemplate() {
             return new RestTemplate() {
               @Override
-              public <T> T getForObject(URI url, Class<T> responseType) {
+              public <T> T postForObject(URI url, Object request, Class<T> responseType) {
                 if (url.toString().contains(":9876/")) {
                   throw new ResourceAccessException("Connection refused");
                 }
-                assertThat(url.toString()).contains(":12345/command?cmd=");
+                assertThat(url.toString()).isEqualTo("http://192.168.0.114:12345/command");
                 return responseType.cast("{\"result\":\"ok\"}");
+              }
+
+              @Override
+              public <T> T getForObject(URI url, Class<T> responseType) {
+                throw new AssertionError("Legacy GET fallback should not be used");
               }
             };
           }
@@ -70,6 +77,69 @@ class PCClientRequestServiceTest {
     assertThat(response).isEqualTo("{\"result\":\"ok\"}");
     assertThat(pc.getClientPort()).isEqualTo(12345);
     assertThat(rememberedPort.get()).isEqualTo(12345);
+  }
+
+  @Test
+  void executeCommandFallsBackToLegacyGetForOlderClientWhenCommandIsShort() {
+    PC pc = new PC(1L, "Windows Server 2025", "192.168.0.114", "AA:BB:CC:DD:EE:FF",
+        "Windows", true, null, false, new PCGroup());
+    pc.setClientPort(9876);
+
+    PCClientRequestService service = new PCClientRequestService(
+        new RestTemplateBuilder(),
+        stubProvisioningJobRepository(Collections.emptyList(), Collections.emptyList()),
+        new PCService(null, null, null, null, null, null, null, null)) {
+          @Override
+          protected RestTemplate createRestTemplate() {
+            return new RestTemplate() {
+              @Override
+              public <T> T postForObject(URI url, Object request, Class<T> responseType) {
+                throw HttpClientErrorException.create(HttpStatusCode.valueOf(405),
+                    "Method Not Allowed", null, null, null);
+              }
+
+              @Override
+              public <T> T getForObject(URI url, Class<T> responseType) {
+                assertThat(url.toString()).contains(":9876/command?cmd=update");
+                return responseType.cast("{\"result\":\"ok\"}");
+              }
+            };
+          }
+        };
+
+    String response = service.executeCommand(pc, "update", null);
+
+    assertThat(response).isEqualTo("{\"result\":\"ok\"}");
+  }
+
+  @Test
+  void executeCommandRejectsTooLongLegacyGetFallback() {
+    PC pc = new PC(1L, "Windows Server 2025", "192.168.0.114", "AA:BB:CC:DD:EE:FF",
+        "Windows", true, null, false, new PCGroup());
+    pc.setClientPort(9876);
+    String longCommand = "powershell " + "A".repeat(9000);
+
+    PCClientRequestService service = new PCClientRequestService(
+        new RestTemplateBuilder(),
+        stubProvisioningJobRepository(Collections.emptyList(), Collections.emptyList()),
+        new PCService(null, null, null, null, null, null, null, null)) {
+          @Override
+          protected RestTemplate createRestTemplate() {
+            return new RestTemplate() {
+              @Override
+              public <T> T postForObject(URI url, Object request, Class<T> responseType) {
+                throw HttpClientErrorException.create(HttpStatusCode.valueOf(405),
+                    "Method Not Allowed", null, null, null);
+              }
+            };
+          }
+        };
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> service.executeCommand(pc, longCommand, null))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("does not support POST /command")
+        .hasMessageContaining("Update ClientMachine");
   }
 
   private ProvisioningJobRepository stubProvisioningJobRepository(
