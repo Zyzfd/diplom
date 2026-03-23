@@ -10,19 +10,50 @@ import subprocess
 from AbstractPc import AbstractPc
 
 class WinPc(AbstractPc):
+    def _should_run_without_shell(self, cmd, going):
+        if going or not cmd:
+            return False
+        normalized = cmd.lstrip().lower()
+        return normalized.startswith("powershell.exe ") or normalized.startswith("powershell ")
+
     def run_command(self, cmd, context="C:\\", going=False):
         if going:
             cmd += f" & {self._goingCommand}"
-        logging.debug("Windows run_command: context=%s, going=%s, command=%s", context, going, cmd)
-        result = subprocess.run(
+        use_shell = not self._should_run_without_shell(cmd, going)
+        logging.debug(
+            "Windows run_command: context=%s, going=%s, shell=%s, command=%s",
+            context,
+            going,
+            use_shell,
             cmd,
-            shell=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=context,
-            text=True,
-            encoding=self._codec,
         )
+        try:
+            result = subprocess.run(
+                cmd,
+                shell=use_shell,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                cwd=context,
+                text=True,
+                encoding=self._codec,
+            )
+        except OSError:
+            if not use_shell:
+                logging.exception(
+                    "Direct Windows command execution failed, retrying through shell: command=%s",
+                    cmd,
+                )
+                result = subprocess.run(
+                    cmd,
+                    shell=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    cwd=context,
+                    text=True,
+                    encoding=self._codec,
+                )
+            else:
+                raise
         return result.stderr + result.stdout
 
     def run_powershell(self, script):
