@@ -136,18 +136,42 @@ public class CommandService {
 
   private List<ProgramUpsertDto> parseProgramsJson(String resultText)
       throws Exception {
+    String normalized = StringUtils.hasText(resultText) ? resultText.trim() : resultText;
     try {
-      return objectMapper.readValue(resultText,
+      return objectMapper.readValue(normalized,
           new TypeReference<List<ProgramUpsertDto>>() {
           });
     } catch (Exception primary) {
-      int start = resultText.indexOf('[');
-      int end = resultText.lastIndexOf(']');
+      try {
+        JsonNode parsed = objectMapper.readTree(normalized);
+        if (parsed != null) {
+          if (parsed.isArray()) {
+            return objectMapper.convertValue(parsed,
+                new TypeReference<List<ProgramUpsertDto>>() {
+                });
+          }
+          if (parsed.isTextual()) {
+            String nested = parsed.asText();
+            if (StringUtils.hasText(nested)) {
+              return parseProgramsJson(nested);
+            }
+          }
+        }
+      } catch (Exception ignored) {
+        // fall through to raw slice extraction
+      }
+      int start = normalized.indexOf('[');
+      int end = normalized.lastIndexOf(']');
       if (start >= 0 && end > start) {
-        String slice = resultText.substring(start, end + 1);
-        return objectMapper.readValue(slice,
-            new TypeReference<List<ProgramUpsertDto>>() {
-            });
+        String slice = normalized.substring(start, end + 1);
+        return parseProgramsJson(slice);
+      }
+      if (normalized != null && normalized.length() >= 2
+          && normalized.startsWith("\"") && normalized.endsWith("\"")) {
+        String unwrapped = objectMapper.readValue(normalized, String.class);
+        if (StringUtils.hasText(unwrapped)) {
+          return parseProgramsJson(unwrapped);
+        }
       }
       throw primary;
     }

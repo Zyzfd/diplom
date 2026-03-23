@@ -378,12 +378,31 @@ const loadRemoteSettings = async () => {
 };
 
 const loadPrograms = async () => {
-  programsLoading.value = true;
   try {
     programs.value = await fetchPrograms(pcId());
     programsLoaded.value = true;
   } catch (e) {
     error.value = e.message || 'Не удалось загрузить ПО';
+    programsLoaded.value = true;
+  } finally {
+    programsLoading.value = false;
+  }
+};
+
+const requestPrograms = async () => {
+  programsLoading.value = true;
+  error.value = '';
+  try {
+    const raw = await runCommand('getApplications', pcId());
+    await loadPrograms();
+    showPrograms.value = true;
+    if (programs.value.length) {
+      commandResult.value = `Список ПО обновлен. Найдено программ: ${programs.value.length}`;
+    } else {
+      commandResult.value = formatResult(raw);
+    }
+  } catch (e) {
+    error.value = e.message || 'Не удалось запросить ПО';
     programsLoaded.value = true;
   } finally {
     programsLoading.value = false;
@@ -483,8 +502,7 @@ const togglePrograms = async () => {
     showPrograms.value = false;
     return;
   }
-  await loadPrograms();
-  showPrograms.value = true;
+  await requestPrograms();
 };
 
 const wake = async () => {
