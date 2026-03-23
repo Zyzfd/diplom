@@ -136,12 +136,18 @@ public class CommandService {
 
   private List<ProgramUpsertDto> parseProgramsJson(String resultText)
       throws Exception {
-    String normalized = StringUtils.hasText(resultText) ? resultText.trim() : resultText;
-    try {
-      return objectMapper.readValue(normalized,
-          new TypeReference<List<ProgramUpsertDto>>() {
-          });
-    } catch (Exception primary) {
+    String candidate = resultText;
+    Exception lastException = null;
+    for (int attempt = 0; attempt < 8; attempt++) {
+      String normalized = StringUtils.hasText(candidate) ? candidate.trim() : candidate;
+      try {
+        return objectMapper.readValue(normalized,
+            new TypeReference<List<ProgramUpsertDto>>() {
+            });
+      } catch (Exception primary) {
+        lastException = primary;
+      }
+
       try {
         JsonNode parsed = objectMapper.readTree(normalized);
         if (parsed != null) {
@@ -152,8 +158,9 @@ public class CommandService {
           }
           if (parsed.isTextual()) {
             String nested = parsed.asText();
-            if (StringUtils.hasText(nested)) {
-              return parseProgramsJson(nested);
+            if (StringUtils.hasText(nested) && !normalized.equals(nested.trim())) {
+              candidate = nested;
+              continue;
             }
           }
         }
@@ -164,16 +171,22 @@ public class CommandService {
       int end = normalized.lastIndexOf(']');
       if (start >= 0 && end > start) {
         String slice = normalized.substring(start, end + 1);
-        return parseProgramsJson(slice);
+        if (!normalized.equals(slice)) {
+          candidate = slice;
+          continue;
+        }
       }
       if (normalized != null && normalized.length() >= 2
           && normalized.startsWith("\"") && normalized.endsWith("\"")) {
         String unwrapped = objectMapper.readValue(normalized, String.class);
-        if (StringUtils.hasText(unwrapped)) {
-          return parseProgramsJson(unwrapped);
+        if (StringUtils.hasText(unwrapped) && !normalized.equals(unwrapped.trim())) {
+          candidate = unwrapped;
+          continue;
         }
       }
-      throw primary;
+      throw lastException;
     }
+    throw lastException == null ? new IllegalArgumentException("Programs payload is empty")
+        : lastException;
   }
 }

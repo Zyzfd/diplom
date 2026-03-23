@@ -1,6 +1,7 @@
 package com.lazydev.command.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazydev.program.model.ProgramUpsertDto;
@@ -45,5 +46,15 @@ class CommandServiceProgramParseTest {
             ProgramUpsertDto::getInstallSource)
         .containsExactly(
             org.assertj.core.groups.Tuple.tuple("Google Chrome", "134.0.0.0", "manual"));
+  }
+
+  @Test
+  void parseProgramsJsonDoesNotRecurseForeverOnInvalidBracketWrappedPayload() {
+    String payload = "[Select-Object is not recognized]";
+
+    assertThatThrownBy(
+        () -> ReflectionTestUtils.invokeMethod(commandService, "parseProgramsJson", payload))
+        .isNotInstanceOf(StackOverflowError.class)
+        .hasStackTraceContaining("Unrecognized token 'Select'");
   }
 }
