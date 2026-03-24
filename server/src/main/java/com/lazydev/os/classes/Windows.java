@@ -11,6 +11,7 @@ public class Windows implements OS {
   private String updateCommand = buildWindowsUpdateCommand();
   private String getApplicationsCommand = buildWindowsApplicationsCommand();
   private String autoConfigureRdpCommand = buildWindowsRdpSetupCommand();
+  private String autoConfigureWakeOnLanCommand = buildWindowsWakeOnLanSetupCommand();
 
   private static String buildWindowsUpdateCommand() {
     String script = """
@@ -198,6 +199,59 @@ public class Windows implements OS {
     return buildEncodedPowerShellCommand(script);
   }
 
+  private static String buildWindowsWakeOnLanSetupCommand() {
+    String script = """
+        $ProgressPreference='SilentlyContinue';
+        $ErrorActionPreference='Continue';
+        Write-Output 'Starting automatic Wake-on-LAN setup';
+        try {
+          Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power' -Name 'HiberbootEnabled' -Type DWord -Value 0;
+          Write-Output 'Disabled Fast Startup';
+        } catch {
+          Write-Output ('Failed to disable Fast Startup: ' + $_.Exception.Message);
+        }
+        $adapters = Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Disabled' };
+        if (-not $adapters) {
+          Write-Output 'No enabled physical adapters found';
+          exit 0;
+        }
+        foreach ($adapter in $adapters) {
+          $name = $adapter.Name;
+          Write-Output ('Configuring adapter: ' + $name);
+          try {
+            Set-NetAdapterPowerManagement -Name $name -WakeOnMagicPacket Enabled -WakeOnPattern Enabled -NoRestart -ErrorAction Stop;
+            Write-Output ('Enabled WakeOnMagicPacket/WakeOnPattern: ' + $name);
+          } catch {
+            Write-Output ('Set-NetAdapterPowerManagement failed for ' + $name + ': ' + $_.Exception.Message);
+          }
+          foreach ($property in @(
+            @{ Name = 'Wake on Magic Packet'; Value = 'Enabled' },
+            @{ Name = 'Shutdown Wake-On-Lan'; Value = 'Enabled' },
+            @{ Name = 'Wake on pattern match'; Value = 'Enabled' }
+          )) {
+            try {
+              $advanced = Get-NetAdapterAdvancedProperty -Name $name -ErrorAction SilentlyContinue |
+                Where-Object { $_.DisplayName -eq $property.Name } |
+                Select-Object -First 1;
+              if ($advanced) {
+                Set-NetAdapterAdvancedProperty -Name $name -DisplayName $advanced.DisplayName -DisplayValue $property.Value -NoRestart -ErrorAction Stop;
+                Write-Output ('Set advanced property ' + $advanced.DisplayName + ' = ' + $property.Value);
+              }
+            } catch {
+              Write-Output ('Advanced property setup failed for ' + $name + ' / ' + $property.Name + ': ' + $_.Exception.Message);
+            }
+          }
+          try {
+            Get-NetAdapterPowerManagement -Name $name -ErrorAction Stop | Format-List | Out-String | Write-Output;
+          } catch {
+            Write-Output ('Get-NetAdapterPowerManagement failed for ' + $name + ': ' + $_.Exception.Message);
+          }
+        }
+        Write-Output 'Automatic Wake-on-LAN setup finished. Wake from full power-off still depends on BIOS/UEFI and NIC support.';
+        """;
+    return buildEncodedPowerShellCommand(script);
+  }
+
   private static String buildEncodedPowerShellCommand(String script) {
     String compactScript = script.strip()
         .replace("\r", "");
@@ -235,5 +289,10 @@ public class Windows implements OS {
   @Override
   public String autoConfigureRdpCommand() {
     return autoConfigureRdpCommand;
+  }
+
+  @Override
+  public String autoConfigureWakeOnLanCommand() {
+    return autoConfigureWakeOnLanCommand;
   }
 }

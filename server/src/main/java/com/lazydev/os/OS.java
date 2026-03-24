@@ -18,4 +18,8 @@ public interface OS {
   default String autoConfigureVncCommand(String password) {
     throw new UnsupportedOperationException("VNC auto setup is not supported for " + name());
   }
+
+  default String autoConfigureWakeOnLanCommand() {
+    throw new UnsupportedOperationException("Wake-on-LAN auto setup is not supported for " + name());
+  }
 }

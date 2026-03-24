@@ -2,8 +2,10 @@ package com.lazydev.pc.controller;
 
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCUpdateDto;
+import com.lazydev.pc.model.PCWolAutoSetupResultDto;
 import com.lazydev.pc.model.PCWolDto;
 import com.lazydev.pc.service.PCService;
+import com.lazydev.pc.service.WakeOnLanAutoSetupService;
 import com.lazydev.pc.service.WakeOnLanService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PCWakeController {
   private final PCService pcService;
   private final WakeOnLanService wakeOnLanService;
+  private final WakeOnLanAutoSetupService wakeOnLanAutoSetupService;
 
   @PostMapping("/{pcId}/wake")
   public void wake(@PathVariable Long pcId) {
@@ -36,6 +39,13 @@ public class PCWakeController {
   public PC updateWol(@PathVariable Long pcId, @RequestBody @Valid PCWolDto dto) {
     log.debug("Update WOL settings for PC: {}", pcId);
     return pcService.updateWolSettings(pcId, dto.getBroadcastIp(), dto.getWolPort());
+  }
+
+  @PostMapping("/{pcId}/wol/auto-setup")
+  public PCWolAutoSetupResultDto autoSetupWol(@PathVariable Long pcId,
+      @RequestBody @Valid PCWolDto dto) {
+    log.debug("Automatic WOL setup requested for PC: {}", pcId);
+    return wakeOnLanAutoSetupService.autoConfigure(pcId, dto);
   }
 
   @PutMapping("/{pcId}")

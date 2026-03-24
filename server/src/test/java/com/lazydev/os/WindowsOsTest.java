@@ -54,4 +54,26 @@ class WindowsOsTest {
         .contains("ConvertTo-Json -Compress")
         .contains("Write-Output '[]'");
   }
+
+  @Test
+  void wakeOnLanSetupUsesEncodedPowershellAndAdapterPowerCommands() {
+    Windows windows = new Windows();
+
+    String command = windows.autoConfigureWakeOnLanCommand();
+
+    assertThat(command)
+        .contains("powershell.exe")
+        .contains("-EncodedCommand")
+        .doesNotContain("cmd.exe /c");
+
+    String encoded = command.substring(command.indexOf("-EncodedCommand") + "-EncodedCommand".length())
+        .trim();
+    String script = new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_16LE);
+
+    assertThat(script)
+        .contains("Set-NetAdapterPowerManagement")
+        .contains("WakeOnMagicPacket")
+        .contains("Get-NetAdapter -Physical")
+        .contains("Disabled Fast Startup");
+  }
 }

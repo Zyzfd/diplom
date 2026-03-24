@@ -42,6 +42,11 @@ public class ArchLinux implements OS {
     return buildX11VncSetupCommand("pacman -Sy --noconfirm x11vnc", password);
   }
 
+  @Override
+  public String autoConfigureWakeOnLanCommand() {
+    return buildWakeOnLanSetupCommand("pacman -Sy --noconfirm ethtool");
+  }
+
   private String buildX11VncSetupCommand(String installCommand, String password) {
     return """
         set -eu
@@ -69,6 +74,42 @@ public class ArchLinux implements OS {
         printf 'Automatic x11vnc setup finished on port 5900\\n'
         systemctl --no-pager --full status x11vnc.service || true
         """.formatted(installCommand, shellQuote(password));
+  }
+
+  private String buildWakeOnLanSetupCommand(String installCommand) {
+    return """
+        set -eu
+        %s
+        IFACE="$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}')"
+        if [ -z "$IFACE" ]; then
+          IFACE="$(ip -o link show | awk -F': ' '$2 != "lo" {print $2; exit}')"
+        fi
+        if [ -z "$IFACE" ]; then
+          echo 'No suitable network interface found for Wake-on-LAN setup'
+          exit 1
+        fi
+        ETHTOOL_BIN="$(command -v ethtool)"
+        cat >/etc/systemd/system/wol-setup.service <<EOF
+        [Unit]
+        Description=Auto-configured Wake-on-LAN for $IFACE
+        After=network-online.target
+        Wants=network-online.target
+
+        [Service]
+        Type=oneshot
+        ExecStart=$ETHTOOL_BIN -s $IFACE wol g
+        RemainAfterExit=yes
+
+        [Install]
+        WantedBy=multi-user.target
+        EOF
+        "$ETHTOOL_BIN" -s "$IFACE" wol g
+        systemctl daemon-reload
+        systemctl enable --now wol-setup.service
+        printf 'Automatic Wake-on-LAN setup finished on interface %%s\\n' "$IFACE"
+        "$ETHTOOL_BIN" "$IFACE" | grep -i 'Wake-on' || true
+        printf 'Wake from full power-off still depends on BIOS/UEFI and NIC support.\\n'
+        """.formatted(installCommand);
   }
 
   private String shellQuote(String value) {

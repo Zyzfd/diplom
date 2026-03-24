@@ -47,8 +47,21 @@
 
         <section class="action-cluster">
           <div class="cluster-label">Питание</div>
+          <div class="cluster-hint">
+            Magic packet сейчас отправляется на <strong>{{ wolTargetLabel }}</strong>.
+            Автонастройка включает Wake-on-LAN на самом ПК и сохраняет эти параметры для веб-интерфейса.
+            Для пробуждения после полного отключения также нужна поддержка BIOS/UEFI и сетевой карты.
+          </div>
           <div class="actions">
             <button class="btn secondary" @click="wake">Включить (WOL)</button>
+            <button
+              v-if="supportsAutoWakeSetup"
+              class="btn secondary"
+              :disabled="!pc?.alive || wolSetupLoading"
+              @click="autoConfigureWakeOnLan"
+            >
+              {{ wolSetupLoading ? 'Настраиваю WOL...' : 'Автонастроить WOL' }}
+            </button>
             <button class="btn secondary" @click="sendCommand('reboot')">Перезагрузить</button>
             <button class="btn destructive" @click="sendCommand('poweroff')">Выключить</button>
           </div>
@@ -278,6 +291,7 @@ import { useRoute, useRouter } from 'vue-router';
 import StatusPill from '@/components/StatusPill.vue';
 import {
   autoConfigureRemoteDesktop,
+  autoConfigureWakeOnLan as autoConfigureWakeOnLanRequest,
   deletePc,
   fetchGroups,
   fetchClientUpdateStatus,
@@ -311,6 +325,7 @@ const metadataSaving = ref(false);
 const remoteSettings = ref(null);
 const remoteSaving = ref(false);
 const remoteSetupLoading = ref(false);
+const wolSetupLoading = ref(false);
 const clientUpdateStatus = ref(null);
 const clientUpdateLoading = ref(false);
 const clientUpdateMessage = ref('');
@@ -376,6 +391,11 @@ const autoSetupProtocol = computed(() => {
   const os = (pc.value?.os || '').toLowerCase();
   return os.includes('windows') ? 'RDP' : 'VNC';
 });
+const supportsAutoWakeSetup = computed(() => {
+  const os = (pc.value?.os || '').toLowerCase();
+  return os.includes('windows') || os.includes('debian') || os.includes('arch') || os.includes('calculate');
+});
+const wolTargetLabel = computed(() => `${pc.value?.broadcastIp || '255.255.255.255'}:${pc.value?.wolPort || 9}`);
 const supportsAutoRemoteSetup = computed(() => {
   const os = (pc.value?.os || '').toLowerCase();
   return os.includes('windows') || os.includes('debian') || os.includes('arch') || os.includes('calculate');
@@ -694,6 +714,26 @@ const wake = async () => {
     commandResult.value = 'WOL пакет отправлен.';
   } catch (e) {
     error.value = e.message || 'Не удалось отправить WOL';
+  }
+};
+
+const autoConfigureWakeOnLan = async () => {
+  if (!supportsAutoWakeSetup.value || wolSetupLoading.value) return;
+  error.value = '';
+  wolSetupLoading.value = true;
+  try {
+    const result = await autoConfigureWakeOnLanRequest(pcId(), {
+      broadcastIp: pc.value?.broadcastIp || null,
+      wolPort: pc.value?.wolPort || null
+    });
+    await loadPc();
+    commandResult.value = result.commandResult
+      ? `${result.message}\n\n${result.commandResult}`
+      : result.message;
+  } catch (e) {
+    error.value = e.message || 'Не удалось выполнить автоматическую настройку Wake-on-LAN';
+  } finally {
+    wolSetupLoading.value = false;
   }
 };
 
