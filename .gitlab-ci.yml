@@ -8,6 +8,7 @@ stages:
   - buildImages
   - buildReleaseImages
   - buildRelease
+  - security
   - release
   - deploy
 
@@ -24,7 +25,7 @@ container_scanning:
 
 container_scanning_machine:
   extends: container_scanning
-  stage: buildImages
+  stage: security
   rules:
     - if: $CI_COMMIT_TAG
       when: never
@@ -53,7 +54,7 @@ container_scanning_machine:
 
 container_scanning_server:
   extends: container_scanning
-  stage: buildImages
+  stage: security
   rules:
     - if: $CI_COMMIT_TAG
       when: never
@@ -82,7 +83,7 @@ container_scanning_server:
 
 container_scanning_frontend:
   extends: container_scanning
-  stage: buildImages
+  stage: security
   rules:
     - if: $CI_COMMIT_TAG
       when: never
@@ -111,7 +112,7 @@ container_scanning_frontend:
 
 container_scanning_wol_relay:
   extends: container_scanning
-  stage: buildImages
+  stage: security
   rules:
     - if: $CI_COMMIT_TAG
       when: never
@@ -125,6 +126,7 @@ container_scanning_wol_relay:
   variables:
     CS_IMAGE: '$CI_REGISTRY_IMAGE:wol-relay-latest'
     CS_REPORT_NAME: 'wol-relay'
+    CS_DOCKERFILE_PATH: 'wol-relay/Dockerfile'
   after_script:
     - |
       if [ -f gl-container-scanning-report.json ]; then
@@ -138,7 +140,7 @@ container_scanning_wol_relay:
       - gl-container-scanning-report-wol-relay.json
 
 security_report:
-  stage: release
+  stage: security
   image: harbor.zyzf.space/dockerhub/library/python:3.12-alpine
   needs:
     - job: semgrep-sast
@@ -297,7 +299,7 @@ security_report:
     - when: on_success
 
 pages:
-  stage: release
+  stage: security
   needs:
     - job: security_report
       artifacts: true
