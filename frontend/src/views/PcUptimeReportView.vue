@@ -12,30 +12,22 @@
 
     <div class="field datetime-field">
       <label for="dateFrom">С</label>
-      <div class="datetime-shell">
-        <svg class="datetime-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M8.25 3.75v3" />
-          <path d="M15.75 3.75v3" />
-          <path d="M3.75 9.75h16.5" />
-          <path d="M5.25 6.75h13.5A1.5 1.5 0 0 1 20.25 8.25v10.5a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5V8.25a1.5 1.5 0 0 1 1.5-1.5Z" />
-          <path d="M12 13.5v3l2.25 1.5" />
-        </svg>
-        <input id="dateFrom" v-model="dateFrom" type="datetime-local" :disabled="reportLoading" />
-      </div>
+      <DateTimePicker
+        input-id="dateFrom"
+        v-model="dateFrom"
+        :disabled="reportLoading"
+        align="start"
+      />
     </div>
 
     <div class="field datetime-field">
       <label for="dateTo">По</label>
-      <div class="datetime-shell">
-        <svg class="datetime-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M8.25 3.75v3" />
-          <path d="M15.75 3.75v3" />
-          <path d="M3.75 9.75h16.5" />
-          <path d="M5.25 6.75h13.5A1.5 1.5 0 0 1 20.25 8.25v10.5a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5V8.25a1.5 1.5 0 0 1 1.5-1.5Z" />
-          <path d="M12 13.5v3l2.25 1.5" />
-        </svg>
-        <input id="dateTo" v-model="dateTo" type="datetime-local" :disabled="reportLoading" />
-      </div>
+      <DateTimePicker
+        input-id="dateTo"
+        v-model="dateTo"
+        :disabled="reportLoading"
+        align="end"
+      />
     </div>
 
     <div class="actions">
@@ -47,6 +39,9 @@
         {{ reportLoading ? 'Собираю отчет...' : 'Построить отчет' }}
       </button>
       <button class="btn secondary" :disabled="!report" @click="reset">Сбросить</button>
+      <button class="btn secondary" :disabled="!report || exportLoading" @click="exportReport">
+        {{ exportLoading ? 'Готовлю XLSX...' : 'Экспорт в XLSX' }}
+      </button>
     </div>
   </div>
 
@@ -137,14 +132,16 @@
 
 <script setup>
 import { onMounted, ref } from 'vue';
+import DateTimePicker from '@/components/DateTimePicker.vue';
 import { fetchGroups } from '@/api/pcs';
-import { fetchPcUptimeReport } from '@/api/reports';
+import { downloadPcUptimeReportXlsx, fetchPcUptimeReport } from '@/api/reports';
 
 const groups = ref([]);
 const selectedGroupId = ref(null);
 const report = ref(null);
 const groupsLoading = ref(false);
 const reportLoading = ref(false);
+const exportLoading = ref(false);
 const error = ref('');
 
 const now = new Date();
@@ -191,6 +188,19 @@ const reset = () => {
   error.value = '';
 };
 
+const exportReport = async () => {
+  if (!report.value || exportLoading.value) return;
+  exportLoading.value = true;
+  error.value = '';
+  try {
+    await downloadPcUptimeReportXlsx(selectedGroupId.value, dateFrom.value, dateTo.value);
+  } catch (e) {
+    error.value = e.message || 'Не удалось выгрузить отчет в XLSX';
+  } finally {
+    exportLoading.value = false;
+  }
+};
+
 const formatDateTime = (value) => {
   if (!value) return '—';
   const date = new Date(value);
@@ -235,48 +245,7 @@ onMounted(loadGroups);
 
 .datetime-field {
   min-width: 220px;
-}
-
-.datetime-shell {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.datetime-shell input {
-  padding-left: 44px;
-  padding-right: 16px;
-  min-height: 48px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.025));
-  border-color: rgba(123, 215, 255, 0.18);
-  font-variant-numeric: tabular-nums;
-}
-
-.datetime-shell:focus-within input {
-  border-color: rgba(92, 240, 199, 0.42);
-  box-shadow: 0 0 0 4px rgba(92, 240, 199, 0.08);
-}
-
-.datetime-icon {
-  position: absolute;
-  left: 14px;
-  width: 18px;
-  height: 18px;
-  color: var(--accent);
-  stroke: currentColor;
-  stroke-width: 1.8;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: none;
-  opacity: 0.92;
-}
-
-.datetime-shell input::-webkit-calendar-picker-indicator {
-  cursor: pointer;
-  filter: invert(90%) sepia(16%) saturate(471%) hue-rotate(105deg) brightness(101%) contrast(92%);
-  opacity: 0.9;
+  flex: 0 1 260px;
 }
 
 .stats {

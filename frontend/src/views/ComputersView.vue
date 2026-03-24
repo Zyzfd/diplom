@@ -46,10 +46,10 @@
       </section>
 
       <section class="action-card">
-        <div class="section-label">ClientMachine и инвентаризация</div>
+        <div class="section-label">Агент для ПК и инвентаризация</div>
         <div class="buttons">
           <button class="btn secondary" :disabled="!hasSelection || clientUpdateLoading" @click="runBatchClientUpdate">
-            {{ clientUpdateLoading ? 'Обновляю ClientMachine...' : 'Обновить ClientMachine' }}
+            {{ clientUpdateLoading ? 'Обновляю агент...' : 'Обновить агент для ПК' }}
           </button>
           <button class="btn secondary" :disabled="!hasSelection" @click="runBatch('getApplications')">
             Запросить ПО
@@ -165,7 +165,7 @@ const runBatchWake = async () => {
 const runBatchClientUpdate = async () => {
   if (!hasSelection.value || clientUpdateLoading.value) return;
   const confirmed = window.confirm(
-    `Запустить обновление ClientMachine на выбранных ПК (${selectedIds.value.length})?`
+    `Запустить обновление агента для ПК на выбранных ПК (${selectedIds.value.length})?`
   );
   if (!confirmed) return;
   error.value = '';
@@ -173,7 +173,7 @@ const runBatchClientUpdate = async () => {
   try {
     await Promise.all(selectedIds.value.map((id) => triggerClientUpdate(id)));
   } catch (e) {
-    error.value = e.message || 'Ошибка при запуске обновления ClientMachine';
+    error.value = e.message || 'Ошибка при запуске обновления агента для ПК';
   } finally {
     clientUpdateLoading.value = false;
   }

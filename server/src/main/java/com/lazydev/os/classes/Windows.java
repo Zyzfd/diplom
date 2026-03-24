@@ -10,6 +10,7 @@ public class Windows implements OS {
   private String rebootCommand = "cmd.exe /c \"shutdown.exe /r /t 0 /f\"";
   private String updateCommand = buildWindowsUpdateCommand();
   private String getApplicationsCommand = buildWindowsApplicationsCommand();
+  private String autoConfigureRdpCommand = buildWindowsRdpSetupCommand();
 
   private static String buildWindowsUpdateCommand() {
     String script = """
@@ -166,6 +167,37 @@ public class Windows implements OS {
     return buildEncodedPowerShellCommand(script);
   }
 
+  private static String buildWindowsRdpSetupCommand() {
+    String script = """
+        $ProgressPreference='SilentlyContinue';
+        $ErrorActionPreference='Stop';
+        Write-Output 'Starting automatic RDP setup';
+        Set-ItemProperty -Path 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' -Name 'fDenyTSConnections' -Value 0;
+        Set-ItemProperty -Path 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp' -Name 'UserAuthentication' -Value 1;
+        try {
+          Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction Stop | Out-Null;
+          Write-Output 'Enabled firewall rules via PowerShell group';
+        } catch {
+          Write-Output ('PowerShell firewall enable failed: ' + $_.Exception.Message);
+        }
+        try {
+          & netsh advfirewall firewall set rule group="remote desktop" new enable=Yes | Out-Null;
+          Write-Output 'Enabled firewall rules via netsh';
+        } catch {
+          Write-Output ('netsh firewall enable failed: ' + $_.Exception.Message);
+        }
+        Set-Service -Name 'TermService' -StartupType Automatic;
+        $service = Get-Service -Name 'TermService';
+        if ($service.Status -ne 'Running') {
+          Start-Service -Name 'TermService';
+          $service = Get-Service -Name 'TermService';
+        }
+        Write-Output ('RDP service status: ' + $service.Status);
+        Write-Output 'Automatic RDP setup finished';
+        """;
+    return buildEncodedPowerShellCommand(script);
+  }
+
   private static String buildEncodedPowerShellCommand(String script) {
     String compactScript = script.strip()
         .replace("\r", "");
@@ -198,5 +230,10 @@ public class Windows implements OS {
   @Override
   public String getApplicationsCommand() {
     return getApplicationsCommand;
+  }
+
+  @Override
+  public String autoConfigureRdpCommand() {
+    return autoConfigureRdpCommand;
   }
 }

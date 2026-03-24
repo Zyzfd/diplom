@@ -5,8 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCGroup;
 import com.lazydev.pc.repository.PCRepository;
+import com.lazydev.pc.service.PCClientRequestService;
 import com.lazydev.pc.service.PCService;
 import com.lazydev.provisioning.service.SecretCryptoService;
+import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupRequestDto;
+import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupResultDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopLaunchDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopProtocol;
 import com.lazydev.remotedesktop.model.RemoteDesktopSettingsDto;
@@ -15,6 +18,7 @@ import com.lazydev.remotedesktop.service.RemoteDesktopService;
 import com.lazydev.util.validation.ValidatorUtil;
 import java.util.Date;
 import java.lang.reflect.Proxy;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -35,7 +39,8 @@ class RemoteDesktopServiceTest {
         null,
         new ValidatorUtil(),
         cryptoService,
-        new ObjectMapper());
+        new ObjectMapper(),
+        noopClientRequestService());
 
     RemoteDesktopSettingsDto settings = service.getSettings(10L);
 
@@ -65,7 +70,8 @@ class RemoteDesktopServiceTest {
         null,
         new ValidatorUtil(),
         cryptoService,
-        new ObjectMapper());
+        new ObjectMapper(),
+        noopClientRequestService());
     ReflectionTestUtils.setField(service, "enabled", true);
     ReflectionTestUtils.setField(service, "jsonSecretKey", "00112233445566778899aabbccddeeff");
     ReflectionTestUtils.setField(service, "sessionTtlSec", 180L);
@@ -99,7 +105,8 @@ class RemoteDesktopServiceTest {
         null,
         new ValidatorUtil(),
         cryptoService,
-        new ObjectMapper());
+        new ObjectMapper(),
+        noopClientRequestService());
     ReflectionTestUtils.setField(service, "enabled", true);
     ReflectionTestUtils.setField(service, "jsonSecretKey", "00112233445566778899aabbccddeeff");
     ReflectionTestUtils.setField(service, "sessionTtlSec", 180L);
@@ -138,7 +145,8 @@ class RemoteDesktopServiceTest {
         savingPcRepository(),
         new ValidatorUtil(),
         cryptoService,
-        new ObjectMapper());
+        new ObjectMapper(),
+        noopClientRequestService());
 
     RemoteDesktopSettingsUpdateDto request = new RemoteDesktopSettingsUpdateDto();
     request.setEnabled(true);
@@ -159,6 +167,84 @@ class RemoteDesktopServiceTest {
     assertThat(pc.getRemoteDesktopProtocol()).isEqualTo(RemoteDesktopProtocol.VNC);
     assertThat(pc.getRemoteDesktopUsername()).isNull();
     assertThat(pc.getRemoteDesktopDomain()).isNull();
+  }
+
+  @Test
+  void autoConfigureWindowsRdpExecutesCommandAndSavesProfile() {
+    SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
+    cryptoService.init();
+
+    PC pc = new PC();
+    ReflectionTestUtils.setField(pc, "id", 14L);
+    pc.setName("WinHost");
+    pc.setIp("10.0.0.44");
+    pc.setMac("AA:BB:CC:DD:EE:11");
+    pc.setOs("Windows Server 2025");
+    pc.setAlive(true);
+    pc.setRegistrationDate(new Date());
+    pc.setIsUpdate(false);
+    pc.setPcGroup(new PCGroup("lab"));
+
+    AtomicReference<String> commandRef = new AtomicReference<>();
+    RemoteDesktopService service = new RemoteDesktopService(
+        pcServiceReturning(pc),
+        savingPcRepository(),
+        new ValidatorUtil(),
+        cryptoService,
+        new ObjectMapper(),
+        clientRequestServiceReturning("{\"result\":\"RDP enabled\"}", commandRef));
+
+    RemoteDesktopAutoSetupRequestDto request = new RemoteDesktopAutoSetupRequestDto();
+    request.setUsername("Administrator");
+    request.setPassword("secret-password");
+
+    RemoteDesktopAutoSetupResultDto result = service.autoConfigure(14L, request);
+
+    assertThat(result.getProtocol()).isEqualTo(RemoteDesktopProtocol.RDP);
+    assertThat(result.getSettings().getEnabled()).isTrue();
+    assertThat(result.getSettings().getProtocol()).isEqualTo(RemoteDesktopProtocol.RDP);
+    assertThat(result.getSettings().getUsername()).isEqualTo("Administrator");
+    assertThat(result.getSettings().getHasPassword()).isTrue();
+    assertThat(commandRef.get()).startsWith("powershell.exe ");
+  }
+
+  @Test
+  void autoConfigureLinuxVncGeneratesPasswordWhenMissing() {
+    SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
+    cryptoService.init();
+
+    PC pc = new PC();
+    ReflectionTestUtils.setField(pc, "id", 15L);
+    pc.setName("LinuxHost");
+    pc.setIp("10.0.0.55");
+    pc.setMac("AA:BB:CC:DD:EE:22");
+    pc.setOs("Arch Linux");
+    pc.setAlive(true);
+    pc.setRegistrationDate(new Date());
+    pc.setIsUpdate(false);
+    pc.setPcGroup(new PCGroup("lab"));
+
+    AtomicReference<String> commandRef = new AtomicReference<>();
+    RemoteDesktopService service = new RemoteDesktopService(
+        pcServiceReturning(pc),
+        savingPcRepository(),
+        new ValidatorUtil(),
+        cryptoService,
+        new ObjectMapper(),
+        clientRequestServiceReturning("{\"result\":\"x11vnc configured\"}", commandRef));
+
+    RemoteDesktopAutoSetupRequestDto request = new RemoteDesktopAutoSetupRequestDto();
+    request.setReadOnly(true);
+
+    RemoteDesktopAutoSetupResultDto result = service.autoConfigure(15L, request);
+
+    assertThat(result.getProtocol()).isEqualTo(RemoteDesktopProtocol.VNC);
+    assertThat(result.getSettings().getEnabled()).isTrue();
+    assertThat(result.getSettings().getProtocol()).isEqualTo(RemoteDesktopProtocol.VNC);
+    assertThat(result.getSettings().getHasPassword()).isTrue();
+    assertThat(result.getSettings().getReadOnly()).isTrue();
+    assertThat(result.getMessage()).contains("новым паролем");
+    assertThat(commandRef.get()).contains("x11vnc").contains("systemctl enable --now x11vnc.service");
   }
 
   private PCService pcServiceReturning(PC pc) {
@@ -192,5 +278,20 @@ class RemoteDesktopServiceTest {
           }
           throw new UnsupportedOperationException(method.getName());
         });
+  }
+
+  private PCClientRequestService noopClientRequestService() {
+    return clientRequestServiceReturning("{\"result\":\"ok\"}", new AtomicReference<>());
+  }
+
+  private PCClientRequestService clientRequestServiceReturning(String response,
+      AtomicReference<String> commandRef) {
+    return new PCClientRequestService(null, null, null) {
+      @Override
+      public String executeCommand(PC pc, String command, Long userId) {
+        commandRef.set(command);
+        return response;
+      }
+    };
   }
 }

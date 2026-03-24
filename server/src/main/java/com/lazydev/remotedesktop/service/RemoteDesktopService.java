@@ -1,10 +1,16 @@
 package com.lazydev.remotedesktop.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.lazydev.os.OS;
+import com.lazydev.os.OSFactory;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.repository.PCRepository;
+import com.lazydev.pc.service.PCClientRequestService;
 import com.lazydev.pc.service.PCService;
 import com.lazydev.provisioning.service.SecretCryptoService;
+import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupRequestDto;
+import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupResultDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopLaunchDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopProtocol;
 import com.lazydev.remotedesktop.model.RemoteDesktopSettingsDto;
@@ -13,6 +19,7 @@ import com.lazydev.util.validation.ValidatorUtil;
 import jakarta.transaction.Transactional;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -37,12 +44,16 @@ public class RemoteDesktopService {
   private static final String AES_KEY_TYPE = "AES";
   private static final String LAUNCH_BASE_PATH = "/guacamole/";
   private static final byte[] ZERO_IV = new byte[16];
+  private static final String GENERATED_PASSWORD_ALPHABET =
+      "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  private static final SecureRandom RANDOM = new SecureRandom();
 
   private final PCService pcService;
   private final PCRepository pcRepository;
   private final ValidatorUtil validatorUtil;
   private final SecretCryptoService secretCryptoService;
   private final ObjectMapper objectMapper;
+  private final PCClientRequestService pcClientRequestService;
 
   @Value("${remote.desktop.enabled:false}")
   private boolean enabled;
@@ -131,6 +142,75 @@ public class RemoteDesktopService {
     return new RemoteDesktopLaunchDto(launchUrl, authData, new Date(expiresAtMillis), protocol);
   }
 
+  @Transactional
+  public RemoteDesktopAutoSetupResultDto autoConfigure(Long pcId,
+      RemoteDesktopAutoSetupRequestDto request) {
+    PC pc = pcService.findById(pcId);
+    RemoteDesktopProtocol protocol = defaultProtocolForPc(pc);
+    OS os = new OSFactory().getOS(pc.getOs().toLowerCase());
+
+    String providedPassword = normalize(request.getPassword());
+    boolean clearPasswordRequested = Boolean.TRUE.equals(request.getClearPassword());
+    boolean hasStoredPassword = !clearPasswordRequested
+        && StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword());
+    String effectivePassword = providedPassword;
+    boolean generatedPassword = false;
+
+    if (!StringUtils.hasText(effectivePassword) && protocol == RemoteDesktopProtocol.VNC) {
+      if (hasStoredPassword) {
+        effectivePassword = decryptPassword(pc);
+      } else {
+        effectivePassword = generatePassword(16);
+        generatedPassword = true;
+      }
+    }
+
+    if (protocol == RemoteDesktopProtocol.RDP) {
+      if (!StringUtils.hasText(resolvePreferredValue(request.getUsername(),
+          pc.getRemoteDesktopUsername()))) {
+        throw new RemoteDesktopException(
+            "Для автоматической настройки RDP укажите username в форме удаленного доступа");
+      }
+      if (!StringUtils.hasText(providedPassword) && !hasStoredPassword) {
+        throw new RemoteDesktopException(
+            "Для автоматической настройки RDP укажите пароль в форме удаленного доступа");
+      }
+    }
+
+    String setupCommand = protocol == RemoteDesktopProtocol.RDP
+        ? os.autoConfigureRdpCommand()
+        : os.autoConfigureVncCommand(effectivePassword);
+    String commandResponse = pcClientRequestService.executeCommand(pc, setupCommand, null);
+    String commandResult = extractCommandResult(commandResponse);
+
+    RemoteDesktopSettingsUpdateDto updateRequest = new RemoteDesktopSettingsUpdateDto();
+    updateRequest.setEnabled(true);
+    updateRequest.setProtocol(protocol);
+    updateRequest.setHost(resolvePreferredValue(request.getHost(), pc.getRemoteDesktopHost()));
+    updateRequest.setPort(firstNonNull(request.getPort(), pc.getRemoteDesktopPort(), defaultPort(protocol)));
+    updateRequest.setUsername(protocol == RemoteDesktopProtocol.RDP
+        ? resolvePreferredValue(request.getUsername(), pc.getRemoteDesktopUsername())
+        : null);
+    updateRequest.setDomain(protocol == RemoteDesktopProtocol.RDP
+        ? resolvePreferredValue(request.getDomain(), pc.getRemoteDesktopDomain())
+        : null);
+    updateRequest.setReadOnly(protocol == RemoteDesktopProtocol.VNC
+        ? firstNonNull(request.getReadOnly(), pc.getRemoteDesktopReadOnly(), false)
+        : false);
+    updateRequest.setClearPassword(false);
+    updateRequest.setPassword(providedPassword != null ? providedPassword
+        : generatedPassword ? effectivePassword : null);
+
+    RemoteDesktopSettingsDto settings = updateSettings(pcId, updateRequest);
+    String message = protocol == RemoteDesktopProtocol.RDP
+        ? "RDP на Windows настроен, профиль удаленного доступа сохранен."
+        : generatedPassword
+            ? "VNC для X11 на Linux настроен, профиль сохранен с новым паролем."
+            : "VNC для X11 на Linux настроен, профиль удаленного доступа сохранен.";
+
+    return new RemoteDesktopAutoSetupResultDto(protocol, message, commandResult, settings);
+  }
+
   private void ensureFeatureEnabled() {
     if (!enabled) {
       throw new RemoteDesktopException(
@@ -140,6 +220,26 @@ public class RemoteDesktopService {
       throw new RemoteDesktopException(
           "REMOTE_DESKTOP_JSON_SECRET_KEY is not configured");
     }
+  }
+
+  private String extractCommandResult(String responseBody) {
+    if (!StringUtils.hasText(responseBody)) {
+      return "";
+    }
+    try {
+      JsonNode root = objectMapper.readTree(responseBody);
+      JsonNode result = root.get("result");
+      if (result != null && !result.isNull()) {
+        return result.isTextual() ? result.asText() : result.toString();
+      }
+      JsonNode error = root.get("error");
+      if (error != null && !error.isNull()) {
+        return error.isTextual() ? error.asText() : error.toString();
+      }
+    } catch (Exception ignored) {
+      // fallback to raw response
+    }
+    return responseBody;
   }
 
   private void validateSettings(PC pc, RemoteDesktopProtocol protocol) {
@@ -216,6 +316,21 @@ public class RemoteDesktopService {
     };
   }
 
+  private String resolvePreferredValue(String requested, String current) {
+    String normalizedRequested = normalize(requested);
+    return normalizedRequested != null ? normalizedRequested : normalize(current);
+  }
+
+  @SafeVarargs
+  private final <T> T firstNonNull(T... values) {
+    for (T value : values) {
+      if (value != null) {
+        return value;
+      }
+    }
+    return null;
+  }
+
   private String resolvedHost(PC pc) {
     String configured = normalize(pc.getRemoteDesktopHost());
     return configured != null ? configured : pc.getIp();
@@ -241,6 +356,15 @@ public class RemoteDesktopService {
       return null;
     }
     return secretCryptoService.decrypt(pc.getRemoteDesktopEncryptedPassword());
+  }
+
+  private String generatePassword(int length) {
+    StringBuilder password = new StringBuilder(length);
+    for (int i = 0; i < length; i++) {
+      int index = RANDOM.nextInt(GENERATED_PASSWORD_ALPHABET.length());
+      password.append(GENERATED_PASSWORD_ALPHABET.charAt(index));
+    }
+    return password.toString();
   }
 
   private String buildEncryptedAuthData(PC pc, RemoteDesktopProtocol protocol,

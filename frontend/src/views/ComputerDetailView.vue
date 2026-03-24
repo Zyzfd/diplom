@@ -40,7 +40,7 @@
           <div class="actions">
             <button class="btn" @click="sendCommand('update')">Обновить систему</button>
             <button class="btn secondary" :disabled="clientUpdateLoading" @click="updateClient">
-              {{ clientUpdateLoading ? 'Обновляю ClientMachine...' : 'Обновить ClientMachine' }}
+              {{ clientUpdateLoading ? 'Обновляю агент...' : 'Обновить агент для ПК' }}
             </button>
           </div>
         </section>
@@ -56,9 +56,16 @@
 
         <section class="action-cluster">
           <div class="cluster-label">Удаленный доступ</div>
+          <div class="cluster-hint">Быстрый запуск через все доступные для этой ОС протоколы.</div>
           <div class="actions">
-            <button class="btn secondary" :disabled="remoteSaving || !canOpenRemoteDesktop" @click="openRemoteDesktop">
-              {{ openRemoteDesktopLabel }}
+            <button
+              v-for="option in availableProtocols"
+              :key="option.value"
+              :class="option.value === selectedProtocol ? 'btn' : 'btn secondary'"
+              :disabled="remoteSaving || !canOpenRemoteDesktop"
+              @click="openRemoteDesktopWithProtocol(option.value)"
+            >
+              {{ remoteQuickAccessLabel(option.value) }}
             </button>
           </div>
         </section>
@@ -94,7 +101,7 @@
   <div class="card">
     <div class="card-head">
       <div>
-        <div class="overline">ClientMachine</div>
+        <div class="overline">Агент для ПК</div>
         <h2>Версия агента</h2>
       </div>
       <span class="chip" :class="clientVersionChipClass">{{ clientVersionChipLabel }}</span>
@@ -204,9 +211,22 @@
         <span>Password: <strong>{{ remoteSettings?.hasPassword ? 'saved' : 'not set' }}</strong></span>
       </div>
 
+      <p v-if="supportsAutoRemoteSetup" class="remote-helper full-span">
+        {{ autoSetupHint }}
+      </p>
+
       <div class="actions full-span">
         <button class="btn" type="submit" :disabled="remoteSaving">
           {{ remoteSaving ? 'Сохраняю...' : 'Сохранить настройки' }}
+        </button>
+        <button
+          v-if="supportsAutoRemoteSetup"
+          class="btn secondary"
+          type="button"
+          :disabled="remoteSaving || remoteSetupLoading"
+          @click="autoConfigureRemoteAccess"
+        >
+          {{ remoteSetupLoading ? 'Настраиваю...' : autoSetupLabel }}
         </button>
         <button class="btn secondary" type="button" :disabled="remoteSaving || !canOpenRemoteDesktop" @click="openRemoteDesktop">
           {{ openRemoteDesktopLabel }}
@@ -257,6 +277,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import StatusPill from '@/components/StatusPill.vue';
 import {
+  autoConfigureRemoteDesktop,
   deletePc,
   fetchGroups,
   fetchClientUpdateStatus,
@@ -289,6 +310,7 @@ const groupsLoading = ref(false);
 const metadataSaving = ref(false);
 const remoteSettings = ref(null);
 const remoteSaving = ref(false);
+const remoteSetupLoading = ref(false);
 const clientUpdateStatus = ref(null);
 const clientUpdateLoading = ref(false);
 const clientUpdateMessage = ref('');
@@ -341,7 +363,7 @@ const clientUpdateSummary = computed(() => {
   }
   return clientUpdateStatus.value.updateAvailable
     ? 'Требуется обновление'
-    : 'ClientMachine уже актуален';
+    : 'Агент для ПК уже актуален';
 });
 const openRemoteDesktopLabel = computed(() =>
   remoteFormDirty.value ? `Сохранить и открыть ${remoteProtocolLabel.value}` : `Открыть ${remoteProtocolLabel.value}`
@@ -350,6 +372,22 @@ const openRemoteDesktopLabel = computed(() =>
 const isRdp = computed(() => selectedProtocol.value === 'RDP');
 const isVnc = computed(() => selectedProtocol.value === 'VNC');
 const isSsh = computed(() => selectedProtocol.value === 'SSH');
+const autoSetupProtocol = computed(() => {
+  const os = (pc.value?.os || '').toLowerCase();
+  return os.includes('windows') ? 'RDP' : 'VNC';
+});
+const supportsAutoRemoteSetup = computed(() => {
+  const os = (pc.value?.os || '').toLowerCase();
+  return os.includes('windows') || os.includes('debian') || os.includes('arch') || os.includes('calculate');
+});
+const autoSetupLabel = computed(() =>
+  autoSetupProtocol.value === 'RDP' ? 'Автонастроить RDP' : 'Автонастроить VNC (X11)'
+);
+const autoSetupHint = computed(() =>
+  autoSetupProtocol.value === 'RDP'
+    ? 'Включит RDP и правила firewall на Windows, затем сохранит профиль подключения из текущей формы.'
+    : 'Установит и настроит x11vnc как systemd-сервис для X11, затем сохранит профиль подключения.'
+);
 const requiresUsername = computed(() => isRdp.value || isSsh.value);
 const availableProtocols = computed(() => {
   const os = (pc.value?.os || '').toLowerCase();
@@ -364,6 +402,19 @@ const availableProtocols = computed(() => {
     { value: 'SSH', label: 'SSH' }
   ];
 });
+
+const protocolLabelFor = (protocol) => {
+  if (protocol === 'RDP') return 'RDP';
+  if (protocol === 'SSH') return 'SSH';
+  return 'VNC';
+};
+
+const remoteQuickAccessLabel = (protocol) => {
+  const action = remoteFormDirty.value || selectedProtocol.value !== protocol
+    ? 'Сохранить и открыть'
+    : 'Открыть';
+  return `${action} ${protocolLabelFor(protocol)}`;
+};
 
 const normalizeValue = (value) => {
   if (value === null || value === undefined) {
@@ -494,7 +545,7 @@ const loadClientUpdateStatus = async () => {
   try {
     clientUpdateStatus.value = await fetchClientUpdateStatus(pcId());
   } catch (e) {
-    error.value = e.message || 'Не удалось загрузить статус обновления ClientMachine';
+    error.value = e.message || 'Не удалось загрузить статус обновления агента для ПК';
   } finally {
     clientUpdateLoading.value = false;
   }
@@ -567,6 +618,31 @@ const saveRemoteSettings = async () => {
   }
 };
 
+const autoConfigureRemoteAccess = async () => {
+  if (!supportsAutoRemoteSetup.value || remoteSaving.value || remoteSetupLoading.value) return;
+  error.value = '';
+  remoteSetupLoading.value = true;
+  try {
+    const result = await autoConfigureRemoteDesktop(pcId(), {
+      host: remoteForm.host || null,
+      port: Number(remoteForm.port) || null,
+      username: autoSetupProtocol.value === 'RDP' ? (remoteForm.username || null) : null,
+      domain: autoSetupProtocol.value === 'RDP' ? (remoteForm.domain || null) : null,
+      password: remoteForm.password || null,
+      readOnly: autoSetupProtocol.value === 'VNC' ? Boolean(remoteForm.readOnly) : false,
+      clearPassword: Boolean(remoteForm.clearPassword)
+    });
+    applyRemoteSettings(result.settings);
+    commandResult.value = result.commandResult
+      ? `${result.message}\n\n${result.commandResult}`
+      : result.message;
+  } catch (e) {
+    error.value = e.message || 'Не удалось выполнить автоматическую настройку удаленного доступа';
+  } finally {
+    remoteSetupLoading.value = false;
+  }
+};
+
 const openRemoteDesktop = async () => {
   if (remoteSaving.value) return;
   if (remoteFormDirty.value) {
@@ -577,6 +653,14 @@ const openRemoteDesktop = async () => {
   }
   if (!remoteSettings.value?.enabled) return;
   router.push({ name: 'computer-remote-desktop', params: { id: pcId() } });
+};
+
+const openRemoteDesktopWithProtocol = async (protocol) => {
+  if (remoteSaving.value) return;
+  if (remoteForm.protocol !== protocol) {
+    remoteForm.protocol = protocol;
+  }
+  await openRemoteDesktop();
 };
 
 const formatResult = (payload) => {
@@ -621,10 +705,10 @@ const updateClient = async () => {
   try {
     const status = await triggerClientUpdate(pcId());
     clientUpdateStatus.value = status;
-    clientUpdateMessage.value = status?.message || 'Обновление ClientMachine запущено.';
-    commandResult.value = status?.message || 'Обновление ClientMachine запущено.';
+    clientUpdateMessage.value = status?.message || 'Обновление агента для ПК запущено.';
+    commandResult.value = status?.message || 'Обновление агента для ПК запущено.';
   } catch (e) {
-    error.value = e.message || 'Не удалось запустить обновление ClientMachine';
+    error.value = e.message || 'Не удалось запустить обновление агента для ПК';
   } finally {
     clientUpdateLoading.value = false;
   }
@@ -715,6 +799,11 @@ watch(() => route.params.id, async () => {
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
+.cluster-hint {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
 .action-cluster .actions .btn {
   flex: 1 1 180px;
 }
@@ -755,6 +844,12 @@ watch(() => route.params.id, async () => {
   margin: 8px 0 0;
   color: var(--muted);
   font-size: 13px;
+}
+.remote-helper {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
 }
 .remote-grid {
   display: grid;

@@ -77,7 +77,7 @@ const router = createRouter({
       meta: {
         requiresAuth: true,
         title: 'Автоматическое развертывание',
-        subtitle: 'SSH-доступ и задания развертывания ClientMachine'
+        subtitle: 'SSH-доступ и задания развертывания агента для ПК'
       }
     },
     {
