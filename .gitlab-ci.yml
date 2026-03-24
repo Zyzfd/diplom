@@ -17,6 +17,8 @@ variables:
   SECURE_ANALYZERS_PREFIX: 'harbor.zyzf.space/registry.gitlab/security-products'
 
 container_scanning:
+  variables:
+    CS_REPORT_OS_EOL: true
   rules:
     - when: never
 
@@ -36,6 +38,7 @@ container_scanning_machine:
   variables:
     CS_IMAGE: '$CI_REGISTRY_IMAGE:machine-latest'
     CS_REPORT_NAME: 'machine'
+    CS_DOCKERFILE_PATH: 'ClientMachine/Dockerfile'
   after_script:
     - |
       if [ -f gl-container-scanning-report.json ]; then
@@ -64,6 +67,7 @@ container_scanning_server:
   variables:
     CS_IMAGE: '$CI_REGISTRY_IMAGE:server-latest'
     CS_REPORT_NAME: 'server'
+    CS_DOCKERFILE_PATH: 'server/Dockerfile'
   after_script:
     - |
       if [ -f gl-container-scanning-report.json ]; then
@@ -92,6 +96,7 @@ container_scanning_frontend:
   variables:
     CS_IMAGE: '$CI_REGISTRY_IMAGE:frontend-latest'
     CS_REPORT_NAME: 'frontend'
+    CS_DOCKERFILE_PATH: 'frontend/Dockerfile'
   after_script:
     - |
       if [ -f gl-container-scanning-report.json ]; then
