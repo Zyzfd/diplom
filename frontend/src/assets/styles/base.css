@@ -84,6 +84,27 @@ select {
   background: rgba(255, 255, 255, 0.03);
   color: var(--text);
   font-size: 14px;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: rgba(154, 163, 181, 0.82);
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: rgba(92, 240, 199, 0.42);
+  box-shadow: 0 0 0 4px rgba(92, 240, 199, 0.08);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+input[type='datetime-local'],
+input[type='date'],
+input[type='time'] {
+  color-scheme: dark;
 }
 
 label {

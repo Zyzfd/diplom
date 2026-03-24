@@ -14,20 +14,63 @@
         <div><span class="label">ОС</span><span>{{ pc?.os }}</span></div>
         <div><span class="label">Группа</span><span>{{ pc?.pcGroup?.name }}</span></div>
       </div>
-      <div class="actions">
-        <button class="btn" @click="sendCommand('update')">Обновить систему</button>
-        <button class="btn secondary" :disabled="clientUpdateLoading" @click="updateClient">
-          {{ clientUpdateLoading ? 'Обновляю ClientMachine...' : 'Обновить ClientMachine' }}
-        </button>
-        <button class="btn secondary" @click="sendCommand('reboot')">Перезагрузить</button>
-        <button class="btn secondary" @click="wake">Включить (WOL)</button>
-        <button class="btn secondary" :disabled="remoteSaving || !canOpenRemoteDesktop" @click="openRemoteDesktop">
-          {{ openRemoteDesktopLabel }}
-        </button>
-        <button class="btn destructive" @click="sendCommand('poweroff')">Выключить</button>
-        <button class="btn destructive ghost-danger" :disabled="deleteLoading" @click="removePc">
-          {{ deleteLoading ? 'Удаление...' : 'Удалить ПК' }}
-        </button>
+      <form class="edit-grid" @submit.prevent="savePcMetadata">
+        <div class="field">
+          <label>Имя ПК</label>
+          <input v-model.trim="metadataForm.name" maxlength="64" placeholder="Например: Бухгалтерия-01" />
+        </div>
+        <div class="field">
+          <label>Группа</label>
+          <select v-model.number="metadataForm.groupId" :disabled="groupsLoading || metadataSaving">
+            <option :value="null" disabled>Выберите группу</option>
+            <option v-for="group in groups" :key="group.id" :value="group.id">
+              {{ group.name }}
+            </option>
+          </select>
+        </div>
+        <div class="actions full-span">
+          <button class="btn secondary" type="submit" :disabled="!metadataDirty || metadataSaving || groupsLoading">
+            {{ metadataSaving ? 'Сохраняю...' : 'Сохранить имя и группу' }}
+          </button>
+        </div>
+      </form>
+      <div class="action-clusters">
+        <section class="action-cluster">
+          <div class="cluster-label">Обслуживание</div>
+          <div class="actions">
+            <button class="btn" @click="sendCommand('update')">Обновить систему</button>
+            <button class="btn secondary" :disabled="clientUpdateLoading" @click="updateClient">
+              {{ clientUpdateLoading ? 'Обновляю ClientMachine...' : 'Обновить ClientMachine' }}
+            </button>
+          </div>
+        </section>
+
+        <section class="action-cluster">
+          <div class="cluster-label">Питание</div>
+          <div class="actions">
+            <button class="btn secondary" @click="wake">Включить (WOL)</button>
+            <button class="btn secondary" @click="sendCommand('reboot')">Перезагрузить</button>
+            <button class="btn destructive" @click="sendCommand('poweroff')">Выключить</button>
+          </div>
+        </section>
+
+        <section class="action-cluster">
+          <div class="cluster-label">Удаленный доступ</div>
+          <div class="actions">
+            <button class="btn secondary" :disabled="remoteSaving || !canOpenRemoteDesktop" @click="openRemoteDesktop">
+              {{ openRemoteDesktopLabel }}
+            </button>
+          </div>
+        </section>
+
+        <section class="action-cluster danger-cluster">
+          <div class="cluster-label">Опасные действия</div>
+          <div class="actions">
+            <button class="btn destructive ghost-danger" :disabled="deleteLoading" @click="removePc">
+              {{ deleteLoading ? 'Удаление...' : 'Удалить ПК' }}
+            </button>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -215,11 +258,13 @@ import { useRoute, useRouter } from 'vue-router';
 import StatusPill from '@/components/StatusPill.vue';
 import {
   deletePc,
+  fetchGroups,
   fetchClientUpdateStatus,
   fetchPc,
   fetchPrograms,
   fetchRemoteDesktopSettings,
   triggerClientUpdate,
+  updatePcMetadata,
   updateRemoteDesktopSettings,
   wakePc
 } from '@/api/pcs';
@@ -231,6 +276,7 @@ const router = useRouter();
 const auth = useAuthStore();
 
 const pc = ref(null);
+const groups = ref([]);
 const programs = ref([]);
 const programsLoaded = ref(false);
 const programsLoading = ref(false);
@@ -239,6 +285,8 @@ const customCommand = ref('');
 const commandResult = ref('');
 const error = ref('');
 const deleteLoading = ref(false);
+const groupsLoading = ref(false);
+const metadataSaving = ref(false);
 const remoteSettings = ref(null);
 const remoteSaving = ref(false);
 const clientUpdateStatus = ref(null);
@@ -255,6 +303,11 @@ const remoteForm = reactive({
   password: '',
   readOnly: false,
   clearPassword: false
+});
+
+const metadataForm = reactive({
+  name: '',
+  groupId: null
 });
 
 const pcId = () => Number(route.params.id);
@@ -344,6 +397,15 @@ const remoteFormDirty = computed(() => {
   );
 });
 
+const metadataDirty = computed(() => {
+  const currentName = (pc.value?.name || '').trim();
+  const nextName = (metadataForm.name || '').trim();
+  const currentGroupId = Number(pc.value?.pcGroup?.id || 0);
+  const nextGroupId = Number(metadataForm.groupId || 0);
+
+  return currentName !== nextName || currentGroupId !== nextGroupId;
+});
+
 const applyRemoteSettings = (settings) => {
   remoteSettings.value = settings;
   remoteForm.enabled = Boolean(settings?.enabled);
@@ -358,12 +420,29 @@ const applyRemoteSettings = (settings) => {
   remoteForm.clearPassword = false;
 };
 
+const applyMetadataForm = (pcData) => {
+  metadataForm.name = pcData?.name || '';
+  metadataForm.groupId = pcData?.pcGroup?.id ?? null;
+};
+
 const loadPc = async () => {
   error.value = '';
   try {
     pc.value = await fetchPc(pcId());
+    applyMetadataForm(pc.value);
   } catch (e) {
     error.value = e.message || 'Не удалось загрузить ПК';
+  }
+};
+
+const loadGroups = async () => {
+  groupsLoading.value = true;
+  try {
+    groups.value = await fetchGroups();
+  } catch (e) {
+    error.value = e.message || 'Не удалось загрузить группы ПК';
+  } finally {
+    groupsLoading.value = false;
   }
 };
 
@@ -429,6 +508,25 @@ const sendCommand = async (cmd) => {
     await loadPc();
   } catch (e) {
     error.value = e.message || 'Команда не выполнена';
+  }
+};
+
+const savePcMetadata = async () => {
+  if (!pc.value) return;
+  error.value = '';
+  metadataSaving.value = true;
+  try {
+    const updated = await updatePcMetadata(pcId(), {
+      name: metadataForm.name.trim(),
+      pcGroupId: Number(metadataForm.groupId)
+    });
+    pc.value = updated;
+    applyMetadataForm(updated);
+    commandResult.value = 'Имя ПК и группа обновлены.';
+  } catch (e) {
+    error.value = e.message || 'Не удалось обновить имя или группу ПК';
+  } finally {
+    metadataSaving.value = false;
   }
 };
 
@@ -551,7 +649,7 @@ const removePc = async () => {
 };
 
 onMounted(async () => {
-  await Promise.all([loadPc(), loadRemoteSettings(), loadClientUpdateStatus()]);
+  await Promise.all([loadPc(), loadGroups(), loadRemoteSettings(), loadClientUpdateStatus()]);
 });
 
 watch(
@@ -579,7 +677,7 @@ watch(() => route.params.id, async () => {
   showPrograms.value = false;
   clientUpdateStatus.value = null;
   clientUpdateMessage.value = '';
-  await Promise.all([loadPc(), loadRemoteSettings(), loadClientUpdateStatus()]);
+  await Promise.all([loadPc(), loadGroups(), loadRemoteSettings(), loadClientUpdateStatus()]);
 });
 </script>
 
@@ -590,6 +688,36 @@ watch(() => route.params.id, async () => {
 .info-list div { display: flex; justify-content: space-between; gap: 12px; }
 .label { color: var(--muted); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.edit-grid {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.action-clusters {
+  display: grid;
+  gap: 12px;
+}
+.action-cluster {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.danger-cluster {
+  border-color: rgba(255, 107, 107, 0.2);
+  background: rgba(255, 107, 107, 0.05);
+}
+.cluster-label {
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.action-cluster .actions .btn {
+  flex: 1 1 180px;
+}
 .result-label { margin-top: 12px; color: var(--muted); }
 .error { color: var(--danger); white-space: pre-wrap; }
 .send-btn { margin-top: 10px; }
@@ -665,5 +793,11 @@ watch(() => route.params.id, async () => {
   flex-wrap: wrap;
   color: var(--muted);
   font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .action-cluster .actions .btn {
+    flex-basis: 100%;
+  }
 }
 </style>

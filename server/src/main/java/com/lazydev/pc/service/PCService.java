@@ -178,6 +178,23 @@ public class PCService {
   }
 
   @Transactional
+  public PC updateMetadata(Long pcId, String name, Long pcGroupId) {
+    final PC pc = findById(pcId);
+    final PCGroup pcGroup = findGroupById(pcGroupId);
+
+    pc.setName(name == null ? null : name.trim());
+    pc.setPcGroup(pcGroup);
+
+    validatorUtil.validate(pc);
+    PC saved = pcRepository.save(pc);
+    log.info("PC metadata updated: id={}, name={}, group={}",
+        saved.getId(),
+        saved.getName(),
+        saved.getPcGroup() == null ? null : saved.getPcGroup().getName());
+    return saved;
+  }
+
+  @Transactional
   public List<PC> getRegisterStatistic(Date dateFrom, Date dateTo) {
     return pcRepository.findPCsByRegisterDate(dateFrom, dateTo);
   }

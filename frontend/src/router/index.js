@@ -74,7 +74,11 @@ const router = createRouter({
       path: '/provisioning',
       name: 'provisioning',
       component: ProvisioningView,
-      meta: { requiresAuth: true, title: 'Автопровижининг', subtitle: 'SSH credential и provisioning job' }
+      meta: {
+        requiresAuth: true,
+        title: 'Автоматическое развертывание',
+        subtitle: 'SSH-доступ и задания развертывания ClientMachine'
+      }
     },
     {
       path: '/login',

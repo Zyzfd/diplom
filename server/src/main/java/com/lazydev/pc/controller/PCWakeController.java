@@ -1,20 +1,21 @@
 package com.lazydev.pc.controller;
 
 import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCUpdateDto;
 import com.lazydev.pc.model.PCWolDto;
 import com.lazydev.pc.service.PCService;
 import com.lazydev.pc.service.WakeOnLanService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import jakarta.validation.Valid;
 @RequestMapping("/pc")
 @RestController
 @RequiredArgsConstructor
@@ -35,6 +36,12 @@ public class PCWakeController {
   public PC updateWol(@PathVariable Long pcId, @RequestBody @Valid PCWolDto dto) {
     log.debug("Update WOL settings for PC: {}", pcId);
     return pcService.updateWolSettings(pcId, dto.getBroadcastIp(), dto.getWolPort());
+  }
+
+  @PutMapping("/{pcId}")
+  public PC updatePc(@PathVariable Long pcId, @RequestBody @Valid PCUpdateDto dto) {
+    log.debug("Update PC metadata: {}", pcId);
+    return pcService.updateMetadata(pcId, dto.getName(), dto.getPcGroupId());
   }
 
   @DeleteMapping("/{pcId}")
