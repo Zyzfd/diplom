@@ -10,6 +10,14 @@ import org.junit.jupiter.api.Test;
 class WindowsOsTest {
 
   @Test
+  void poweroffCommandUsesShutdownSwitches() {
+    Windows windows = new Windows();
+
+    assertThat(windows.poweroffCommand())
+        .contains("shutdown.exe /s /t 0 /f");
+  }
+
+  @Test
   void updateCommandUsesWindowsUpdateApiInsteadOfWinget() {
     Windows windows = new Windows();
 

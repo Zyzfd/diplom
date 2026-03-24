@@ -63,6 +63,7 @@ const items = [
   { to: '/provisioning', label: 'Провижининг', icon: '⚙' },
   { to: '/software-install', label: 'Установка ПО', icon: '⬚' },
   { to: '/reports/software-diff', label: 'Отчет ПО', icon: '▤' },
+  { to: '/reports/uptime', label: 'Время работы', icon: '◷' },
   { to: '/users', label: 'Пользователи', icon: '👤' }
 ];
 

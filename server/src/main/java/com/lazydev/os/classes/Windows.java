@@ -6,7 +6,7 @@ import java.util.Base64;
 
 public class Windows implements OS {
   private String name = "Windows";
-  private String poweroffCommand = "cmd.exe /c \"shutdown.exe\"";
+  private String poweroffCommand = "cmd.exe /c \"shutdown.exe /s /t 0 /f\"";
   private String rebootCommand = "cmd.exe /c \"shutdown.exe /r /t 0 /f\"";
   private String updateCommand = buildWindowsUpdateCommand();
   private String getApplicationsCommand = buildWindowsApplicationsCommand();

@@ -51,6 +51,7 @@ public class CommandService {
     OSFactory factory = new OSFactory();
     OS os = factory.getOS(pc.getOs().toLowerCase());
     boolean isGetApplications = false;
+    boolean isPoweroff = false;
     log.info("PC command requested: pcId={}, name={}, ip={}, clientPort={}, command={}",
         pcId, pc.getName(), pc.getIp(), PCClientEndpointResolver.resolveClientPort(pc),
         requestedCommand);
@@ -61,6 +62,7 @@ public class CommandService {
       break;
     case "poweroff":
       command = os.poweroffCommand();
+      isPoweroff = true;
       break;
     case "reboot":
       command = os.rebootCommand();
@@ -82,6 +84,9 @@ public class CommandService {
     }
     if (isGetApplications) {
       upsertProgramsFromResult(pcId, result);
+    }
+    if (isPoweroff) {
+      pcService.unregister(pcId);
     }
     if (pcService.findById(pcId).getIsUpdate()) {
       pcService.setPCIsUpdate(pcId, false);
