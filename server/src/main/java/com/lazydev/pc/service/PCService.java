@@ -393,7 +393,7 @@ public class PCService {
   @Transactional
   public void deleteGroup(Long groupId) {
     PCGroup group = findGroupById(groupId);
-    List<PC> pcs = pcRepository.findByPcGroupIdOrderByName(groupId);
+    List<PC> pcs = pcRepository.findByPcGroup_IdOrderByName(groupId);
     List<Long> pcIds = pcs.stream()
         .map(PC::getId)
         .toList();

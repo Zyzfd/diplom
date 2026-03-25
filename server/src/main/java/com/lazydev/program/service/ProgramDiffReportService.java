@@ -40,7 +40,7 @@ public class ProgramDiffReportService {
   public ProgramDiffReportDto buildForPcGroup(Long pcGroupId) {
     PCGroup pcGroup = pcGroupRepository.findById(pcGroupId)
         .orElseThrow(() -> new PCGroupNotFoundException(pcGroupId));
-    List<PC> pcs = pcRepository.findByPcGroupIdOrderByName(pcGroupId);
+    List<PC> pcs = pcRepository.findByPcGroup_IdOrderByName(pcGroupId);
 
     List<ProgramDiffReportPcDto> pcDtos = new ArrayList<>();
     List<Long> allPcIds = new ArrayList<>();
@@ -50,7 +50,7 @@ public class ProgramDiffReportService {
     }
 
     Map<ProgramKey, ProgramAggregate> groupedPrograms = new HashMap<>();
-    for (Program program : programRepository.findByPcPcGroupId(pcGroupId)) {
+    for (Program program : programRepository.findByPcPcGroup_Id(pcGroupId)) {
       ProgramKey key = new ProgramKey(normalize(program.getName()), normalize(program.getInstallSource()));
       ProgramAggregate aggregate = groupedPrograms.get(key);
       if (aggregate == null) {

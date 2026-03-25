@@ -41,7 +41,7 @@ public class PCUptimeReportService {
 
     PCGroup pcGroup = pcGroupRepository.findById(pcGroupId)
         .orElseThrow(() -> new PCGroupNotFoundException(pcGroupId));
-    List<PC> pcs = pcRepository.findByPcGroupIdOrderByName(pcGroupId);
+    List<PC> pcs = pcRepository.findByPcGroup_IdOrderByName(pcGroupId);
 
     LocalDateTime lookupFrom = dateFrom.minus(REGISTRATION_HEARTBEAT_INTERVAL);
     List<PCRegistration> registrations = pcRegistrationRepository

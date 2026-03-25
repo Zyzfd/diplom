@@ -53,7 +53,7 @@ class PCServiceDeleteGroupTest {
           }
           return switch (method.getName()) {
             case "findById" -> Optional.ofNullable(pcsById.get((Long) args[0]));
-            case "findByPcGroupIdOrderByName" -> List.of(pc1, pc2);
+            case "findByPcGroup_IdOrderByName" -> List.of(pc1, pc2);
             case "deleteById" -> {
               deletedPcIds.add((Long) args[0]);
               yield null;
