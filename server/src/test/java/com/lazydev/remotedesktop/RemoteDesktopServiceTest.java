@@ -170,6 +170,53 @@ class RemoteDesktopServiceTest {
   }
 
   @Test
+  void updateSettingsKeepsStoredSshPasswordWhenFieldIsEmpty() {
+    SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
+    cryptoService.init();
+
+    PC pc = new PC();
+    ReflectionTestUtils.setField(pc, "id", 16L);
+    pc.setName("Linux SSH");
+    pc.setIp("192.168.0.77");
+    pc.setMac("AA:BB:CC:DD:EE:77");
+    pc.setOs("Arch Linux");
+    pc.setAlive(true);
+    pc.setRegistrationDate(new Date());
+    pc.setIsUpdate(false);
+    pc.setPcGroup(new PCGroup("lab"));
+    pc.setRemoteDesktopEnabled(true);
+    pc.setRemoteDesktopProtocol(RemoteDesktopProtocol.SSH);
+    pc.setRemoteDesktopPort(22);
+    pc.setRemoteDesktopUsername("root");
+    String encryptedPassword = cryptoService.encrypt("ssh-password");
+    pc.setRemoteDesktopEncryptedPassword(encryptedPassword);
+
+    RemoteDesktopService service = new RemoteDesktopService(
+        pcServiceReturning(pc),
+        savingPcRepository(),
+        new ValidatorUtil(),
+        cryptoService,
+        new ObjectMapper(),
+        noopClientRequestService());
+
+    RemoteDesktopSettingsUpdateDto request = new RemoteDesktopSettingsUpdateDto();
+    request.setEnabled(true);
+    request.setProtocol(RemoteDesktopProtocol.SSH);
+    request.setHost("192.168.0.77");
+    request.setPort(22);
+    request.setUsername("admin");
+    request.setPassword(null);
+    request.setClearPassword(false);
+
+    RemoteDesktopSettingsDto settings = service.updateSettings(16L, request);
+
+    assertThat(settings.getProtocol()).isEqualTo(RemoteDesktopProtocol.SSH);
+    assertThat(settings.getUsername()).isEqualTo("admin");
+    assertThat(settings.getHasPassword()).isTrue();
+    assertThat(pc.getRemoteDesktopEncryptedPassword()).isEqualTo(encryptedPassword);
+  }
+
+  @Test
   void autoConfigureWindowsRdpExecutesCommandAndSavesProfile() {
     SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
     cryptoService.init();

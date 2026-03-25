@@ -11,4 +11,6 @@ import org.springframework.stereotype.Repository;
 public interface PCGroupRepository extends JpaRepository<PCGroup, Long> {
   @Query(value = "SELECT * FROM pcgroups WHERE name = :name", nativeQuery = true)
   public Optional<PCGroup> findPCGroupByName(@Param("name") String name);
+
+  Optional<PCGroup> findByNameIgnoreCase(String name);
 }

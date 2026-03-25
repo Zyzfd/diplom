@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonBackReference;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.lazydev.remotedesktop.model.RemoteDesktopProtocol;
 import com.lazydev.program.model.Program;
 import jakarta.persistence.CascadeType;
@@ -177,6 +178,16 @@ public class PC {
   @Setter
   @JsonManagedReference
   private List<Program> programs;
+
+  @JsonProperty("pcGroupId")
+  public Long getPcGroupId() {
+    return pcGroup == null ? null : pcGroup.getId();
+  }
+
+  @JsonProperty("pcGroupName")
+  public String getPcGroupName() {
+    return pcGroup == null ? null : pcGroup.getName();
+  }
 
   public PC(String name, String ip, String mac, String os, Boolean alive,
       PCGroup pcGroup) {

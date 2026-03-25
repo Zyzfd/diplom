@@ -12,28 +12,41 @@
         <div><span class="label">IP</span><span>{{ pc?.ip }}</span></div>
         <div><span class="label">MAC</span><span>{{ pc?.mac }}</span></div>
         <div><span class="label">ОС</span><span>{{ pc?.os }}</span></div>
-        <div><span class="label">Группа</span><span>{{ pc?.pcGroup?.name }}</span></div>
+        <div><span class="label">Группа</span><span>{{ currentGroupName || 'Не указана' }}</span></div>
       </div>
-      <form class="edit-grid" @submit.prevent="savePcMetadata">
+      <div class="actions metadata-actions">
+        <button class="btn secondary" type="button" @click="toggleMetadataEdit">
+          {{ metadataEditing ? 'Скрыть редактирование' : 'Изменить имя и группу' }}
+        </button>
+      </div>
+      <form v-if="metadataEditing" class="edit-grid" @submit.prevent="savePcMetadata">
         <div class="field">
           <label>Имя ПК</label>
           <input v-model.trim="metadataForm.name" maxlength="64" placeholder="Например: Бухгалтерия-01" />
         </div>
         <div class="field">
           <label>Группа</label>
-          <select v-model.number="metadataForm.groupId" :disabled="groupsLoading || metadataSaving">
-            <option :value="null" disabled>Выберите группу</option>
-            <option v-for="group in groups" :key="group.id" :value="group.id">
-              {{ group.name }}
-            </option>
-          </select>
+          <input
+            v-model.trim="metadataForm.groupName"
+            list="pc-groups"
+            maxlength="64"
+            :disabled="groupsLoading || metadataSaving"
+            placeholder="Выберите существующую или введите новую группу"
+          />
+          <small class="field-hint">Можно выбрать существующую группу или создать новую прямо из этого поля.</small>
         </div>
         <div class="actions full-span">
-          <button class="btn secondary" type="submit" :disabled="!metadataDirty || metadataSaving || groupsLoading">
+          <button class="btn secondary" type="button" :disabled="metadataSaving" @click="cancelMetadataEdit">
+            Отмена
+          </button>
+          <button class="btn" type="submit" :disabled="!metadataDirty || metadataSaving || groupsLoading">
             {{ metadataSaving ? 'Сохраняю...' : 'Сохранить имя и группу' }}
           </button>
         </div>
       </form>
+      <datalist id="pc-groups">
+        <option v-for="group in groups" :key="group.id" :value="group.name" />
+      </datalist>
       <div class="action-clusters">
         <section class="action-cluster">
           <div class="cluster-label">Обслуживание</div>
@@ -201,6 +214,9 @@
           autocomplete="new-password"
           :placeholder="remoteSettings?.hasPassword ? 'Оставьте пустым, чтобы не менять' : 'Введите пароль'"
         />
+        <small v-if="remoteSettings?.hasPassword" class="field-hint">
+          Сохраненный пароль не показывается повторно. Пустое поле не удаляет его и не заменяет.
+        </small>
       </div>
 
       <label v-if="isVnc" class="toggle-card">
@@ -220,8 +236,8 @@
       </label>
 
       <div class="remote-meta full-span">
-        <span>Effective host: <strong>{{ remoteSettings?.resolvedHost || pc?.ip || '-' }}</strong></span>
-        <span>Password: <strong>{{ remoteSettings?.hasPassword ? 'saved' : 'not set' }}</strong></span>
+        <span>Хост подключения: <strong>{{ remoteSettings?.resolvedHost || pc?.ip || '-' }}</strong></span>
+        <span>Пароль: <strong>{{ remoteSettings?.hasPassword ? 'сохранен' : 'не задан' }}</strong></span>
       </div>
 
       <p v-if="supportsAutoRemoteSetup" class="remote-helper full-span">
@@ -322,6 +338,7 @@ const error = ref('');
 const deleteLoading = ref(false);
 const groupsLoading = ref(false);
 const metadataSaving = ref(false);
+const metadataEditing = ref(false);
 const remoteSettings = ref(null);
 const remoteSaving = ref(false);
 const remoteSetupLoading = ref(false);
@@ -344,7 +361,7 @@ const remoteForm = reactive({
 
 const metadataForm = reactive({
   name: '',
-  groupId: null
+  groupName: ''
 });
 
 const pcId = () => Number(route.params.id);
@@ -380,6 +397,7 @@ const clientUpdateSummary = computed(() => {
     ? 'Требуется обновление'
     : 'Агент для ПК уже актуален';
 });
+const currentGroupName = computed(() => resolvePcGroupName(pc.value));
 const openRemoteDesktopLabel = computed(() =>
   remoteFormDirty.value ? `Сохранить и открыть ${remoteProtocolLabel.value}` : `Открыть ${remoteProtocolLabel.value}`
 );
@@ -471,11 +489,23 @@ const remoteFormDirty = computed(() => {
 const metadataDirty = computed(() => {
   const currentName = (pc.value?.name || '').trim();
   const nextName = (metadataForm.name || '').trim();
-  const currentGroupId = Number(pc.value?.pcGroup?.id || 0);
-  const nextGroupId = Number(metadataForm.groupId || 0);
+  const currentGroupName = normalizeGroupName(resolvePcGroupName(pc.value));
+  const nextGroupName = normalizeGroupName(metadataForm.groupName);
 
-  return currentName !== nextName || currentGroupId !== nextGroupId;
+  return currentName !== nextName || currentGroupName !== nextGroupName;
 });
+
+const resolvePcGroupName = (pcData) => pcData?.pcGroup?.name || pcData?.pcGroupName || '';
+const resolvePcGroupId = (pcData) => pcData?.pcGroup?.id ?? pcData?.pcGroupId ?? null;
+const normalizeGroupName = (value) => normalizeValue(value)?.toLowerCase() ?? null;
+
+const findGroupByName = (groupName) => {
+  const normalized = normalizeGroupName(groupName);
+  if (!normalized) {
+    return null;
+  }
+  return groups.value.find((group) => normalizeGroupName(group.name) === normalized) || null;
+};
 
 const applyRemoteSettings = (settings) => {
   remoteSettings.value = settings;
@@ -493,7 +523,7 @@ const applyRemoteSettings = (settings) => {
 
 const applyMetadataForm = (pcData) => {
   metadataForm.name = pcData?.name || '';
-  metadataForm.groupId = pcData?.pcGroup?.id ?? null;
+  metadataForm.groupName = resolvePcGroupName(pcData);
 };
 
 const loadPc = async () => {
@@ -584,21 +614,43 @@ const sendCommand = async (cmd) => {
 
 const savePcMetadata = async () => {
   if (!pc.value) return;
+  const nextGroupName = (metadataForm.groupName || '').trim();
+  if (!nextGroupName) {
+    error.value = 'Укажите группу ПК.';
+    return;
+  }
   error.value = '';
   metadataSaving.value = true;
   try {
+    const matchedGroup = findGroupByName(nextGroupName);
     const updated = await updatePcMetadata(pcId(), {
       name: metadataForm.name.trim(),
-      pcGroupId: Number(metadataForm.groupId)
+      pcGroupId: matchedGroup?.id ?? null,
+      pcGroupName: nextGroupName
     });
     pc.value = updated;
     applyMetadataForm(updated);
+    metadataEditing.value = false;
     commandResult.value = 'Имя ПК и группа обновлены.';
   } catch (e) {
     error.value = e.message || 'Не удалось обновить имя или группу ПК';
   } finally {
     metadataSaving.value = false;
   }
+};
+
+const toggleMetadataEdit = () => {
+  if (metadataEditing.value) {
+    cancelMetadataEdit();
+    return;
+  }
+  applyMetadataForm(pc.value);
+  metadataEditing.value = true;
+};
+
+const cancelMetadataEdit = () => {
+  applyMetadataForm(pc.value);
+  metadataEditing.value = false;
 };
 
 const sendCustom = async () => {
@@ -799,6 +851,7 @@ watch(() => route.params.id, async () => {
   programs.value = [];
   programsLoaded.value = false;
   showPrograms.value = false;
+  metadataEditing.value = false;
   clientUpdateStatus.value = null;
   clientUpdateMessage.value = '';
   await Promise.all([loadPc(), loadGroups(), loadRemoteSettings(), loadClientUpdateStatus()]);
@@ -812,10 +865,20 @@ watch(() => route.params.id, async () => {
 .info-list div { display: flex; justify-content: space-between; gap: 12px; }
 .label { color: var(--muted); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.metadata-actions {
+  margin-bottom: 14px;
+}
 .edit-grid {
   display: grid;
   gap: 12px;
   margin-bottom: 16px;
+}
+.field-hint {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
 }
 .action-clusters {
   display: grid;

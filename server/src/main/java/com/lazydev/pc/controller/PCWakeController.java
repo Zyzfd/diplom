@@ -51,7 +51,7 @@ public class PCWakeController {
   @PutMapping("/{pcId}")
   public PC updatePc(@PathVariable Long pcId, @RequestBody @Valid PCUpdateDto dto) {
     log.debug("Update PC metadata: {}", pcId);
-    return pcService.updateMetadata(pcId, dto.getName(), dto.getPcGroupId());
+    return pcService.updateMetadata(pcId, dto.getName(), dto.getPcGroupId(), dto.getPcGroupName());
   }
 
   @DeleteMapping("/{pcId}")

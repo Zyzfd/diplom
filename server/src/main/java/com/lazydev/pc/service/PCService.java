@@ -178,9 +178,9 @@ public class PCService {
   }
 
   @Transactional
-  public PC updateMetadata(Long pcId, String name, Long pcGroupId) {
+  public PC updateMetadata(Long pcId, String name, Long pcGroupId, String pcGroupName) {
     final PC pc = findById(pcId);
-    final PCGroup pcGroup = findGroupById(pcGroupId);
+    final PCGroup pcGroup = resolveMetadataGroup(pcGroupId, pcGroupName);
 
     pc.setName(name == null ? null : name.trim());
     pc.setPcGroup(pcGroup);
@@ -192,6 +192,27 @@ public class PCService {
         saved.getName(),
         saved.getPcGroup() == null ? null : saved.getPcGroup().getName());
     return saved;
+  }
+
+  private PCGroup resolveMetadataGroup(Long pcGroupId, String pcGroupName) {
+    if (pcGroupId != null) {
+      return findGroupById(pcGroupId);
+    }
+    return findOrCreateGroupByName(pcGroupName);
+  }
+
+  private PCGroup findOrCreateGroupByName(String groupName) {
+    String normalizedGroupName = groupName == null ? null : groupName.trim();
+    if (!StringUtils.hasText(normalizedGroupName)) {
+      throw new IllegalArgumentException("PC group name is required");
+    }
+
+    return pcGroupRepository.findByNameIgnoreCase(normalizedGroupName)
+        .orElseGet(() -> {
+          PCGroup pcGroup = new PCGroup(normalizedGroupName);
+          validatorUtil.validate(pcGroup);
+          return pcGroupRepository.save(pcGroup);
+        });
   }
 
   @Transactional
@@ -278,15 +299,7 @@ public class PCService {
         throw e;
       }
     }
-    Optional<PCGroup> currentPcGroupOpt = pcGroupRepository
-        .findPCGroupByName(resolvedPcGroupName);
-    PCGroup currentPcGroup;
-    if (currentPcGroupOpt.isPresent()) {
-      currentPcGroup = currentPcGroupOpt.get();
-    } else {
-      currentPcGroup = pcGroupRepository
-          .save(new PCGroup(resolvedPcGroupName));
-    }
+    PCGroup currentPcGroup = findOrCreateGroupByName(resolvedPcGroupName);
     if (currentPcOpt.isEmpty()) {
       currentPc = createPC(new PC(pcRegisterDto.getName(),
           pcRegisterDto.getIp(), pcRegisterDto.getMac(), pcRegisterDto.getOs(),
