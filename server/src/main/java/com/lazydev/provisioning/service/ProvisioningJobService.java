@@ -48,6 +48,7 @@ public class ProvisioningJobService {
   private static final String DEFAULT_CONFIG_FILE_NAME = "conf.json";
   private static final String DEFAULT_LINUX_INSTALL_PATH = "/opt/clientmachine/clientmachine";
   private static final String DEFAULT_WINDOWS_INSTALL_PATH = "C:\\ProgramData\\ClientMachine\\ClientMachine.exe";
+  private static final String WINDOWS_SERVICE_DEPENDENCIES = "Tcpip/NlaSvc";
   private static final String AUTO_ADAPTER_PLACEHOLDER = "auto";
   private static final int DEFAULT_MACHINE_PORT = 9876;
   private static final int MAX_PORT = 65535;
@@ -189,11 +190,7 @@ public class ProvisioningJobService {
           .findEntityById(job.getCredential().getId());
       String credentialSecret = provisioningCredentialService.decryptSecret(credential);
       if (!StringUtils.hasText(credentialSecret)) {
-        String secretLabel = credential.getAuthType() == com.lazydev.provisioning.model.ProvisioningCredentialAuthType.SSH_PASSWORD
-            ? "password"
-            : "private key";
-        throw new ProvisioningException(
-            "Provisioning credential " + secretLabel + " is empty");
+        throw new ProvisioningException("Provisioning credential password is empty");
       }
       resolveRuntimeClientSettings(job, credential, credentialSecret, logBuilder);
 
@@ -261,12 +258,8 @@ public class ProvisioningJobService {
     runCommand(job, credential, credentialSecret, writeConfig,
         "Write conf.json", logBuilder);
 
-    String installDir = parentPath(job.getClientInstallPath(), ProvisioningTargetOs.LINUX);
     String downloadClient = wrapLinuxCommand(
-        "mkdir -p \"" + escapeForDoubleQuotedShell(installDir) + "\""
-            + " && curl -fsSL \"" + escapeForDoubleQuotedShell(job.getClientDownloadUrl())
-            + "\" -o \"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\""
-            + " && chmod +x \"" + escapeForDoubleQuotedShell(job.getClientInstallPath()) + "\"",
+        buildLinuxClientDownloadCommand(job),
         job.getUseSudo(), sudoPassword);
     runCommand(job, credential, credentialSecret, downloadClient,
         "Download client binary", logBuilder);
@@ -290,7 +283,7 @@ public class ProvisioningJobService {
     String command = powershellEncodedCommand(script);
 
     runCommand(job, credential, credentialSecret, command,
-        "Configure and install Windows startup task", logBuilder);
+        "Configure and install Windows service", logBuilder);
     appendLog(logBuilder, "Windows provisioning finished");
   }
 
@@ -303,7 +296,6 @@ public class ProvisioningJobService {
         job.getTargetHost(),
         job.getTargetPort(),
         credential.getUsername(),
-        credential.getAuthType(),
         credentialSecret,
         command);
     ensureNotCancelled(job.getId(), "Provisioning cancelled during step: " + step);
@@ -332,13 +324,15 @@ public class ProvisioningJobService {
     config.put("port_machine", String.valueOf(job.getMachinePort()));
     config.put("adapter", job.getAdapter());
     config.put("group", groupValue);
+    config.put("service_name", job.getServiceName());
     return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(config);
   }
 
   private String buildWindowsScript(ProvisioningJob job, String configJson) {
     StringBuilder script = new StringBuilder();
     script.append("$ErrorActionPreference = 'Stop'\n");
-    script.append("$taskName = '").append(escapePowershellSingleQuote(job.getServiceName())).append("'\n");
+    script.append("$serviceName = '")
+        .append(escapePowershellSingleQuote(job.getServiceName())).append("'\n");
     script.append("$installPath = '").append(escapePowershellSingleQuote(job.getClientInstallPath()))
         .append("'\n");
     script.append("$configPath = '").append(escapePowershellSingleQuote(job.getConfigPath())).append("'\n");
@@ -351,19 +345,50 @@ public class ProvisioningJobService {
     script.append("[System.IO.File]::WriteAllText($configPath, $configJson, $utf8NoBom)\n");
     script.append("Invoke-WebRequest -Uri $downloadUrl -OutFile $installPath -UseBasicParsing\n");
     script.append("Unblock-File -Path $installPath -ErrorAction SilentlyContinue\n");
-    script.append("if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {\n");
-    script.append("  Unregister-ScheduledTask -TaskName $taskName -Confirm:$false | Out-Null\n");
+    script.append("if (Get-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue) {\n");
+    script.append("  Unregister-ScheduledTask -TaskName $serviceName -Confirm:$false | Out-Null\n");
     script.append("}\n");
-    script.append("$action = New-ScheduledTaskAction -Execute $installPath -Argument ('--config \"{0}\"' -f $configPath)\n");
-    script.append("$trigger = New-ScheduledTaskTrigger -AtStartup\n");
-    script.append("$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest\n");
-    script.append("$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable ")
-        .append("-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries ")
-        .append("-RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)\n");
-    script.append("$task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings\n");
-    script.append("Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null\n");
-    script.append("Start-ScheduledTask -TaskName $taskName\n");
+    script.append("$existingService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue\n");
+    script.append("if ($existingService) {\n");
+    script.append("  try {\n");
+    script.append("    Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue\n");
+    script.append("  } catch {\n");
+    script.append("  }\n");
+    script.append("  sc.exe delete $serviceName | Out-Null\n");
+    script.append("  for ($i = 0; $i -lt 30; $i++) {\n");
+    script.append("    Start-Sleep -Seconds 1\n");
+    script.append("    if (-not (Get-Service -Name $serviceName -ErrorAction SilentlyContinue)) {\n");
+    script.append("      break\n");
+    script.append("    }\n");
+    script.append("  }\n");
+    script.append("}\n");
+    script.append("$binaryPath = ('\"{0}\" --service --service-name \"{1}\" --config \"{2}\"' -f ")
+        .append("$installPath, $serviceName, $configPath)\n");
+    script.append("New-Service -Name $serviceName -BinaryPathName $binaryPath ")
+        .append("-DisplayName $serviceName -StartupType Automatic | Out-Null\n");
+    script.append("sc.exe description $serviceName ")
+        .append("'Remote Administration ClientMachine service' | Out-Null\n");
+    script.append("sc.exe config $serviceName start= delayed-auto | Out-Null\n");
+    script.append("sc.exe config $serviceName depend= ")
+        .append(WINDOWS_SERVICE_DEPENDENCIES)
+        .append(" | Out-Null\n");
+    script.append("Start-Service -Name $serviceName\n");
     return script.toString();
+  }
+
+  String buildLinuxClientDownloadCommand(ProvisioningJob job) {
+    String installDir = parentPath(job.getClientInstallPath(), ProvisioningTargetOs.LINUX);
+    String installPath = escapeForDoubleQuotedShell(job.getClientInstallPath());
+    return "mkdir -p \"" + escapeForDoubleQuotedShell(installDir) + "\""
+        + " && curl -fsSL \"" + escapeForDoubleQuotedShell(job.getClientDownloadUrl())
+        + "\" -o \"" + installPath + "\""
+        + " && header=$(od -An -tx1 -N4 \"" + installPath + "\" | tr -d '[:space:]')"
+        + " && if [ \"$header\" != \"7f454c46\" ]; then "
+        + "echo 'Downloaded file is not a Linux ELF binary:' >&2; "
+        + "head -n 5 \"" + installPath + "\" >&2; "
+        + "exit 1; "
+        + "fi"
+        + " && chmod +x \"" + installPath + "\"";
   }
 
   String buildLinuxServiceInstallCommand(ProvisioningJob job) {
@@ -612,7 +637,6 @@ public class ProvisioningJobService {
         job.getTargetHost(),
         job.getTargetPort(),
         credential.getUsername(),
-        credential.getAuthType(),
         credentialSecret,
         command);
     ensureNotCancelled(job.getId(), "Provisioning cancelled during step: " + step);
@@ -825,34 +849,15 @@ public class ProvisioningJobService {
   }
 
   private String resolveLatestReleaseClientDownloadUrl(ProvisioningTargetOs targetOs) {
-    String resolvedLatestReleaseApiUrl = configuredLatestReleaseApiUrl();
-    if (!StringUtils.hasText(resolvedLatestReleaseApiUrl)) {
-      throw new ProvisioningException(
-          "clientDownloadUrl is not provided and latest release API is not configured. "
-              + "Set provisioning.client.download.latest-release-api-url");
-    }
+    return resolveLatestClientRelease(targetOs).downloadUrl();
+  }
 
+  public LatestClientRelease resolveLatestClientRelease(ProvisioningTargetOs targetOs) {
     try {
-      HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-          .uri(URI.create(resolvedLatestReleaseApiUrl))
-          .timeout(Duration.ofSeconds(LATEST_RELEASE_HTTP_TIMEOUT_SEC))
-          .header("Accept", "application/json")
-          .GET();
-      String resolvedPrivateToken = configuredLatestReleasePrivateToken();
-      if (StringUtils.hasText(resolvedPrivateToken)) {
-        requestBuilder.header("PRIVATE-TOKEN", resolvedPrivateToken);
-      }
-
-      HttpResponse<String> response = httpClient.send(
-          requestBuilder.build(),
-          HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-      if (response.statusCode() < 200 || response.statusCode() >= 300) {
-        throw new ProvisioningException(
-            "Failed to fetch latest release metadata. HTTP " + response.statusCode());
-      }
-
-      JsonNode releaseJson = objectMapper.readTree(response.body());
-      return findClientAssetUrl(releaseJson, targetOs);
+      JsonNode releaseJson = fetchLatestReleaseJson();
+      return new LatestClientRelease(
+          normalizeClientVersion(extractReleaseVersion(releaseJson)),
+          findClientAssetUrl(releaseJson, targetOs));
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) {
         Thread.currentThread().interrupt();
@@ -862,6 +867,57 @@ public class ProvisioningJobService {
       throw new ProvisioningException(
           "Invalid provisioning.client.download.latest-release-api-url", e);
     }
+  }
+
+  private JsonNode fetchLatestReleaseJson() throws IOException, InterruptedException {
+    String resolvedLatestReleaseApiUrl = configuredLatestReleaseApiUrl();
+    if (!StringUtils.hasText(resolvedLatestReleaseApiUrl)) {
+      throw new ProvisioningException(
+          "clientDownloadUrl is not provided and latest release API is not configured. "
+              + "Set provisioning.client.download.latest-release-api-url");
+    }
+
+    HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+        .uri(URI.create(resolvedLatestReleaseApiUrl))
+        .timeout(Duration.ofSeconds(LATEST_RELEASE_HTTP_TIMEOUT_SEC))
+        .header("Accept", "application/json")
+        .GET();
+    String resolvedPrivateToken = configuredLatestReleasePrivateToken();
+    if (StringUtils.hasText(resolvedPrivateToken)) {
+      requestBuilder.header("PRIVATE-TOKEN", resolvedPrivateToken);
+    }
+
+    HttpResponse<String> response = httpClient.send(
+        requestBuilder.build(),
+        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    if (response.statusCode() < 200 || response.statusCode() >= 300) {
+      throw new ProvisioningException(
+          "Failed to fetch latest release metadata. HTTP " + response.statusCode());
+    }
+    return objectMapper.readTree(response.body());
+  }
+
+  private String extractReleaseVersion(JsonNode releaseJson) {
+    String tagName = releaseJson.path("tag_name").asText("");
+    if (StringUtils.hasText(tagName)) {
+      return tagName;
+    }
+    String name = releaseJson.path("name").asText("");
+    if (StringUtils.hasText(name)) {
+      return name;
+    }
+    throw new ProvisioningException("Latest release response does not contain tag_name/name");
+  }
+
+  public String normalizeClientVersion(String version) {
+    if (!StringUtils.hasText(version)) {
+      return null;
+    }
+    String normalized = version.trim();
+    if (normalized.startsWith("v") || normalized.startsWith("V")) {
+      normalized = normalized.substring(1);
+    }
+    return normalized;
   }
 
   private String findClientAssetUrl(JsonNode releaseJson, ProvisioningTargetOs targetOs) {
@@ -883,7 +939,7 @@ public class ProvisioningJobService {
       String name = link.path("name").asText("");
       String url = link.path("url").asText("");
       String directAssetUrl = link.path("direct_asset_url").asText("");
-      String candidateUrl = StringUtils.hasText(directAssetUrl) ? directAssetUrl : url;
+      String candidateUrl = StringUtils.hasText(url) ? url : directAssetUrl;
       if (!StringUtils.hasText(candidateUrl)) {
         continue;
       }
@@ -1141,6 +1197,9 @@ public class ProvisioningJobService {
         job.getFinishedAt(),
         job.getEnrollmentTokenId(),
         job.getEnrollmentTokenExpiresAt());
+  }
+
+  public record LatestClientRelease(String version, String downloadUrl) {
   }
 
   private static class ProvisioningJobCancelledException extends RuntimeException {

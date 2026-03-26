@@ -1,7 +1,6 @@
 package com.lazydev.provisioning.service;
 
 import com.lazydev.provisioning.model.ProvisioningCredential;
-import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
 import com.lazydev.provisioning.model.ProvisioningCredentialCreateDto;
 import com.lazydev.provisioning.model.ProvisioningCredentialDto;
 import com.lazydev.provisioning.model.ProvisioningJob;
@@ -14,11 +13,13 @@ import jakarta.transaction.Transactional;
 import java.util.Date;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
+@Log4j2
 public class ProvisioningCredentialService {
   private final ProvisioningCredentialRepository credentialRepository;
   private final ProvisioningJobRepository provisioningJobRepository;
@@ -35,7 +36,6 @@ public class ProvisioningCredentialService {
 
   @Transactional
   public ProvisioningCredentialDto create(ProvisioningCredentialCreateDto request) {
-    validateAuthType(request);
     credentialRepository.findByNameIgnoreCase(request.getName().trim())
         .ifPresent(c -> {
           throw new ProvisioningException("Provisioning credential name already exists: "
@@ -46,14 +46,17 @@ public class ProvisioningCredentialService {
     ProvisioningCredential credential = new ProvisioningCredential(
         request.getName().trim(),
         request.getUsername().trim(),
-        request.getAuthType(),
+        com.lazydev.provisioning.model.ProvisioningCredentialAuthType.SSH_PASSWORD,
         secretCryptoService.encrypt(request.getSecret()),
         true,
         now);
     credential.setUpdatedAt(now);
 
     validatorUtil.validate(credential);
-    return toDto(credentialRepository.save(credential));
+    ProvisioningCredential saved = credentialRepository.save(credential);
+    log.info("Provisioning credential created: id={}, name={}, username={}, authType={}",
+        saved.getId(), saved.getName(), saved.getUsername(), saved.getAuthType());
+    return toDto(saved);
   }
 
   @Transactional
@@ -92,6 +95,8 @@ public class ProvisioningCredentialService {
 
     credentialRepository.delete(credential);
     credentialRepository.flush();
+    log.info("Provisioning credential deleted: id={}, name={}, deletedJobs={}",
+        credential.getId(), credential.getName(), jobsCount);
   }
 
   @Transactional
@@ -105,15 +110,6 @@ public class ProvisioningCredentialService {
       throw new ProvisioningException("Provisioning credential secret is empty");
     }
     return secretCryptoService.decrypt(credential.getEncryptedSecret());
-  }
-
-  private void validateAuthType(ProvisioningCredentialCreateDto request) {
-    if (request.getAuthType() == ProvisioningCredentialAuthType.SSH_PRIVATE_KEY
-        || request.getAuthType() == ProvisioningCredentialAuthType.SSH_PASSWORD) {
-      return;
-    }
-    throw new ProvisioningException(
-        "Unsupported provisioning credential authType: " + request.getAuthType());
   }
 
   private ProvisioningCredentialDto toDto(ProvisioningCredential credential) {

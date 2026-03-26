@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonBackReference;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.lazydev.remotedesktop.model.RemoteDesktopProtocol;
 import com.lazydev.program.model.Program;
 import jakarta.persistence.CascadeType;
@@ -21,6 +22,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
@@ -97,6 +100,19 @@ public class PC {
   @Setter
   private Integer wolPort;
 
+  @Column(nullable = true, length = 64)
+  @Size(max = 64)
+  @Getter
+  @Setter
+  private String clientVersion;
+
+  @Column(nullable = true)
+  @Min(1)
+  @Max(65535)
+  @Getter
+  @Setter
+  private Integer clientPort;
+
   @JsonIgnore
   @Column(nullable = true)
   @Getter
@@ -150,6 +166,111 @@ public class PC {
   @Setter
   private Boolean remoteDesktopReadOnly;
 
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Boolean remoteDesktopVncEnabled;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 255)
+  @Size(max = 255)
+  @Getter
+  @Setter
+  private String remoteDesktopVncHost;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Integer remoteDesktopVncPort;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 4096)
+  @Size(max = 4096)
+  @Getter
+  @Setter
+  private String remoteDesktopVncEncryptedPassword;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Boolean remoteDesktopVncReadOnly;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Boolean remoteDesktopRdpEnabled;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 255)
+  @Size(max = 255)
+  @Getter
+  @Setter
+  private String remoteDesktopRdpHost;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Integer remoteDesktopRdpPort;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 128)
+  @Size(max = 128)
+  @Getter
+  @Setter
+  private String remoteDesktopRdpUsername;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 128)
+  @Size(max = 128)
+  @Getter
+  @Setter
+  private String remoteDesktopRdpDomain;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 4096)
+  @Size(max = 4096)
+  @Getter
+  @Setter
+  private String remoteDesktopRdpEncryptedPassword;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Boolean remoteDesktopSshEnabled;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 255)
+  @Size(max = 255)
+  @Getter
+  @Setter
+  private String remoteDesktopSshHost;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Integer remoteDesktopSshPort;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 128)
+  @Size(max = 128)
+  @Getter
+  @Setter
+  private String remoteDesktopSshUsername;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 4096)
+  @Size(max = 4096)
+  @Getter
+  @Setter
+  private String remoteDesktopSshEncryptedPassword;
+
   @NotNull
   @Getter
   @Setter
@@ -162,6 +283,16 @@ public class PC {
   @Setter
   @JsonManagedReference
   private List<Program> programs;
+
+  @JsonProperty("pcGroupId")
+  public Long getPcGroupId() {
+    return pcGroup == null ? null : pcGroup.getId();
+  }
+
+  @JsonProperty("pcGroupName")
+  public String getPcGroupName() {
+    return pcGroup == null ? null : pcGroup.getName();
+  }
 
   public PC(String name, String ip, String mac, String os, Boolean alive,
       PCGroup pcGroup) {

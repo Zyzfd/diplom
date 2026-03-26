@@ -120,6 +120,12 @@ class CommandControllerTest {
     assertThat(result.getResponse().getContentType())
         .isEqualTo("application/json");
 
+    PC refreshed = pcRepository.findById(pcs.get(0).getId()).orElseThrow();
+    assertThat(refreshed.getAlive()).isFalse();
+    assertThat(pcRegistrationRepository.findByPc(refreshed))
+        .extracting(registration -> registration.getAlive())
+        .contains(true, false);
+
     pcRegistrationRepository.deleteAll();
     pcRepository.deleteAll();
   }

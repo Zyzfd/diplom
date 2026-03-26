@@ -12,11 +12,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
+@Log4j2
 public class UserService {
   private final UserRepository userRepository;
   private final ValidatorUtil validatorUtil;
@@ -43,6 +45,7 @@ public class UserService {
         .orElseThrow(() -> new LoginNotFoundException(login));
     if (!Objects.equals(PasswordEncoder.decrypt(user.getPassword()),
         password)) {
+      log.warn("User update rejected: login={}, reason=invalid-current-password", login);
       throw new LoginPasswordFailedException(login, password);
     }
     if (StringUtils.hasText(login)) {
@@ -57,6 +60,7 @@ public class UserService {
     // user.setNotify(notify);
     validatorUtil.validate(user);
     userRepository.save(user);
+    log.info("User updated: login={}, email={}", user.getLogin(), user.getEmail());
     return user;
   }
 
@@ -65,8 +69,10 @@ public class UserService {
     User user = userRepository.findOneByLoginIgnoreCase(login)
         .orElseThrow(() -> new LoginNotFoundException(login));
     if (Objects.equals(PasswordEncoder.decrypt(user.getPassword()), password)) {
+      log.info("User login succeeded: login={}", login);
       return user;
     } else {
+      log.warn("User login failed: login={}", login);
       throw new LoginPasswordFailedException(login, password);
     }
   }
@@ -84,6 +90,8 @@ public class UserService {
     final User user = new User(login, PasswordEncoder.encrypt(password),
         email /* , notify */);
     validatorUtil.validate(user);
-    return userRepository.save(user);
+    User saved = userRepository.save(user);
+    log.info("User created: login={}, email={}", saved.getLogin(), saved.getEmail());
+    return saved;
   }
 }

@@ -3,7 +3,11 @@ package com.lazydev.util.error;
 import com.lazydev.pc.repository.MacNotFoundException;
 import com.lazydev.pc.repository.PCGroupNotFoundException;
 import com.lazydev.pc.repository.PCNotFoundException;
+import com.lazydev.pc.service.ClientUpdateException;
 import com.lazydev.remotedesktop.service.RemoteDesktopException;
+import com.lazydev.softwareinstall.service.SoftwareInstallException;
+import com.lazydev.softwareinstall.service.SoftwareInstallJobNotFoundException;
+import com.lazydev.softwareinstall.service.SoftwarePackageNotFoundException;
 import com.lazydev.provisioning.repository.EnrollmentTokenInvalidException;
 import com.lazydev.provisioning.repository.ProvisioningCredentialNotFoundException;
 import com.lazydev.provisioning.repository.ProvisioningJobNotFoundException;
@@ -16,6 +20,7 @@ import java.util.stream.Collectors;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -30,6 +35,10 @@ public class AdviceController {
       ProvisioningCredentialNotFoundException.class,
       ProvisioningJobNotFoundException.class,
       ProvisioningException.class,
+      ClientUpdateException.class,
+      SoftwareInstallException.class,
+      SoftwareInstallJobNotFoundException.class,
+      SoftwarePackageNotFoundException.class,
       RemoteDesktopException.class })
   public ResponseEntity<Object> handleException(Throwable e) {
     return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
@@ -43,6 +52,15 @@ public class AdviceController {
             .map(DefaultMessageSourceResolvable::getDefaultMessage)
             .collect(Collectors.toSet()));
     return handleException(validationException);
+  }
+
+  @ExceptionHandler(MaxUploadSizeExceededException.class)
+  public ResponseEntity<Object> handleMaxUploadSizeExceededException(
+      MaxUploadSizeExceededException e) {
+    return new ResponseEntity<>(
+        "Uploaded archive exceeds the configured server upload limit. "
+            + "Increase spring.servlet.multipart.max-file-size / max-request-size if needed.",
+        HttpStatus.PAYLOAD_TOO_LARGE);
   }
 
   @ExceptionHandler(Exception.class)

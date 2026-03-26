@@ -1,0 +1,226 @@
+nameOverride: ""
+fullnameOverride: ""
+
+imagePullSecrets: []
+
+server:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: registry.zyzf.space/main/diplom
+    tag: server-latest
+    pullPolicy: Always
+  service:
+    port: 8080
+    type: ClusterIP
+  ingress:
+    enabled: true
+    className: haproxy
+    annotations:
+      cert-manager.io/cluster-issuer: cloudflare-issuer
+      haproxy-ingress.github.io/proxy-body-size: 4096m
+      ingress.kubernetes.io/proxy-body-size: 4096m
+    host: api.remote-administration.zyzf.space
+    tls:
+      enabled: true
+      secretName: api-remote-administration-zyzf-space-secret
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1024Mi
+  database:
+    createSecret: false
+    existingSecret: database-connection
+    secretKeys:
+      url: DB_URL
+      user: DB_USER
+      password: DB_PASSWORD
+    url: ""
+    user: ""
+    password: ""
+  secretEnv:
+    createSecret: false
+    existingSecret: ""
+    secretKeys:
+      provisioningCryptoSecret: PROVISIONING_CRYPTO_SECRET
+      provisioningClientReleasePrivateToken: PROVISIONING_CLIENT_RELEASE_PRIVATE_TOKEN
+    values:
+      provisioningCryptoSecret: ""
+      provisioningClientReleasePrivateToken: ""
+  env:
+    debug: false
+    healthcheckFixedRateMs: 900000
+    provisioningSshConnectTimeoutSec: 15
+    provisioningSshCommandTimeoutSec: 600
+    provisioningAsyncCorePoolSize: 4
+    provisioningAsyncMaxPoolSize: 8
+    provisioningAsyncQueueCapacity: 100
+    provisioningEnrollmentTokenTtlHours: 24
+    provisioningClientLatestReleaseApiUrl: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
+    provisioningClientReleaseAssetLinux: Machine client Binary
+    provisioningClientReleaseAssetWindows: Machine client Windows exe
+    provisioningClientReleaseFileLinux: clientmachine-linux
+    provisioningClientReleaseFileWindows: clientmachine.exe
+    softwareInstallStoragePath: /data/software-install-storage
+    softwareInstallMaxUploadSize: 2047MB
+    springServletMultipartMaxFileSize: 2047MB
+    springServletMultipartMaxRequestSize: 2047MB
+    serverTomcatMaxHttpFormPostSize: 2047MB
+    serverTomcatMaxSwallowSize: 2047MB
+    wolRelayBaseUrl: ""
+    wolRelayConnectTimeoutMs: 2000
+    wolRelayReadTimeoutMs: 5000
+  persistence:
+    enabled: true
+    existingClaim: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 20Gi
+    storageClassName: ""
+    mountPath: /data/software-install-storage
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+remoteDesktop:
+  enabled: true
+  sessionTtlSec: 300
+  secret:
+    createSecret: true
+    existingSecret: ""
+    secretKey: REMOTE_DESKTOP_JSON_SECRET_KEY
+    value: 00112233445566778899aabbccddeeff
+
+wolRelay:
+  enabled: true
+  replicaCount: 1
+  hostNetwork: true
+  dnsPolicy: ClusterFirstWithHostNet
+  image:
+    repository: registry.zyzf.space/main/diplom
+    tag: wol-relay-latest
+    pullPolicy: Always
+  service:
+    port: 8081
+    type: ClusterIP
+  env:
+    debug: false
+    serverPort: 8081
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+frontend:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: registry.zyzf.space/main/diplom
+    tag: frontend-latest
+    pullPolicy: Always
+  service:
+    port: 80
+    type: ClusterIP
+  ingress:
+    enabled: true
+    className: haproxy
+    annotations:
+      cert-manager.io/cluster-issuer: cloudflare-issuer
+    host: remote-administration.zyzf.space
+    tls:
+      enabled: true
+      secretName: remote-administration-zyzf-space-secret
+  env:
+    viteApiUrl: https://api.remote-administration.zyzf.space
+    guacamoleProxyUrl: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+guacd:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: harbor.zyzf.space/dockerhub/guacamole/guacd
+    tag: 1.6.0
+    pullPolicy: Always
+  service:
+    port: 4822
+    type: ClusterIP
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 300m
+      memory: 256Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+guacamole:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: harbor.zyzf.space/dockerhub/guacamole/guacamole
+    tag: 1.6.0
+    pullPolicy: Always
+  service:
+    port: 8080
+    type: ClusterIP
+  env:
+    guacdHostname: ""
+    jsonEnabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 768Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+machineclient:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: registry.zyzf.space/main/diplom
+    tag: machine-latest
+    pullPolicy: Always
+  service:
+    port: 9876
+    type: ClusterIP
+  env:
+    config: conf.json
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

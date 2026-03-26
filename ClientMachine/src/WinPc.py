@@ -1,3 +1,4 @@
+import logging
 import re
 import ipaddress
 try:
@@ -9,19 +10,70 @@ import subprocess
 from AbstractPc import AbstractPc
 
 class WinPc(AbstractPc):
+    def _decode_windows_output(self, payload, prefer_utf8=False):
+        if not payload:
+            return ""
+        encodings = ["utf-8", "utf-8-sig", self._codec, "cp1251"]
+        if not prefer_utf8:
+            encodings = [self._codec, "cp1251", "utf-8", "utf-8-sig"]
+        seen = set()
+        for encoding in encodings:
+            if not encoding or encoding in seen:
+                continue
+            seen.add(encoding)
+            try:
+                return payload.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+        fallback = self._codec or "utf-8"
+        return payload.decode(fallback, errors="replace")
+
+    def _should_run_without_shell(self, cmd, going):
+        if going or not cmd:
+            return False
+        normalized = cmd.lstrip().lower()
+        return normalized.startswith("powershell.exe ") or normalized.startswith("powershell ")
+
     def run_command(self, cmd, context="C:\\", going=False):
         if going:
             cmd += f" & {self._goingCommand}"
-        result = subprocess.run(
+        use_shell = not self._should_run_without_shell(cmd, going)
+        logging.debug(
+            "Windows run_command: context=%s, going=%s, shell=%s, command=%s",
+            context,
+            going,
+            use_shell,
             cmd,
-            shell=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=context,
-            text=True,
-            encoding=self._codec,
         )
-        return result.stderr + result.stdout
+        try:
+            result = subprocess.run(
+                cmd,
+                shell=use_shell,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                cwd=context,
+                text=False,
+            )
+        except OSError:
+            if not use_shell:
+                logging.exception(
+                    "Direct Windows command execution failed, retrying through shell: command=%s",
+                    cmd,
+                )
+                result = subprocess.run(
+                    cmd,
+                    shell=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    cwd=context,
+                    text=False,
+                )
+            else:
+                raise
+        prefer_utf8 = not use_shell
+        return self._decode_windows_output(
+            result.stderr, prefer_utf8=prefer_utf8
+        ) + self._decode_windows_output(result.stdout, prefer_utf8=prefer_utf8)
 
     def run_powershell(self, script):
         result = subprocess.run(
@@ -36,10 +88,12 @@ class WinPc(AbstractPc):
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
-            encoding=self._codec,
+            text=False,
         )
-        return (result.stderr + result.stdout).strip()
+        return (
+            self._decode_windows_output(result.stderr, prefer_utf8=True)
+            + self._decode_windows_output(result.stdout, prefer_utf8=True)
+        ).strip()
 
     def __init__(self, conf):
         super().__init__()
@@ -49,6 +103,7 @@ class WinPc(AbstractPc):
         self._start_path = "C:\\"
 
         self.__Name_Pc = conf.ParseName()
+        self.__client_port = conf.ParsePort()
 
         adapter = conf.ParseAdapter()
         cidr_result = self.run_powershell(
@@ -73,7 +128,7 @@ class WinPc(AbstractPc):
             r"\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}", self.__ip.replace(".", "-")
         )
         if checkIp is None:
-            print(f"Check network adapter:{adapter} !!!")
+            logging.error("Invalid or missing Windows network adapter: adapter=%s", adapter)
             raise SystemExit(1)
 
         mac_result = self.run_powershell(
@@ -98,6 +153,14 @@ class WinPc(AbstractPc):
         self.__os = res
 
         self.__group = conf.ParseGroup()
+        logging.info(
+            "Windows PC context initialized: name=%s, ip=%s, mac=%s, os=%s, group=%s",
+            self.__Name_Pc,
+            self.__ip,
+            self.__mac_Address,
+            self.__os,
+            self.__group,
+        )
 
     def getStartPath(self):
         return self._start_path
@@ -121,11 +184,12 @@ class WinPc(AbstractPc):
         return self.__group
 
     def getData(self):
-        return {
-            "name": self.__Name_Pc,
-            "ip": self.__ip,
-            "mac": self.__mac_Address,
-            "os": self.__os,
-            "pcGroup": self.__group,
-            "broadcastIp": self.__broadcast_ip,
-        }
+        return self.build_registration_data(
+            self.__Name_Pc,
+            self.__ip,
+            self.__mac_Address,
+            self.__os,
+            self.__group,
+            self.__broadcast_ip,
+            client_port=self.__client_port,
+        )

@@ -1,4 +1,0 @@
-aiohttp
-_curves
-npyscreen
-fpdf

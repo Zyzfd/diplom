@@ -1,3 +1,4 @@
+import logging
 import re
 import subprocess
 
@@ -9,7 +10,7 @@ class MintPc(AbstractPc):
     def run_command(self, cmd, context="/etc/", going=False):
         if going:
             cmd += f" ; {self._placeCommand}"
-            print(cmd)
+        logging.debug("Mint run_command: context=%s, going=%s, command=%s", context, going, cmd)
         result = subprocess.run(
             cmd,
             shell=True,
@@ -30,6 +31,7 @@ class MintPc(AbstractPc):
         self._placeCommand = "pwd"
 
         self.__Name_Pc = conf.ParseName()
+        self.__client_port = conf.ParsePort()
         adapter = conf.ParseAdapter()
         cidr = self.run_command(
             "ip -o -4 addr show %s | awk '{print $4}' | head -n1" % adapter
@@ -42,7 +44,7 @@ class MintPc(AbstractPc):
             r"\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}", self.__ip.replace(".", "-")
         )
         if checkIp is None:
-            print(f"Check network adapter:{adapter} !!!")
+            logging.error("Invalid or missing Mint network adapter: adapter=%s", adapter)
             raise SystemExit(1)
 
         self.__mac_Address = self.run_command(
@@ -57,6 +59,14 @@ class MintPc(AbstractPc):
         )
 
         self.__group = conf.ParseGroup()
+        logging.info(
+            "Mint PC context initialized: name=%s, ip=%s, mac=%s, os=%s, group=%s",
+            self.__Name_Pc,
+            self.__ip,
+            self.__mac_Address,
+            self.__os,
+            self.__group,
+        )
 
     def getStartPath(self):
         return self._start_path
@@ -80,11 +90,12 @@ class MintPc(AbstractPc):
         return self.__group
 
     def getData(self):
-        return {
-            "name": self.__Name_Pc,
-            "ip": self.__ip,
-            "mac": self.__mac_Address,
-            "os": self.__os,
-            "pcGroup": self.__group,
-            "broadcastIp": self.__broadcast_ip,
-        }
+        return self.build_registration_data(
+            self.__Name_Pc,
+            self.__ip,
+            self.__mac_Address,
+            self.__os,
+            self.__group,
+            self.__broadcast_ip,
+            client_port=self.__client_port,
+        )

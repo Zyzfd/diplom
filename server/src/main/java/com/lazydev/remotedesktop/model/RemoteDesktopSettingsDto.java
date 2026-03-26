@@ -16,4 +16,7 @@ public class RemoteDesktopSettingsDto {
   private String domain;
   private Boolean readOnly;
   private Boolean hasPassword;
+  private RemoteDesktopProtocolSettingsDto vnc;
+  private RemoteDesktopProtocolSettingsDto rdp;
+  private RemoteDesktopProtocolSettingsDto ssh;
 }

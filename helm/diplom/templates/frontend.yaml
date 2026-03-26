@@ -1,0 +1,130 @@
+{{- if .Values.frontend.enabled }}
+{{- $guacamoleProxyUrl := .Values.frontend.env.guacamoleProxyUrl -}}
+{{- if and (not $guacamoleProxyUrl) .Values.guacamole.enabled -}}
+{{- $guacamoleProxyUrl = printf "http://%s:%v/guacamole/" (include "diplom.componentFullname" (dict "root" . "component" "guacamole-http")) .Values.guacamole.service.port -}}
+{{- else if not $guacamoleProxyUrl -}}
+{{- $guacamoleProxyUrl = "http://guacamole:8080/guacamole/" -}}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "frontend") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "frontend") | nindent 4 }}
+spec:
+  replicas: {{ .Values.frontend.replicaCount }}
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "frontend") | nindent 6 }}
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "frontend") | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: frontend
+          image: "{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}"
+          imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
+          resources:
+            {{- toYaml .Values.frontend.resources | nindent 12 }}
+          env:
+            - name: VITE_API_URL
+              value: {{ .Values.frontend.env.viteApiUrl | quote }}
+            - name: GUACAMOLE_PROXY_URL
+              value: {{ $guacamoleProxyUrl | quote }}
+            {{- with .Values.frontend.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - containerPort: {{ .Values.frontend.service.port }}
+              name: http
+              protocol: TCP
+          livenessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            tcpSocket:
+              port: http
+            timeoutSeconds: 1
+          readinessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            tcpSocket:
+              port: http
+            timeoutSeconds: 1
+          startupProbe:
+            failureThreshold: 30
+            periodSeconds: 5
+            successThreshold: 1
+            tcpSocket:
+              port: http
+            timeoutSeconds: 1
+      {{- with .Values.frontend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.frontend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.frontend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "frontend-http") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "frontend") | nindent 4 }}
+spec:
+  type: {{ .Values.frontend.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.frontend.service.port }}
+      protocol: TCP
+      targetPort: http
+  selector:
+    {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "frontend") | nindent 4 }}
+{{- if .Values.frontend.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "frontend") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "frontend") | nindent 4 }}
+  {{- with .Values.frontend.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.frontend.ingress.className }}
+  rules:
+    - host: {{ .Values.frontend.ingress.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "diplom.componentFullname" (dict "root" . "component" "frontend-http") }}
+                port:
+                  name: http
+  {{- if .Values.frontend.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.frontend.ingress.host }}
+      secretName: {{ .Values.frontend.ingress.tls.secretName }}
+  {{- end }}
+{{- end }}
+{{- end }}
