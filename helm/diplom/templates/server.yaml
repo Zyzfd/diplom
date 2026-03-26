@@ -1,0 +1,222 @@
+{{- if .Values.server.enabled }}
+{{- $wolRelayBaseUrl := .Values.server.env.wolRelayBaseUrl -}}
+{{- if and (not $wolRelayBaseUrl) .Values.wolRelay.enabled -}}
+{{- $wolRelayBaseUrl = printf "http://%s:%v" (include "diplom.componentFullname" (dict "root" . "component" "wol-relay-http")) .Values.wolRelay.service.port -}}
+{{- else if not $wolRelayBaseUrl -}}
+{{- $wolRelayBaseUrl = "http://localhost:8081" -}}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "server") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "server") | nindent 4 }}
+spec:
+  replicas: {{ .Values.server.replicaCount }}
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "server") | nindent 6 }}
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "server") | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: server
+          image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
+          imagePullPolicy: {{ .Values.server.image.pullPolicy }}
+          resources:
+            {{- toYaml .Values.server.resources | nindent 12 }}
+          env:
+            - name: DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "diplom.serverDatabaseSecretName" . }}
+                  key: {{ .Values.server.database.secretKeys.url }}
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "diplom.serverDatabaseSecretName" . }}
+                  key: {{ .Values.server.database.secretKeys.user }}
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "diplom.serverDatabaseSecretName" . }}
+                  key: {{ .Values.server.database.secretKeys.password }}
+            - name: DEBUG
+              value: {{ .Values.server.env.debug | quote }}
+            - name: WOL_RELAY_BASE_URL
+              value: {{ $wolRelayBaseUrl | quote }}
+            - name: WOL_RELAY_CONNECT_TIMEOUT_MS
+              value: {{ .Values.server.env.wolRelayConnectTimeoutMs | quote }}
+            - name: WOL_RELAY_READ_TIMEOUT_MS
+              value: {{ .Values.server.env.wolRelayReadTimeoutMs | quote }}
+            - name: PROVISIONING_SSH_CONNECT_TIMEOUT_SEC
+              value: {{ .Values.server.env.provisioningSshConnectTimeoutSec | quote }}
+            - name: PROVISIONING_SSH_COMMAND_TIMEOUT_SEC
+              value: {{ .Values.server.env.provisioningSshCommandTimeoutSec | quote }}
+            - name: PROVISIONING_ASYNC_CORE_POOL_SIZE
+              value: {{ .Values.server.env.provisioningAsyncCorePoolSize | quote }}
+            - name: PROVISIONING_ASYNC_MAX_POOL_SIZE
+              value: {{ .Values.server.env.provisioningAsyncMaxPoolSize | quote }}
+            - name: PROVISIONING_ASYNC_QUEUE_CAPACITY
+              value: {{ .Values.server.env.provisioningAsyncQueueCapacity | quote }}
+            - name: PROVISIONING_ENROLLMENT_TOKEN_TTL_HOURS
+              value: {{ .Values.server.env.provisioningEnrollmentTokenTtlHours | quote }}
+            - name: PROVISIONING_CLIENT_LATEST_RELEASE_API_URL
+              value: {{ .Values.server.env.provisioningClientLatestReleaseApiUrl | quote }}
+            - name: PROVISIONING_CLIENT_RELEASE_ASSET_LINUX
+              value: {{ .Values.server.env.provisioningClientReleaseAssetLinux | quote }}
+            - name: PROVISIONING_CLIENT_RELEASE_ASSET_WINDOWS
+              value: {{ .Values.server.env.provisioningClientReleaseAssetWindows | quote }}
+            - name: PROVISIONING_CLIENT_RELEASE_FILE_LINUX
+              value: {{ .Values.server.env.provisioningClientReleaseFileLinux | quote }}
+            - name: PROVISIONING_CLIENT_RELEASE_FILE_WINDOWS
+              value: {{ .Values.server.env.provisioningClientReleaseFileWindows | quote }}
+            - name: HEALTHCHECK_FIXED_RATE_MS
+              value: {{ .Values.server.env.healthcheckFixedRateMs | quote }}
+            - name: SOFTWARE_INSTALL_STORAGE_PATH
+              value: {{ .Values.server.env.softwareInstallStoragePath | quote }}
+            - name: SOFTWARE_INSTALL_MAX_UPLOAD_SIZE
+              value: {{ .Values.server.env.softwareInstallMaxUploadSize | quote }}
+            - name: SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE
+              value: {{ .Values.server.env.springServletMultipartMaxFileSize | quote }}
+            - name: SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE
+              value: {{ .Values.server.env.springServletMultipartMaxRequestSize | quote }}
+            - name: SERVER_TOMCAT_MAX_HTTP_FORM_POST_SIZE
+              value: {{ .Values.server.env.serverTomcatMaxHttpFormPostSize | quote }}
+            - name: SERVER_TOMCAT_MAX_SWALLOW_SIZE
+              value: {{ .Values.server.env.serverTomcatMaxSwallowSize | quote }}
+            - name: REMOTE_DESKTOP_ENABLED
+              value: {{ .Values.remoteDesktop.enabled | quote }}
+            - name: REMOTE_DESKTOP_SESSION_TTL_SEC
+              value: {{ .Values.remoteDesktop.sessionTtlSec | quote }}
+            {{- if include "diplom.remoteDesktopSecretName" . }}
+            - name: REMOTE_DESKTOP_JSON_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "diplom.remoteDesktopSecretName" . }}
+                  key: {{ .Values.remoteDesktop.secret.secretKey }}
+            {{- end }}
+            {{- if include "diplom.serverSecretEnvName" . }}
+            - name: PROVISIONING_CRYPTO_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "diplom.serverSecretEnvName" . }}
+                  key: {{ .Values.server.secretEnv.secretKeys.provisioningCryptoSecret }}
+            - name: PROVISIONING_CLIENT_RELEASE_PRIVATE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "diplom.serverSecretEnvName" . }}
+                  key: {{ .Values.server.secretEnv.secretKeys.provisioningClientReleasePrivateToken }}
+            {{- end }}
+            {{- with .Values.server.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - containerPort: {{ .Values.server.service.port }}
+              name: http
+              protocol: TCP
+          livenessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            timeoutSeconds: 3
+          readinessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            timeoutSeconds: 3
+          startupProbe:
+            failureThreshold: 30
+            periodSeconds: 5
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health
+              port: http
+            timeoutSeconds: 3
+          {{- if .Values.server.persistence.enabled }}
+          volumeMounts:
+            - name: software-install-storage
+              mountPath: {{ .Values.server.persistence.mountPath }}
+          {{- end }}
+      {{- if .Values.server.persistence.enabled }}
+      volumes:
+        - name: software-install-storage
+          persistentVolumeClaim:
+            claimName: {{ include "diplom.serverPvcName" . }}
+      {{- end }}
+      {{- with .Values.server.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "server-http") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "server") | nindent 4 }}
+spec:
+  type: {{ .Values.server.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.server.service.port }}
+      protocol: TCP
+      targetPort: http
+  selector:
+    {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "server") | nindent 4 }}
+{{- if .Values.server.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "server") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "server") | nindent 4 }}
+  {{- with .Values.server.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.server.ingress.className }}
+  rules:
+    - host: {{ .Values.server.ingress.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "diplom.componentFullname" (dict "root" . "component" "server-http") }}
+                port:
+                  name: http
+  {{- if .Values.server.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.server.ingress.host }}
+      secretName: {{ .Values.server.ingress.tls.secretName }}
+  {{- end }}
+{{- end }}
+{{- end }}

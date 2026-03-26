@@ -120,7 +120,7 @@ class RemoteDesktopServiceTest {
   }
 
   @Test
-  void updateSettingsSwitchesFromSshToVnc() {
+  void updateSettingsSwitchesFromSshToVncWithoutDroppingSshProfile() {
     SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
     cryptoService.init();
 
@@ -164,9 +164,16 @@ class RemoteDesktopServiceTest {
     assertThat(settings.getUsername()).isNull();
     assertThat(settings.getDomain()).isNull();
     assertThat(settings.getReadOnly()).isTrue();
+    assertThat(settings.getVnc().getPort()).isEqualTo(5901);
+    assertThat(settings.getVnc().getReadOnly()).isTrue();
+    assertThat(settings.getVnc().getHasPassword()).isTrue();
+    assertThat(settings.getSsh().getUsername()).isEqualTo("root");
+    assertThat(settings.getSsh().getHasPassword()).isTrue();
     assertThat(pc.getRemoteDesktopProtocol()).isEqualTo(RemoteDesktopProtocol.VNC);
     assertThat(pc.getRemoteDesktopUsername()).isNull();
     assertThat(pc.getRemoteDesktopDomain()).isNull();
+    assertThat(pc.getRemoteDesktopSshUsername()).isEqualTo("root");
+    assertThat(pc.getRemoteDesktopSshEncryptedPassword()).isNotBlank();
   }
 
   @Test

@@ -13,6 +13,7 @@ import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupRequestDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupResultDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopLaunchDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopProtocol;
+import com.lazydev.remotedesktop.model.RemoteDesktopProtocolSettingsDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopSettingsDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopSettingsUpdateDto;
 import com.lazydev.util.validation.ValidatorUtil;
@@ -48,6 +49,17 @@ public class RemoteDesktopService {
       "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
   private static final SecureRandom RANDOM = new SecureRandom();
 
+  private record RemoteDesktopProfileState(
+      RemoteDesktopProtocol protocol,
+      Boolean enabled,
+      String host,
+      Integer port,
+      String username,
+      String domain,
+      String encryptedPassword,
+      Boolean readOnly) {
+  }
+
   private final PCService pcService;
   private final PCRepository pcRepository;
   private final ValidatorUtil validatorUtil;
@@ -66,41 +78,20 @@ public class RemoteDesktopService {
 
   @Transactional
   public RemoteDesktopSettingsDto getSettings(Long pcId) {
-    return toSettingsDto(pcService.findById(pcId));
+    PC pc = pcService.findById(pcId);
+    migrateLegacyProfileIfNeeded(pc);
+    return toSettingsDto(pc);
   }
 
   @Transactional
   public RemoteDesktopSettingsDto updateSettings(Long pcId,
       RemoteDesktopSettingsUpdateDto request) {
     PC pc = pcService.findById(pcId);
+    migrateLegacyProfileIfNeeded(pc);
     RemoteDesktopProtocol protocol = resolveRequestedProtocol(pc, request);
-
-    pc.setRemoteDesktopEnabled(Boolean.TRUE.equals(request.getEnabled()));
+    applyProfileUpdate(pc, protocol, request);
     pc.setRemoteDesktopProtocol(protocol);
-    pc.setRemoteDesktopHost(normalizeHost(request.getHost(), pc.getIp()));
-    pc.setRemoteDesktopPort(request.getPort() == null ? defaultPort(protocol) : request.getPort());
-
-    if (protocol == RemoteDesktopProtocol.RDP) {
-      pc.setRemoteDesktopUsername(normalize(request.getUsername()));
-      pc.setRemoteDesktopDomain(normalize(request.getDomain()));
-      pc.setRemoteDesktopReadOnly(false);
-    } else if (protocol == RemoteDesktopProtocol.SSH) {
-      pc.setRemoteDesktopUsername(normalize(request.getUsername()));
-      pc.setRemoteDesktopDomain(null);
-      pc.setRemoteDesktopReadOnly(false);
-    } else {
-      pc.setRemoteDesktopUsername(null);
-      pc.setRemoteDesktopDomain(null);
-      pc.setRemoteDesktopReadOnly(Boolean.TRUE.equals(request.getReadOnly()));
-    }
-
-    if (Boolean.TRUE.equals(request.getClearPassword())) {
-      pc.setRemoteDesktopEncryptedPassword(null);
-    }
-    String password = normalize(request.getPassword());
-    if (password != null) {
-      pc.setRemoteDesktopEncryptedPassword(secretCryptoService.encrypt(password));
-    }
+    syncLegacyFields(pc, protocol);
 
     validateSettings(pc, protocol);
     validatorUtil.validate(pc);
@@ -108,10 +99,10 @@ public class RemoteDesktopService {
     log.info("Remote desktop settings updated: pcId={}, name={}, enabled={}, protocol={}, host={}, port={}",
         saved.getId(),
         saved.getName(),
-        saved.getRemoteDesktopEnabled(),
+        getProfile(saved, protocol).enabled(),
         protocol,
-        resolvedHost(saved),
-        saved.getRemoteDesktopPort() == null ? defaultPort(protocol) : saved.getRemoteDesktopPort());
+        resolvedHost(saved, getProfile(saved, protocol)),
+        resolvePort(getProfile(saved, protocol)));
     return toSettingsDto(saved);
   }
 
@@ -120,15 +111,17 @@ public class RemoteDesktopService {
     ensureFeatureEnabled();
 
     PC pc = pcService.findById(pcId);
+    migrateLegacyProfileIfNeeded(pc);
     RemoteDesktopProtocol protocol = resolveProtocol(pc);
-    if (!Boolean.TRUE.equals(pc.getRemoteDesktopEnabled())) {
+    RemoteDesktopProfileState profile = getProfile(pc, protocol);
+    if (!Boolean.TRUE.equals(profile.enabled())) {
       throw new RemoteDesktopException("Remote desktop is disabled for PC #" + pcId);
     }
 
     validateSettings(pc, protocol);
-    String password = decryptPassword(pc);
+    String password = decryptPassword(profile.encryptedPassword());
     long expiresAtMillis = System.currentTimeMillis() + (Math.max(sessionTtlSec, 30) * 1000L);
-    String authData = buildEncryptedAuthData(pc, protocol, password, expiresAtMillis);
+    String authData = buildEncryptedAuthData(pc, profile, password, expiresAtMillis);
     String launchUrl = LAUNCH_BASE_PATH + "?data="
         + URLEncoder.encode(authData, StandardCharsets.UTF_8);
 
@@ -136,8 +129,8 @@ public class RemoteDesktopService {
         pc.getId(),
         pc.getName(),
         protocol,
-        resolvedHost(pc),
-        pc.getRemoteDesktopPort() == null ? defaultPort(protocol) : pc.getRemoteDesktopPort(),
+        resolvedHost(pc, profile),
+        resolvePort(profile),
         new Date(expiresAtMillis));
     return new RemoteDesktopLaunchDto(launchUrl, authData, new Date(expiresAtMillis), protocol);
   }
@@ -146,19 +139,21 @@ public class RemoteDesktopService {
   public RemoteDesktopAutoSetupResultDto autoConfigure(Long pcId,
       RemoteDesktopAutoSetupRequestDto request) {
     PC pc = pcService.findById(pcId);
+    migrateLegacyProfileIfNeeded(pc);
     RemoteDesktopProtocol protocol = defaultProtocolForPc(pc);
+    RemoteDesktopProfileState profile = getProfile(pc, protocol);
     OS os = new OSFactory().getOS(pc.getOs().toLowerCase());
 
     String providedPassword = normalize(request.getPassword());
     boolean clearPasswordRequested = Boolean.TRUE.equals(request.getClearPassword());
     boolean hasStoredPassword = !clearPasswordRequested
-        && StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword());
+        && StringUtils.hasText(profile.encryptedPassword());
     String effectivePassword = providedPassword;
     boolean generatedPassword = false;
 
     if (!StringUtils.hasText(effectivePassword) && protocol == RemoteDesktopProtocol.VNC) {
       if (hasStoredPassword) {
-        effectivePassword = decryptPassword(pc);
+        effectivePassword = decryptPassword(profile.encryptedPassword());
       } else {
         effectivePassword = generatePassword(16);
         generatedPassword = true;
@@ -167,7 +162,7 @@ public class RemoteDesktopService {
 
     if (protocol == RemoteDesktopProtocol.RDP) {
       if (!StringUtils.hasText(resolvePreferredValue(request.getUsername(),
-          pc.getRemoteDesktopUsername()))) {
+          profile.username()))) {
         throw new RemoteDesktopException(
             "Для автоматической настройки RDP укажите username в форме удаленного доступа");
       }
@@ -186,16 +181,16 @@ public class RemoteDesktopService {
     RemoteDesktopSettingsUpdateDto updateRequest = new RemoteDesktopSettingsUpdateDto();
     updateRequest.setEnabled(true);
     updateRequest.setProtocol(protocol);
-    updateRequest.setHost(resolvePreferredValue(request.getHost(), pc.getRemoteDesktopHost()));
-    updateRequest.setPort(firstNonNull(request.getPort(), pc.getRemoteDesktopPort(), defaultPort(protocol)));
+    updateRequest.setHost(resolvePreferredValue(request.getHost(), profile.host()));
+    updateRequest.setPort(firstNonNull(request.getPort(), profile.port(), defaultPort(protocol)));
     updateRequest.setUsername(protocol == RemoteDesktopProtocol.RDP
-        ? resolvePreferredValue(request.getUsername(), pc.getRemoteDesktopUsername())
+        ? resolvePreferredValue(request.getUsername(), profile.username())
         : null);
     updateRequest.setDomain(protocol == RemoteDesktopProtocol.RDP
-        ? resolvePreferredValue(request.getDomain(), pc.getRemoteDesktopDomain())
+        ? resolvePreferredValue(request.getDomain(), profile.domain())
         : null);
     updateRequest.setReadOnly(protocol == RemoteDesktopProtocol.VNC
-        ? firstNonNull(request.getReadOnly(), pc.getRemoteDesktopReadOnly(), false)
+        ? firstNonNull(request.getReadOnly(), profile.readOnly(), false)
         : false);
     updateRequest.setClearPassword(false);
     updateRequest.setPassword(providedPassword != null ? providedPassword
@@ -243,46 +238,57 @@ public class RemoteDesktopService {
   }
 
   private void validateSettings(PC pc, RemoteDesktopProtocol protocol) {
-    if (!Boolean.TRUE.equals(pc.getRemoteDesktopEnabled())) {
+    RemoteDesktopProfileState profile = getProfile(pc, protocol);
+    if (!Boolean.TRUE.equals(profile.enabled())) {
       return;
     }
 
-    String host = resolvedHost(pc);
+    String host = resolvedHost(pc, profile);
     if (!StringUtils.hasText(host)) {
       throw new RemoteDesktopException("Remote desktop host is empty");
     }
 
     if (protocol == RemoteDesktopProtocol.RDP || protocol == RemoteDesktopProtocol.SSH) {
-      if (!StringUtils.hasText(pc.getRemoteDesktopUsername())) {
+      if (!StringUtils.hasText(profile.username())) {
         throw new RemoteDesktopException(protocol.name() + " username is required");
       }
-      if (!StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword())) {
+      if (!StringUtils.hasText(profile.encryptedPassword())) {
         throw new RemoteDesktopException(protocol.name() + " password is required");
       }
       return;
     }
 
-    if (!StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword())) {
+    if (!StringUtils.hasText(profile.encryptedPassword())) {
       throw new RemoteDesktopException("VNC password is required");
     }
   }
 
   private RemoteDesktopSettingsDto toSettingsDto(PC pc) {
+    migrateLegacyProfileIfNeeded(pc);
     RemoteDesktopProtocol protocol = resolveProtocol(pc);
-    Integer port = pc.getRemoteDesktopPort() == null
-        ? defaultPort(protocol)
-        : pc.getRemoteDesktopPort();
+    RemoteDesktopProtocolSettingsDto vnc = toProtocolSettingsDto(pc, getProfile(pc, RemoteDesktopProtocol.VNC));
+    RemoteDesktopProtocolSettingsDto rdp = toProtocolSettingsDto(pc, getProfile(pc, RemoteDesktopProtocol.RDP));
+    RemoteDesktopProtocolSettingsDto ssh = toProtocolSettingsDto(pc, getProfile(pc, RemoteDesktopProtocol.SSH));
+    RemoteDesktopProtocolSettingsDto selected = switch (protocol) {
+      case VNC -> vnc;
+      case RDP -> rdp;
+      case SSH -> ssh;
+    };
+
     return new RemoteDesktopSettingsDto(
         pc.getId(),
-        Boolean.TRUE.equals(pc.getRemoteDesktopEnabled()),
+        selected.getEnabled(),
         protocol,
-        normalize(pc.getRemoteDesktopHost()),
-        resolvedHost(pc),
-        port,
-        normalize(pc.getRemoteDesktopUsername()),
-        normalize(pc.getRemoteDesktopDomain()),
-        protocol == RemoteDesktopProtocol.VNC && Boolean.TRUE.equals(pc.getRemoteDesktopReadOnly()),
-        StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword()));
+        selected.getHost(),
+        selected.getResolvedHost(),
+        selected.getPort(),
+        selected.getUsername(),
+        selected.getDomain(),
+        selected.getReadOnly(),
+        selected.getHasPassword(),
+        vnc,
+        rdp,
+        ssh);
   }
 
   private RemoteDesktopProtocol resolveProtocol(PC pc) {
@@ -331,8 +337,8 @@ public class RemoteDesktopService {
     return null;
   }
 
-  private String resolvedHost(PC pc) {
-    String configured = normalize(pc.getRemoteDesktopHost());
+  private String resolvedHost(PC pc, RemoteDesktopProfileState profile) {
+    String configured = normalize(profile.host());
     return configured != null ? configured : pc.getIp();
   }
 
@@ -351,11 +357,11 @@ public class RemoteDesktopService {
     return value.trim();
   }
 
-  private String decryptPassword(PC pc) {
-    if (!StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword())) {
+  private String decryptPassword(String encryptedPassword) {
+    if (!StringUtils.hasText(encryptedPassword)) {
       return null;
     }
-    return secretCryptoService.decrypt(pc.getRemoteDesktopEncryptedPassword());
+    return secretCryptoService.decrypt(encryptedPassword);
   }
 
   private String generatePassword(int length) {
@@ -367,7 +373,7 @@ public class RemoteDesktopService {
     return password.toString();
   }
 
-  private String buildEncryptedAuthData(PC pc, RemoteDesktopProtocol protocol,
+  private String buildEncryptedAuthData(PC pc, RemoteDesktopProfileState profile,
       String password, long expiresAtMillis) {
     try {
       Map<String, Object> root = new LinkedHashMap<>();
@@ -375,8 +381,8 @@ public class RemoteDesktopService {
       root.put("expires", expiresAtMillis);
 
       Map<String, Object> connection = new LinkedHashMap<>();
-      connection.put("protocol", protocol.name().toLowerCase());
-      connection.put("parameters", buildConnectionParameters(pc, protocol, password));
+      connection.put("protocol", profile.protocol().name().toLowerCase());
+      connection.put("parameters", buildConnectionParameters(pc, profile, password));
 
       Map<String, Object> connections = new LinkedHashMap<>();
       connections.put(pc.getName(), connection);
@@ -398,26 +404,26 @@ public class RemoteDesktopService {
   }
 
   private Map<String, String> buildConnectionParameters(PC pc,
-      RemoteDesktopProtocol protocol,
+      RemoteDesktopProfileState profile,
       String password) {
+    RemoteDesktopProtocol protocol = profile.protocol();
     Map<String, String> parameters = new LinkedHashMap<>();
-    parameters.put("hostname", resolvedHost(pc));
-    parameters.put("port", String.valueOf(
-        pc.getRemoteDesktopPort() == null ? defaultPort(protocol) : pc.getRemoteDesktopPort()));
+    parameters.put("hostname", resolvedHost(pc, profile));
+    parameters.put("port", String.valueOf(resolvePort(profile)));
 
     if (protocol == RemoteDesktopProtocol.RDP) {
-      parameters.put("username", pc.getRemoteDesktopUsername());
+      parameters.put("username", profile.username());
       parameters.put("password", password);
       parameters.put("security", "any");
       parameters.put("ignore-cert", "true");
-      if (StringUtils.hasText(pc.getRemoteDesktopDomain())) {
-        parameters.put("domain", pc.getRemoteDesktopDomain().trim());
+      if (StringUtils.hasText(profile.domain())) {
+        parameters.put("domain", profile.domain().trim());
       }
       return parameters;
     }
 
     if (protocol == RemoteDesktopProtocol.SSH) {
-      parameters.put("username", pc.getRemoteDesktopUsername());
+      parameters.put("username", profile.username());
       parameters.put("password", password);
       parameters.put("color-scheme", "green-black");
       parameters.put("font-size", "14");
@@ -426,10 +432,177 @@ public class RemoteDesktopService {
     }
 
     parameters.put("password", password);
-    if (Boolean.TRUE.equals(pc.getRemoteDesktopReadOnly())) {
+    if (Boolean.TRUE.equals(profile.readOnly())) {
       parameters.put("read-only", "true");
     }
     return parameters;
+  }
+
+  private void applyProfileUpdate(PC pc, RemoteDesktopProtocol protocol,
+      RemoteDesktopSettingsUpdateDto request) {
+    Boolean enabled = Boolean.TRUE.equals(request.getEnabled());
+    String host = normalizeHost(request.getHost(), pc.getIp());
+    Integer port = request.getPort() == null ? defaultPort(protocol) : request.getPort();
+    String username = protocol == RemoteDesktopProtocol.RDP || protocol == RemoteDesktopProtocol.SSH
+        ? normalize(request.getUsername())
+        : null;
+    String domain = protocol == RemoteDesktopProtocol.RDP
+        ? normalize(request.getDomain())
+        : null;
+    Boolean readOnly = protocol == RemoteDesktopProtocol.VNC
+        ? Boolean.TRUE.equals(request.getReadOnly())
+        : null;
+
+    RemoteDesktopProfileState current = getProfile(pc, protocol);
+    String encryptedPassword = current.encryptedPassword();
+    if (Boolean.TRUE.equals(request.getClearPassword())) {
+      encryptedPassword = null;
+    }
+    String password = normalize(request.getPassword());
+    if (password != null) {
+      encryptedPassword = secretCryptoService.encrypt(password);
+    }
+
+    writeProfile(pc, new RemoteDesktopProfileState(
+        protocol,
+        enabled,
+        host,
+        port,
+        username,
+        domain,
+        encryptedPassword,
+        readOnly));
+  }
+
+  private RemoteDesktopProtocolSettingsDto toProtocolSettingsDto(PC pc,
+      RemoteDesktopProfileState profile) {
+    return new RemoteDesktopProtocolSettingsDto(
+        Boolean.TRUE.equals(profile.enabled()),
+        normalize(profile.host()),
+        resolvedHost(pc, profile),
+        resolvePort(profile),
+        normalize(profile.username()),
+        normalize(profile.domain()),
+        profile.protocol() == RemoteDesktopProtocol.VNC && Boolean.TRUE.equals(profile.readOnly()),
+        StringUtils.hasText(profile.encryptedPassword()));
+  }
+
+  private Integer resolvePort(RemoteDesktopProfileState profile) {
+    return profile.port() == null ? defaultPort(profile.protocol()) : profile.port();
+  }
+
+  private RemoteDesktopProfileState getProfile(PC pc, RemoteDesktopProtocol protocol) {
+    return switch (protocol) {
+      case VNC -> new RemoteDesktopProfileState(
+          protocol,
+          pc.getRemoteDesktopVncEnabled(),
+          pc.getRemoteDesktopVncHost(),
+          pc.getRemoteDesktopVncPort(),
+          null,
+          null,
+          pc.getRemoteDesktopVncEncryptedPassword(),
+          pc.getRemoteDesktopVncReadOnly());
+      case RDP -> new RemoteDesktopProfileState(
+          protocol,
+          pc.getRemoteDesktopRdpEnabled(),
+          pc.getRemoteDesktopRdpHost(),
+          pc.getRemoteDesktopRdpPort(),
+          pc.getRemoteDesktopRdpUsername(),
+          pc.getRemoteDesktopRdpDomain(),
+          pc.getRemoteDesktopRdpEncryptedPassword(),
+          null);
+      case SSH -> new RemoteDesktopProfileState(
+          protocol,
+          pc.getRemoteDesktopSshEnabled(),
+          pc.getRemoteDesktopSshHost(),
+          pc.getRemoteDesktopSshPort(),
+          pc.getRemoteDesktopSshUsername(),
+          null,
+          pc.getRemoteDesktopSshEncryptedPassword(),
+          null);
+    };
+  }
+
+  private void writeProfile(PC pc, RemoteDesktopProfileState profile) {
+    switch (profile.protocol()) {
+      case VNC -> {
+        pc.setRemoteDesktopVncEnabled(profile.enabled());
+        pc.setRemoteDesktopVncHost(profile.host());
+        pc.setRemoteDesktopVncPort(profile.port());
+        pc.setRemoteDesktopVncEncryptedPassword(profile.encryptedPassword());
+        pc.setRemoteDesktopVncReadOnly(profile.readOnly());
+      }
+      case RDP -> {
+        pc.setRemoteDesktopRdpEnabled(profile.enabled());
+        pc.setRemoteDesktopRdpHost(profile.host());
+        pc.setRemoteDesktopRdpPort(profile.port());
+        pc.setRemoteDesktopRdpUsername(profile.username());
+        pc.setRemoteDesktopRdpDomain(profile.domain());
+        pc.setRemoteDesktopRdpEncryptedPassword(profile.encryptedPassword());
+      }
+      case SSH -> {
+        pc.setRemoteDesktopSshEnabled(profile.enabled());
+        pc.setRemoteDesktopSshHost(profile.host());
+        pc.setRemoteDesktopSshPort(profile.port());
+        pc.setRemoteDesktopSshUsername(profile.username());
+        pc.setRemoteDesktopSshEncryptedPassword(profile.encryptedPassword());
+      }
+    }
+  }
+
+  private void migrateLegacyProfileIfNeeded(PC pc) {
+    if (!hasLegacyRemoteDesktopData(pc)) {
+      return;
+    }
+
+    RemoteDesktopProtocol protocol = resolveProtocol(pc);
+    if (hasProfileData(pc, protocol)) {
+      return;
+    }
+
+    writeProfile(pc, new RemoteDesktopProfileState(
+        protocol,
+        pc.getRemoteDesktopEnabled(),
+        pc.getRemoteDesktopHost(),
+        pc.getRemoteDesktopPort(),
+        protocol == RemoteDesktopProtocol.VNC ? null : pc.getRemoteDesktopUsername(),
+        protocol == RemoteDesktopProtocol.RDP ? pc.getRemoteDesktopDomain() : null,
+        pc.getRemoteDesktopEncryptedPassword(),
+        protocol == RemoteDesktopProtocol.VNC ? pc.getRemoteDesktopReadOnly() : null));
+  }
+
+  private boolean hasLegacyRemoteDesktopData(PC pc) {
+    return pc.getRemoteDesktopEnabled() != null
+        || pc.getRemoteDesktopProtocol() != null
+        || pc.getRemoteDesktopHost() != null
+        || pc.getRemoteDesktopPort() != null
+        || StringUtils.hasText(pc.getRemoteDesktopUsername())
+        || StringUtils.hasText(pc.getRemoteDesktopDomain())
+        || StringUtils.hasText(pc.getRemoteDesktopEncryptedPassword())
+        || pc.getRemoteDesktopReadOnly() != null;
+  }
+
+  private boolean hasProfileData(PC pc, RemoteDesktopProtocol protocol) {
+    RemoteDesktopProfileState profile = getProfile(pc, protocol);
+    return profile.enabled() != null
+        || profile.host() != null
+        || profile.port() != null
+        || StringUtils.hasText(profile.username())
+        || StringUtils.hasText(profile.domain())
+        || StringUtils.hasText(profile.encryptedPassword())
+        || profile.readOnly() != null;
+  }
+
+  private void syncLegacyFields(PC pc, RemoteDesktopProtocol protocol) {
+    RemoteDesktopProfileState profile = getProfile(pc, protocol);
+    pc.setRemoteDesktopEnabled(profile.enabled());
+    pc.setRemoteDesktopProtocol(protocol);
+    pc.setRemoteDesktopHost(profile.host());
+    pc.setRemoteDesktopPort(profile.port());
+    pc.setRemoteDesktopUsername(profile.username());
+    pc.setRemoteDesktopDomain(profile.domain());
+    pc.setRemoteDesktopEncryptedPassword(profile.encryptedPassword());
+    pc.setRemoteDesktopReadOnly(profile.readOnly());
   }
 
   private byte[] prependHmac(byte[] jsonBytes, byte[] key) throws Exception {

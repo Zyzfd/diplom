@@ -3,7 +3,6 @@ package com.lazydev.pc.service;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCClientUpdateStatusDto;
 import com.lazydev.provisioning.model.ProvisioningCredential;
-import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
 import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.model.ProvisioningTargetOs;
 import com.lazydev.provisioning.repository.ProvisioningJobRepository;
@@ -100,14 +99,12 @@ public class ClientUpdateService {
     } else {
       String command = buildUpdateCommand(provisioningJob, credential, credentialSecret,
           status.getDownloadUrl(), effectiveInstallPath);
-      log.info("Executing client update via SSH: pcId={}, host={}, port={}, username={}, authType={}",
-          pc.getId(), targetHost, provisioningJob.targetPort(), credential.getUsername(),
-          credential.getAuthType());
+      log.info("Executing client update via SSH: pcId={}, host={}, port={}, username={}",
+          pc.getId(), targetHost, provisioningJob.targetPort(), credential.getUsername());
       result = sshRemoteExecutor.execute(
           targetHost,
           provisioningJob.targetPort(),
           credential.getUsername(),
-          credential.getAuthType(),
           credentialSecret,
           command);
     }
@@ -275,7 +272,6 @@ public class ClientUpdateService {
           targetHost,
           job.targetPort(),
           credential.getUsername(),
-          credential.getAuthType(),
           credentialSecret,
           command);
       appendRemoteOutput(output, result.output());
@@ -411,10 +407,7 @@ public class ClientUpdateService {
   }
 
   private String resolveSudoPassword(ProvisioningCredential credential, String credentialSecret) {
-    if (credential.getAuthType() == ProvisioningCredentialAuthType.SSH_PASSWORD) {
-      return credentialSecret;
-    }
-    return null;
+    return credentialSecret;
   }
 
   private String wrapLinuxCommand(String command, Boolean useSudo, String sudoPassword) {
@@ -506,7 +499,6 @@ public class ClientUpdateService {
           targetHost,
           job.targetPort(),
           credential.getUsername(),
-          credential.getAuthType(),
           credentialSecret,
           command);
       if (result.exitCode() != 0) {

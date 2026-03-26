@@ -34,7 +34,7 @@
               <tr v-for="credential in credentials" :key="credential.id">
                 <td>{{ credential.name }}</td>
                 <td>{{ credential.username }}</td>
-                <td><span class="chip">{{ credential.authType }}</span></td>
+                <td><span class="chip">Пароль</span></td>
                 <td>
                   <div class="inline-actions">
                     <button
@@ -72,35 +72,19 @@
             <label for="credUser">SSH пользователь</label>
             <input id="credUser" v-model="credentialForm.username" required />
           </div>
-          <div class="field">
-            <label for="credType">Тип авторизации</label>
-            <select id="credType" v-model="credentialForm.authType" required>
-              <option value="SSH_PASSWORD">SSH_PASSWORD</option>
-              <option value="SSH_PRIVATE_KEY">SSH_PRIVATE_KEY</option>
-            </select>
-          </div>
           <div class="field full">
-            <label for="credSecret">{{ credentialSecretLabel }}</label>
+            <label for="credSecret">Пароль</label>
             <input
-              v-if="credentialForm.authType === 'SSH_PASSWORD'"
               id="credSecret"
               v-model="credentialForm.secret"
               type="password"
               autocomplete="new-password"
               required
-              :placeholder="credentialSecretPlaceholder"
-            />
-            <textarea
-              v-else
-              id="credSecret"
-              v-model="credentialForm.secret"
-              rows="7"
-              required
-              :placeholder="credentialSecretPlaceholder"
+              placeholder="Введите SSH пароль"
             />
           </div>
           <p class="hint full">
-            {{ credentialSecretHint }}
+            Пароль хранится на сервере в зашифрованном виде и используется для password-based SSH.
           </p>
           <button class="btn full" type="submit" :disabled="credentialSubmitLoading">
             {{ credentialSubmitLoading ? 'Сохраняю...' : 'Сохранить учетные данные' }}
@@ -456,7 +440,6 @@ let pollTimer = null;
 const credentialForm = reactive({
   name: '',
   username: '',
-  authType: 'SSH_PASSWORD',
   secret: ''
 });
 
@@ -485,31 +468,6 @@ const credentialNames = computed(() => {
 });
 
 const credentialName = (id) => credentialNames.value[id] || `#${id}`;
-
-const credentialSecretLabel = computed(() =>
-  credentialForm.authType === 'SSH_PASSWORD' ? 'Пароль' : 'Приватный ключ'
-);
-
-const credentialSecretPlaceholder = computed(() =>
-  credentialForm.authType === 'SSH_PASSWORD'
-    ? 'Введите SSH пароль'
-    : '-----BEGIN OPENSSH PRIVATE KEY-----'
-);
-
-const credentialSecretHint = computed(() =>
-  credentialForm.authType === 'SSH_PASSWORD'
-    ? 'Пароль хранится на сервере в зашифрованном виде и используется для password-based SSH.'
-    : 'Указывай именно приватный ключ, не .pub, без passphrase и с сохраненными переносами строк.'
-);
-
-watch(
-  () => credentialForm.authType,
-  () => {
-    credentialForm.secret = '';
-    credentialError.value = '';
-    credentialSuccess.value = '';
-  }
-);
 
 const formatDate = (value) => {
   if (!value) return '-';
@@ -592,7 +550,6 @@ const createCredential = async () => {
     await createProvisioningCredential({
       name: credentialForm.name.trim(),
       username: credentialForm.username.trim(),
-      authType: credentialForm.authType,
       secret: credentialForm.secret
     });
     credentialSuccess.value = 'Учетные данные сохранены';

@@ -365,10 +365,52 @@ const metadataForm = reactive({
 });
 
 const pcId = () => Number(route.params.id);
+const defaultSelectedRemoteProtocol = () => {
+  const os = (pc.value?.os || '').toLowerCase();
+  return os.includes('windows') ? 'RDP' : 'VNC';
+};
 const defaultRemotePort = (protocol) => {
   if (protocol === 'RDP') return 3389;
   if (protocol === 'SSH') return 22;
   return 5900;
+};
+const remoteProfileKey = (protocol) => String(protocol || '').toLowerCase();
+const resolveRemoteProfile = (settings, protocol) => {
+  if (!settings || !protocol) {
+    return null;
+  }
+  const nestedProfile = settings[remoteProfileKey(protocol)];
+  if (nestedProfile) {
+    return nestedProfile;
+  }
+  if (settings.protocol === protocol) {
+    return {
+      enabled: settings.enabled,
+      host: settings.host,
+      resolvedHost: settings.resolvedHost,
+      port: settings.port,
+      username: settings.username,
+      domain: settings.domain,
+      readOnly: settings.readOnly,
+      hasPassword: settings.hasPassword
+    };
+  }
+  return null;
+};
+const buildRemoteDraftValues = (protocol, settings = remoteSettings.value) => {
+  const profile = resolveRemoteProfile(settings, protocol);
+  return {
+    enabled: Boolean(profile?.enabled),
+    protocol,
+    host: profile?.host || pc.value?.ip || '',
+    port: Number(profile?.port) || defaultRemotePort(protocol),
+    username: profile?.username || '',
+    domain: profile?.domain || '',
+    password: '',
+    readOnly: Boolean(profile?.readOnly),
+    clearPassword: false,
+    hasSavedPassword: Boolean(profile?.hasPassword)
+  };
 };
 const remoteProtocolDrafts = reactive({
   VNC: createRemoteDraft('VNC'),
@@ -378,21 +420,12 @@ const remoteProtocolDrafts = reactive({
 let syncingRemoteProtocol = false;
 
 function createRemoteDraft(protocol) {
-  return {
-    enabled: Boolean(remoteSettings.value?.enabled),
-    protocol,
-    host: remoteSettings.value?.host || pc.value?.ip || '',
-    port: defaultRemotePort(protocol),
-    username: '',
-    domain: '',
-    password: '',
-    readOnly: false,
-    clearPassword: false,
-    hasSavedPassword: false
-  };
+  return buildRemoteDraftValues(protocol);
 }
 
-const selectedProtocol = computed(() => remoteForm.protocol || remoteSettings.value?.protocol || 'VNC');
+const selectedProtocol = computed(
+  () => remoteForm.protocol || remoteSettings.value?.protocol || defaultSelectedRemoteProtocol()
+);
 const remoteProtocolLabel = computed(() => {
   if (selectedProtocol.value === 'RDP') return 'RDP';
   if (selectedProtocol.value === 'SSH') return 'SSH';
@@ -489,6 +522,9 @@ const normalizeValue = (value) => {
 };
 
 const currentRemoteDraft = computed(() => remoteProtocolDrafts[selectedProtocol.value] || null);
+const savedRemoteProfile = computed(
+  () => buildRemoteDraftValues(selectedProtocol.value, remoteSettings.value)
+);
 const visibleHasSavedPassword = computed(() => Boolean(currentRemoteDraft.value?.hasSavedPassword));
 const visibleRemoteHost = computed(() => normalizeValue(remoteForm.host) || pc.value?.ip || '-');
 
@@ -500,17 +536,18 @@ const remoteFormDirty = computed(() => {
 
   const currentProtocol = selectedProtocol.value;
   const currentPort = Number(remoteForm.port);
+  const savedProfile = savedRemoteProfile.value;
 
   return (
-    Boolean(remoteForm.enabled) !== Boolean(settings.enabled)
-    || currentProtocol !== (settings.protocol || 'VNC')
-    || normalizeValue(remoteForm.host) !== normalizeValue(settings.host)
-    || currentPort !== Number(settings.port)
+    Boolean(remoteForm.enabled) !== Boolean(savedProfile.enabled)
+    || currentProtocol !== (settings.protocol || defaultSelectedRemoteProtocol())
+    || normalizeValue(remoteForm.host) !== normalizeValue(savedProfile.host)
+    || currentPort !== Number(savedProfile.port)
     || normalizeValue(requiresUsername.value ? remoteForm.username : null)
-      !== normalizeValue(settings.username)
+      !== normalizeValue(savedProfile.username)
     || normalizeValue(isRdp.value ? remoteForm.domain : null)
-      !== normalizeValue(settings.domain)
-    || (isVnc.value ? Boolean(remoteForm.readOnly) : false) !== Boolean(settings.readOnly)
+      !== normalizeValue(savedProfile.domain)
+    || (isVnc.value ? Boolean(remoteForm.readOnly) : false) !== Boolean(savedProfile.readOnly)
     || Boolean(remoteForm.password)
     || Boolean(remoteForm.clearPassword)
   );
@@ -587,34 +624,11 @@ const applyProtocolDraft = (protocol) => {
 };
 
 const resetRemoteDrafts = (settings) => {
-  const baseHost = settings?.host || pc.value?.ip || '';
   ['VNC', 'RDP', 'SSH'].forEach((protocol) => {
-    writeRemoteDraft(protocol, {
-      enabled: settings?.enabled,
-      host: baseHost,
-      port: defaultRemotePort(protocol),
-      username: '',
-      domain: '',
-      password: '',
-      readOnly: false,
-      clearPassword: false,
-      hasSavedPassword: false
-    });
+    writeRemoteDraft(protocol, buildRemoteDraftValues(protocol, settings));
   });
 
-  const savedProtocol = settings?.protocol || 'VNC';
-  writeRemoteDraft(savedProtocol, {
-    enabled: settings?.enabled,
-    host: settings?.host || baseHost,
-    port: settings?.port || defaultRemotePort(savedProtocol),
-    username: settings?.username || '',
-    domain: settings?.domain || '',
-    password: '',
-    readOnly: Boolean(settings?.readOnly),
-    clearPassword: false,
-    hasSavedPassword: Boolean(settings?.hasPassword)
-  });
-
+  const savedProtocol = settings?.protocol || defaultSelectedRemoteProtocol();
   applyProtocolDraft(savedProtocol);
 };
 

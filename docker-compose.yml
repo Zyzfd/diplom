@@ -19,21 +19,44 @@ services:
         DB_URL: jdbc:postgresql://postgres:5432/diplom
         DB_USER: postgres
         DB_PASSWORD: postgres
-        PROVISIONING_CLIENT_LATEST_RELEASE_API_URL: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
     image: registry.zyzf.space/main/diplom:server-latest
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/diplom
       DB_USER: postgres
       DB_PASSWORD: postgres
+      DEBUG: "false"
+      WOL_RELAY_BASE_URL: http://wol-relay:8081
+      PROVISIONING_CLIENT_LATEST_RELEASE_API_URL: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
+      HEALTHCHECK_FIXED_RATE_MS: "900000"
+      SOFTWARE_INSTALL_STORAGE_PATH: /data/software-install-storage
+      SOFTWARE_INSTALL_MAX_UPLOAD_SIZE: 2047MB
+      SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: 2047MB
+      SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: 2047MB
+      SERVER_TOMCAT_MAX_HTTP_FORM_POST_SIZE: 2047MB
+      SERVER_TOMCAT_MAX_SWALLOW_SIZE: 2047MB
       REMOTE_DESKTOP_ENABLED: "true"
       REMOTE_DESKTOP_JSON_SECRET_KEY: 00112233445566778899aabbccddeeff
     volumes:
       - ./server.log:/tmp/application.log
+      - ./software-install-storage:/data/software-install-storage
     ports:
       - 8080:8080
     depends_on:
       - postgres
+      - wol-relay
       - guacamole
+    networks:
+      - default
+    restart: always
+  wol-relay:
+    build:
+      context: wol-relay
+    image: registry.zyzf.space/main/diplom:wol-relay-latest
+    environment:
+      DEBUG: "false"
+      WOL_RELAY_SERVER_PORT: "8081"
+    ports:
+      - "8082:8081"
     networks:
       - default
     restart: always
@@ -55,10 +78,29 @@ services:
     networks:
       - default
     restart: always
+  frontend:
+    build:
+      context: frontend
+      args:
+        VITE_API_URL: http://localhost:8080
+    image: registry.zyzf.space/main/diplom:frontend-latest
+    environment:
+      VITE_API_URL: http://localhost:8080
+      GUACAMOLE_PROXY_URL: http://guacamole:8080/guacamole/
+    ports:
+      - "3000:80"
+    depends_on:
+      - server
+      - guacamole
+    networks:
+      - default
+    restart: always
   machineapp:
     build:
       context: ClientMachine
     image: registry.zyzf.space/main/diplom:machine-latest
+    environment:
+      CONFIG: conf.json
     ports:
       - 9876:9876
     networks:

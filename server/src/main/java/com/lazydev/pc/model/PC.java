@@ -166,6 +166,111 @@ public class PC {
   @Setter
   private Boolean remoteDesktopReadOnly;
 
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Boolean remoteDesktopVncEnabled;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 255)
+  @Size(max = 255)
+  @Getter
+  @Setter
+  private String remoteDesktopVncHost;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Integer remoteDesktopVncPort;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 4096)
+  @Size(max = 4096)
+  @Getter
+  @Setter
+  private String remoteDesktopVncEncryptedPassword;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Boolean remoteDesktopVncReadOnly;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Boolean remoteDesktopRdpEnabled;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 255)
+  @Size(max = 255)
+  @Getter
+  @Setter
+  private String remoteDesktopRdpHost;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Integer remoteDesktopRdpPort;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 128)
+  @Size(max = 128)
+  @Getter
+  @Setter
+  private String remoteDesktopRdpUsername;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 128)
+  @Size(max = 128)
+  @Getter
+  @Setter
+  private String remoteDesktopRdpDomain;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 4096)
+  @Size(max = 4096)
+  @Getter
+  @Setter
+  private String remoteDesktopRdpEncryptedPassword;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Boolean remoteDesktopSshEnabled;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 255)
+  @Size(max = 255)
+  @Getter
+  @Setter
+  private String remoteDesktopSshHost;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Integer remoteDesktopSshPort;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 128)
+  @Size(max = 128)
+  @Getter
+  @Setter
+  private String remoteDesktopSshUsername;
+
+  @JsonIgnore
+  @Column(nullable = true, length = 4096)
+  @Size(max = 4096)
+  @Getter
+  @Setter
+  private String remoteDesktopSshEncryptedPassword;
+
   @NotNull
   @Getter
   @Setter

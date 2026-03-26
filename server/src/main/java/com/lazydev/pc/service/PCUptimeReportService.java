@@ -18,16 +18,18 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
 public class PCUptimeReportService {
-  static final Duration REGISTRATION_HEARTBEAT_INTERVAL = Duration.ofMinutes(15);
-
   private final PCGroupRepository pcGroupRepository;
   private final PCRepository pcRepository;
   private final PCRegistrationRepository pcRegistrationRepository;
+
+  @Value("${healthcheck.fixed-rate-ms:900000}")
+  private long registrationHeartbeatIntervalMs;
 
   @Transactional
   public PCUptimeReportDto buildForPcGroup(Long pcGroupId, LocalDateTime dateFrom,
@@ -43,7 +45,7 @@ public class PCUptimeReportService {
         .orElseThrow(() -> new PCGroupNotFoundException(pcGroupId));
     List<PC> pcs = pcRepository.findByPcGroup_IdOrderByName(pcGroupId);
 
-    LocalDateTime lookupFrom = dateFrom.minus(REGISTRATION_HEARTBEAT_INTERVAL);
+    LocalDateTime lookupFrom = dateFrom.minus(registrationHeartbeatInterval());
     List<PCRegistration> registrations = pcRegistrationRepository
         .findByPcGroupIdAndDateTimeBetweenOrderByPcIdAscDateTimeAsc(
             pcGroupId, lookupFrom, dateTo);
@@ -124,7 +126,7 @@ public class PCUptimeReportService {
     for (PCRegistration registration : registrations) {
       LocalDateTime eventTime = registration.getDateTime();
       if (Boolean.TRUE.equals(registration.getAlive())) {
-        LocalDateTime nextExpectedCheck = eventTime.plus(REGISTRATION_HEARTBEAT_INTERVAL);
+        LocalDateTime nextExpectedCheck = eventTime.plus(registrationHeartbeatInterval());
         if (currentStart == null) {
           currentStart = eventTime;
           currentEnd = nextExpectedCheck;
@@ -164,5 +166,9 @@ public class PCUptimeReportService {
   }
 
   private record UptimeInterval(LocalDateTime startedAt, LocalDateTime endedAt) {
+  }
+
+  private Duration registrationHeartbeatInterval() {
+    return Duration.ofMillis(registrationHeartbeatIntervalMs);
   }
 }

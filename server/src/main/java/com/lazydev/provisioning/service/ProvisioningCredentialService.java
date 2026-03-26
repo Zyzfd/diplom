@@ -1,7 +1,6 @@
 package com.lazydev.provisioning.service;
 
 import com.lazydev.provisioning.model.ProvisioningCredential;
-import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
 import com.lazydev.provisioning.model.ProvisioningCredentialCreateDto;
 import com.lazydev.provisioning.model.ProvisioningCredentialDto;
 import com.lazydev.provisioning.model.ProvisioningJob;
@@ -37,7 +36,6 @@ public class ProvisioningCredentialService {
 
   @Transactional
   public ProvisioningCredentialDto create(ProvisioningCredentialCreateDto request) {
-    validateAuthType(request);
     credentialRepository.findByNameIgnoreCase(request.getName().trim())
         .ifPresent(c -> {
           throw new ProvisioningException("Provisioning credential name already exists: "
@@ -48,7 +46,7 @@ public class ProvisioningCredentialService {
     ProvisioningCredential credential = new ProvisioningCredential(
         request.getName().trim(),
         request.getUsername().trim(),
-        request.getAuthType(),
+        com.lazydev.provisioning.model.ProvisioningCredentialAuthType.SSH_PASSWORD,
         secretCryptoService.encrypt(request.getSecret()),
         true,
         now);
@@ -112,15 +110,6 @@ public class ProvisioningCredentialService {
       throw new ProvisioningException("Provisioning credential secret is empty");
     }
     return secretCryptoService.decrypt(credential.getEncryptedSecret());
-  }
-
-  private void validateAuthType(ProvisioningCredentialCreateDto request) {
-    if (request.getAuthType() == ProvisioningCredentialAuthType.SSH_PRIVATE_KEY
-        || request.getAuthType() == ProvisioningCredentialAuthType.SSH_PASSWORD) {
-      return;
-    }
-    throw new ProvisioningException(
-        "Unsupported provisioning credential authType: " + request.getAuthType());
   }
 
   private ProvisioningCredentialDto toDto(ProvisioningCredential credential) {

@@ -85,6 +85,8 @@ spec:
               value: http://wol-relay-http:8081
             - name: PROVISIONING_CLIENT_LATEST_RELEASE_API_URL
               value: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
+            - name: HEALTHCHECK_FIXED_RATE_MS
+              value: '900000'
             - name: SOFTWARE_INSTALL_STORAGE_PATH
               value: /data/software-install-storage
             - name: SOFTWARE_INSTALL_MAX_UPLOAD_SIZE

@@ -8,7 +8,6 @@ import com.lazydev.pc.model.PCGroup;
 import com.lazydev.pc.service.ClientUpdateService;
 import com.lazydev.pc.service.PCService;
 import com.lazydev.provisioning.model.ProvisioningCredential;
-import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
 import com.lazydev.provisioning.model.ProvisioningJob;
 import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.model.ProvisioningTargetOs;
@@ -66,7 +65,7 @@ class ClientUpdateServiceTest {
         new SshRemoteExecutor(1, 1) {
           @Override
           public RemoteCommandResult execute(String host, Integer port, String username,
-              ProvisioningCredentialAuthType authType, String secret, String command) {
+              String secret, String command) {
             sshCalled.set(true);
             return new RemoteCommandResult(0, "unexpected");
           }
@@ -86,7 +85,7 @@ class ClientUpdateServiceTest {
         9L,
         "linux-cred",
         "root",
-        ProvisioningCredentialAuthType.SSH_PASSWORD,
+        com.lazydev.provisioning.model.ProvisioningCredentialAuthType.SSH_PASSWORD,
         "encrypted",
         true,
         new Date(),
@@ -114,11 +113,10 @@ class ClientUpdateServiceTest {
         new SshRemoteExecutor(1, 1) {
           @Override
           public RemoteCommandResult execute(String host, Integer port, String username,
-              ProvisioningCredentialAuthType authType, String secret, String command) {
+              String secret, String command) {
             assertThat(host).isEqualTo("192.168.0.30");
             assertThat(port).isEqualTo(22);
             assertThat(username).isEqualTo("root");
-            assertThat(authType).isEqualTo(ProvisioningCredentialAuthType.SSH_PASSWORD);
             assertThat(secret).isEqualTo("secret");
             executedCommand.set(command);
             return new RemoteCommandResult(0, "ClientMachine updated via SSH");

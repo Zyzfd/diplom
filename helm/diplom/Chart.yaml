@@ -1,0 +1,6 @@
+apiVersion: v2
+name: diplom
+description: Remote administration stack with server, frontend, guacamole, wol-relay and machine client
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

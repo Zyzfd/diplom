@@ -16,7 +16,7 @@ public class Healthcheck {
   private final PCService pcService;
   private final PCClientRequestService pcClientRequestService;
 
-  @Scheduled(fixedRate = 900000)
+  @Scheduled(fixedRateString = "${healthcheck.fixed-rate-ms:900000}")
   public void doHealthchecks() {
     List<PC> pcs = pcService.findAllPCs();
 

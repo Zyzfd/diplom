@@ -190,11 +190,7 @@ public class ProvisioningJobService {
           .findEntityById(job.getCredential().getId());
       String credentialSecret = provisioningCredentialService.decryptSecret(credential);
       if (!StringUtils.hasText(credentialSecret)) {
-        String secretLabel = credential.getAuthType() == com.lazydev.provisioning.model.ProvisioningCredentialAuthType.SSH_PASSWORD
-            ? "password"
-            : "private key";
-        throw new ProvisioningException(
-            "Provisioning credential " + secretLabel + " is empty");
+        throw new ProvisioningException("Provisioning credential password is empty");
       }
       resolveRuntimeClientSettings(job, credential, credentialSecret, logBuilder);
 
@@ -300,7 +296,6 @@ public class ProvisioningJobService {
         job.getTargetHost(),
         job.getTargetPort(),
         credential.getUsername(),
-        credential.getAuthType(),
         credentialSecret,
         command);
     ensureNotCancelled(job.getId(), "Provisioning cancelled during step: " + step);
@@ -642,7 +637,6 @@ public class ProvisioningJobService {
         job.getTargetHost(),
         job.getTargetPort(),
         credential.getUsername(),
-        credential.getAuthType(),
         credentialSecret,
         command);
     ensureNotCancelled(job.getId(), "Provisioning cancelled during step: " + step);
