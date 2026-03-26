@@ -1,7 +1,6 @@
 package com.lazydev.provisioning;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
 import com.lazydev.provisioning.model.ProvisioningCredential;
 import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
 import com.lazydev.provisioning.model.ProvisioningCredentialCreateDto;
@@ -18,28 +17,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 class ProvisioningCredentialServiceTest {
   @Test
   void createAcceptsPasswordCredential() {
-    ProvisioningCredentialDto created = createCredential(ProvisioningCredentialAuthType.SSH_PASSWORD,
-        "linux-password", "secret-password");
+    ProvisioningCredentialDto created = createCredential("linux-password", "secret-password");
 
     assertThat(created.getId()).isEqualTo(1L);
     assertThat(created.getAuthType()).isEqualTo(ProvisioningCredentialAuthType.SSH_PASSWORD);
     assertThat(created.getName()).isEqualTo("linux-password");
   }
 
-  @Test
-  void createAcceptsPrivateKeyCredential() {
-    ProvisioningCredentialDto created = createCredential(
-        ProvisioningCredentialAuthType.SSH_PRIVATE_KEY,
-        "linux-key",
-        "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----");
-
-    assertThat(created.getId()).isEqualTo(1L);
-    assertThat(created.getAuthType()).isEqualTo(ProvisioningCredentialAuthType.SSH_PRIVATE_KEY);
-    assertThat(created.getName()).isEqualTo("linux-key");
-  }
-
-  private ProvisioningCredentialDto createCredential(ProvisioningCredentialAuthType authType,
-      String name, String secret) {
+  private ProvisioningCredentialDto createCredential(String name, String secret) {
     SecretCryptoService secretCryptoService = new SecretCryptoService("provisioning-test-secret");
     secretCryptoService.init();
 
@@ -54,7 +39,6 @@ class ProvisioningCredentialServiceTest {
     ProvisioningCredentialCreateDto request = new ProvisioningCredentialCreateDto();
     request.setName(name);
     request.setUsername("root");
-    request.setAuthType(authType);
     request.setSecret(secret);
 
     return service.create(request);

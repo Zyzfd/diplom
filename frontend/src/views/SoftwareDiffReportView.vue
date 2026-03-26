@@ -16,6 +16,9 @@
       <button class="btn secondary" :disabled="!report" @click="reset">
         Сбросить
       </button>
+      <button class="btn secondary" :disabled="!report || exportLoading" @click="exportReport">
+        {{ exportLoading ? 'Готовлю XLSX...' : 'Экспорт в XLSX' }}
+      </button>
     </div>
   </div>
 
@@ -157,13 +160,14 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { fetchGroups } from '@/api/pcs';
-import { fetchProgramDiffReport } from '@/api/reports';
+import { downloadProgramDiffReportXlsx, fetchProgramDiffReport } from '@/api/reports';
 
 const groups = ref([]);
 const selectedGroupId = ref(null);
 const report = ref(null);
 const groupsLoading = ref(false);
 const reportLoading = ref(false);
+const exportLoading = ref(false);
 const error = ref('');
 const search = ref('');
 const statusFilter = ref('all');
@@ -213,6 +217,19 @@ const reset = () => {
   search.value = '';
   statusFilter.value = 'all';
   error.value = '';
+};
+
+const exportReport = async () => {
+  if (!report.value || exportLoading.value) return;
+  exportLoading.value = true;
+  error.value = '';
+  try {
+    await downloadProgramDiffReportXlsx(selectedGroupId.value, search.value, statusFilter.value);
+  } catch (e) {
+    error.value = e.message || 'Не удалось выгрузить отчет в XLSX';
+  } finally {
+    exportLoading.value = false;
+  }
 };
 
 const byStatus = (item) => {

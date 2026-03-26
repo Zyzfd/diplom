@@ -1,1 +1,3 @@
 aiohttp
+certifi
+pywin32; platform_system == "Windows"

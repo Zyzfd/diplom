@@ -1,0 +1,90 @@
+{{- if .Values.machineclient.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "machineclient") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "machineclient") | nindent 4 }}
+spec:
+  replicas: {{ .Values.machineclient.replicaCount }}
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "machineclient") | nindent 6 }}
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "machineclient") | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: machineclient
+          image: "{{ .Values.machineclient.image.repository }}:{{ .Values.machineclient.image.tag }}"
+          imagePullPolicy: {{ .Values.machineclient.image.pullPolicy }}
+          resources:
+            {{- toYaml .Values.machineclient.resources | nindent 12 }}
+          env:
+            - name: CONFIG
+              value: {{ .Values.machineclient.env.config | quote }}
+            {{- with .Values.machineclient.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - containerPort: {{ .Values.machineclient.service.port }}
+              name: http
+              protocol: TCP
+          livenessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            tcpSocket:
+              port: http
+            timeoutSeconds: 1
+          readinessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            tcpSocket:
+              port: http
+            timeoutSeconds: 1
+          startupProbe:
+            failureThreshold: 30
+            periodSeconds: 5
+            successThreshold: 1
+            tcpSocket:
+              port: http
+            timeoutSeconds: 1
+      {{- with .Values.machineclient.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.machineclient.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.machineclient.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "machineclient-http") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "machineclient") | nindent 4 }}
+spec:
+  type: {{ .Values.machineclient.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.machineclient.service.port }}
+      protocol: TCP
+      targetPort: http
+  selector:
+    {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "machineclient") | nindent 4 }}
+{{- end }}

@@ -15,3 +15,6 @@ class AbstractConfigure:
 
     def ParseGroup(self):
         pass
+
+    def ParseServiceName(self):
+        return None

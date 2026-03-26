@@ -1,6 +1,8 @@
 package com.lazydev.remotedesktop.controller;
 
 import com.lazydev.remotedesktop.model.RemoteDesktopLaunchDto;
+import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupRequestDto;
+import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupResultDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopSettingsDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopSettingsUpdateDto;
 import com.lazydev.remotedesktop.service.RemoteDesktopService;
@@ -39,5 +41,12 @@ public class RemoteDesktopController {
   public RemoteDesktopLaunchDto createLaunch(@PathVariable Long pcId) {
     log.debug("Create remote desktop launch for PC: {}", pcId);
     return remoteDesktopService.createLaunch(pcId);
+  }
+
+  @PostMapping("/{pcId}/remote-desktop/auto-setup")
+  public RemoteDesktopAutoSetupResultDto autoSetup(@PathVariable Long pcId,
+      @RequestBody @Valid RemoteDesktopAutoSetupRequestDto request) {
+    log.debug("Run remote desktop auto setup for PC: {}", pcId);
+    return remoteDesktopService.autoConfigure(pcId, request);
   }
 }

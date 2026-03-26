@@ -1,0 +1,139 @@
+{{- if .Values.guacd.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "guacd") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "guacd") | nindent 4 }}
+spec:
+  replicas: {{ .Values.guacd.replicaCount }}
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "guacd") | nindent 6 }}
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "guacd") | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: guacd
+          image: "{{ .Values.guacd.image.repository }}:{{ .Values.guacd.image.tag }}"
+          imagePullPolicy: {{ .Values.guacd.image.pullPolicy }}
+          resources:
+            {{- toYaml .Values.guacd.resources | nindent 12 }}
+          ports:
+            - containerPort: {{ .Values.guacd.service.port }}
+              name: guacd
+              protocol: TCP
+      {{- with .Values.guacd.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.guacd.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.guacd.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "guacd") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "guacd") | nindent 4 }}
+spec:
+  type: {{ .Values.guacd.service.type }}
+  ports:
+    - name: guacd
+      port: {{ .Values.guacd.service.port }}
+      protocol: TCP
+      targetPort: guacd
+  selector:
+    {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "guacd") | nindent 4 }}
+{{- end }}
+{{- if .Values.guacamole.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "guacamole") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "guacamole") | nindent 4 }}
+spec:
+  replicas: {{ .Values.guacamole.replicaCount }}
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "guacamole") | nindent 6 }}
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "guacamole") | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: guacamole
+          image: "{{ .Values.guacamole.image.repository }}:{{ .Values.guacamole.image.tag }}"
+          imagePullPolicy: {{ .Values.guacamole.image.pullPolicy }}
+          resources:
+            {{- toYaml .Values.guacamole.resources | nindent 12 }}
+          env:
+            - name: GUACD_HOSTNAME
+              value: {{ default (include "diplom.componentFullname" (dict "root" . "component" "guacd")) .Values.guacamole.env.guacdHostname | quote }}
+            - name: JSON_ENABLED
+              value: {{ .Values.guacamole.env.jsonEnabled | quote }}
+            {{- if include "diplom.remoteDesktopSecretName" . }}
+            - name: JSON_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "diplom.remoteDesktopSecretName" . }}
+                  key: {{ .Values.remoteDesktop.secret.secretKey }}
+            {{- end }}
+          ports:
+            - containerPort: {{ .Values.guacamole.service.port }}
+              name: http
+              protocol: TCP
+      {{- with .Values.guacamole.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.guacamole.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.guacamole.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "guacamole-http") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "guacamole") | nindent 4 }}
+spec:
+  type: {{ .Values.guacamole.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.guacamole.service.port }}
+      protocol: TCP
+      targetPort: http
+  selector:
+    {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "guacamole") | nindent 4 }}
+{{- end }}
