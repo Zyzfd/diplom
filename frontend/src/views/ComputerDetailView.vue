@@ -87,6 +87,7 @@
             <button
               v-for="option in availableProtocols"
               :key="option.value"
+              type="button"
               :class="option.value === selectedProtocol ? 'btn' : 'btn secondary'"
               :disabled="remoteSaving || !canOpenRemoteDesktop"
               @click="openRemoteDesktopWithProtocol(option.value)"
@@ -591,6 +592,22 @@ const writeRemoteDraft = (protocol, values) => {
   draft.hasSavedPassword = Boolean(values.hasSavedPassword);
 };
 
+const switchRemoteProtocol = (protocol, previousProtocol = remoteForm.protocol) => {
+  if (!protocol || protocol === previousProtocol) {
+    return;
+  }
+
+  if (previousProtocol && remoteProtocolDrafts[previousProtocol]) {
+    captureCurrentProtocolDraft(previousProtocol);
+  }
+
+  if (!remoteProtocolDrafts[protocol]) {
+    writeRemoteDraft(protocol, createRemoteDraft(protocol));
+  }
+
+  applyProtocolDraft(protocol);
+};
+
 const captureCurrentProtocolDraft = (protocol) => {
   if (!protocol || !remoteProtocolDrafts[protocol]) {
     return;
@@ -846,7 +863,7 @@ const openRemoteDesktop = async () => {
 const openRemoteDesktopWithProtocol = async (protocol) => {
   if (remoteSaving.value) return;
   if (remoteForm.protocol !== protocol) {
-    remoteForm.protocol = protocol;
+    switchRemoteProtocol(protocol, remoteForm.protocol);
   }
   await openRemoteDesktop();
 };
@@ -951,14 +968,7 @@ watch(
       return;
     }
 
-    if (previousProtocol) {
-      captureCurrentProtocolDraft(previousProtocol);
-    }
-
-    if (!remoteProtocolDrafts[protocol]) {
-      writeRemoteDraft(protocol, createRemoteDraft(protocol));
-    }
-    applyProtocolDraft(protocol);
+    switchRemoteProtocol(protocol, previousProtocol);
   }
 );
 
