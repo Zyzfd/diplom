@@ -37,6 +37,8 @@ public class PCGroup {
 
   @OneToMany(mappedBy = "pcGroup", fetch = FetchType.EAGER)
   @JsonManagedReference
+  @Getter
+  @Setter
   private List<PC> pcs;
 
   public PCGroup(String name) {

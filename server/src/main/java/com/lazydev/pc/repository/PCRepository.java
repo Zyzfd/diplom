@@ -13,7 +13,7 @@ import org.springframework.stereotype.Repository;
 public interface PCRepository extends JpaRepository<PC, Long> {
   public Optional<PC> findOneByMacIgnoreCase(String mac);
 
-  public List<PC> findByPcGroupIdOrderByName(Long pcGroupId);
+  public List<PC> findByPcGroup_IdOrderByName(Long pcGroupId);
 
   @Query(value = "SELECT * FROM pcs WHERE alive = true ORDER BY name", nativeQuery = true)
   public List<PC> findAvaliblePCs();

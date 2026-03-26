@@ -6,13 +6,23 @@ export const fetchGroups = () => api.get('/statistic/groups').then((r) => r.data
 export const fetchPc = (id) => api.get(`/statistic/${id}`).then((r) => r.data);
 export const fetchPrograms = (pcId) => api.get(`/pc/${pcId}/programs`).then((r) => r.data);
 export const wakePc = (pcId) => api.post(`/pc/${pcId}/wake`).then((r) => r.data);
+export const autoConfigureWakeOnLan = (pcId, payload) =>
+  api.post(`/pc/${pcId}/wol/auto-setup`, payload).then((r) => r.data);
+export const updatePcMetadata = (pcId, payload) => api.put(`/pc/${pcId}`, payload).then((r) => r.data);
+export const fetchClientUpdateStatus = (pcId) =>
+  api.get(`/pc/${pcId}/client-update`).then((r) => r.data);
+export const triggerClientUpdate = (pcId) =>
+  api.post(`/pc/${pcId}/client-update`).then((r) => r.data);
 export const deletePc = (pcId) => api.delete(`/pc/${pcId}`).then((r) => r.data);
+export const deleteGroup = (groupId) => api.delete(`/pc/groups/${groupId}`).then((r) => r.data);
 export const fetchRemoteDesktopSettings = (pcId) =>
   api.get(`/pc/${pcId}/remote-desktop`).then((r) => r.data);
 export const updateRemoteDesktopSettings = (pcId, payload) =>
   api.put(`/pc/${pcId}/remote-desktop`, payload).then((r) => r.data);
 export const createRemoteDesktopSession = (pcId) =>
   api.post(`/pc/${pcId}/remote-desktop/session`).then((r) => r.data);
+export const autoConfigureRemoteDesktop = (pcId, payload) =>
+  api.post(`/pc/${pcId}/remote-desktop/auto-setup`, payload).then((r) => r.data);
 
 const parseGuacamoleError = async (response) => {
   const text = await response.text();

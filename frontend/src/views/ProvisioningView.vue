@@ -1,64 +1,66 @@
 <template>
   <div class="card intro">
-    <h2>Автопровижининг ClientMachine</h2>
+    <h2>Автоматическое развертывание агента для ПК</h2>
     <p class="tagline">
-      SSH-подключение к Linux/Windows, запуск установки и мониторинг асинхронных job.
-      Enrollment token для регистрации теперь выпускается и гасится сервером автоматически.
+      SSH-подключение к Linux и Windows, запуск установки агента и мониторинг фоновых заданий.
+      Токен регистрации для подключения выпускается и отзывается сервером автоматически.
     </p>
   </div>
 
-  <div class="grid-2">
+  <div class="provisioning-grid">
     <div class="column">
       <div class="card">
         <div class="section-head">
           <div>
-            <div class="overline">SSH креды</div>
-            <h3>Список credential</h3>
+            <div class="overline">SSH-доступ</div>
+            <h3>Список учетных данных</h3>
           </div>
           <button class="btn secondary" :disabled="credentialsLoading" @click="loadCredentials">
             Обновить
           </button>
         </div>
 
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Имя</th>
-              <th>Логин</th>
-              <th>Тип</th>
-              <th>Действие</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="credential in credentials" :key="credential.id">
-              <td>{{ credential.name }}</td>
-              <td>{{ credential.username }}</td>
-              <td><span class="chip">{{ credential.authType }}</span></td>
-              <td>
-                <div class="inline-actions">
-                  <button
-                    class="btn danger btn-small"
-                    :disabled="deletingCredentialId === credential.id"
-                    @click="removeCredential(credential)"
-                  >
-                    {{ deletingCredentialId === credential.id ? 'Deleting...' : 'Delete' }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="!credentials.length">
-              <td colspan="4" class="empty">Credential пока нет</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-wrap table-wrap-credentials">
+          <table class="table credentials-table">
+            <thead>
+              <tr>
+                <th>Имя</th>
+                <th>Логин</th>
+                <th>Тип</th>
+                <th>Действие</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="credential in credentials" :key="credential.id">
+                <td>{{ credential.name }}</td>
+                <td>{{ credential.username }}</td>
+                <td><span class="chip">Пароль</span></td>
+                <td>
+                  <div class="inline-actions">
+                    <button
+                      class="btn danger btn-small"
+                      :disabled="deletingCredentialId === credential.id"
+                      @click="removeCredential(credential)"
+                    >
+                      {{ deletingCredentialId === credential.id ? 'Удаление...' : 'Удалить' }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="!credentials.length">
+                <td colspan="4" class="empty">Учетных данных пока нет</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p v-if="credentialsError" class="error">{{ credentialsError }}</p>
       </div>
 
       <div class="card">
         <div class="section-head">
           <div>
-            <div class="overline">Новый credential</div>
-            <h3>Добавить SSH credential</h3>
+            <div class="overline">Новые учетные данные</div>
+            <h3>Добавить SSH-доступ</h3>
           </div>
         </div>
         <form class="form-grid" @submit.prevent="createCredential">
@@ -70,38 +72,22 @@
             <label for="credUser">SSH пользователь</label>
             <input id="credUser" v-model="credentialForm.username" required />
           </div>
-          <div class="field">
-            <label for="credType">Тип auth</label>
-            <select id="credType" v-model="credentialForm.authType" required>
-              <option value="SSH_PASSWORD">SSH_PASSWORD</option>
-              <option value="SSH_PRIVATE_KEY">SSH_PRIVATE_KEY</option>
-            </select>
-          </div>
           <div class="field full">
-            <label for="credSecret">{{ credentialSecretLabel }}</label>
+            <label for="credSecret">Пароль</label>
             <input
-              v-if="credentialForm.authType === 'SSH_PASSWORD'"
               id="credSecret"
               v-model="credentialForm.secret"
               type="password"
               autocomplete="new-password"
               required
-              :placeholder="credentialSecretPlaceholder"
-            />
-            <textarea
-              v-else
-              id="credSecret"
-              v-model="credentialForm.secret"
-              rows="7"
-              required
-              :placeholder="credentialSecretPlaceholder"
+              placeholder="Введите SSH пароль"
             />
           </div>
           <p class="hint full">
-            {{ credentialSecretHint }}
+            Пароль хранится на сервере в зашифрованном виде и используется для password-based SSH.
           </p>
           <button class="btn full" type="submit" :disabled="credentialSubmitLoading">
-            {{ credentialSubmitLoading ? 'Сохраняю...' : 'Создать credential' }}
+            {{ credentialSubmitLoading ? 'Сохраняю...' : 'Сохранить учетные данные' }}
           </button>
         </form>
         <p v-if="credentialError" class="error">{{ credentialError }}</p>
@@ -113,35 +99,35 @@
       <div class="card">
         <div class="section-head">
           <div>
-            <div class="overline">Новая job</div>
-            <h3>Запуск провижининга</h3>
+            <div class="overline">Новое задание</div>
+            <h3>Запуск автоматического развертывания</h3>
           </div>
         </div>
         <p class="hint">
-          При запуске job сервер выпускает одноразовый enrollment token и записывает его в
+          При запуске задания сервер выпускает одноразовый токен регистрации и записывает его в
           <code>conf.json</code> как поле <code>group</code>. В форме ниже указывайте целевую
-          группу ПК, а не токен.
+          группу ПК, а не сам токен.
         </p>
         <form class="form-grid" @submit.prevent="startJob">
           <div class="field">
-            <label for="targetHost">Target host</label>
+            <label for="targetHost">Целевой хост</label>
             <input id="targetHost" v-model.trim="jobForm.targetHost" required />
           </div>
           <div class="field">
-            <label for="targetPort">Target port</label>
+            <label for="targetPort">Целевой порт</label>
             <input id="targetPort" v-model.number="jobForm.targetPort" type="number" min="1" max="65535" />
           </div>
           <div class="field">
-            <label for="targetOs">Target OS</label>
+            <label for="targetOs">Целевая ОС</label>
             <select id="targetOs" v-model="jobForm.targetOs" required>
               <option value="LINUX">LINUX</option>
               <option value="WINDOWS">WINDOWS</option>
             </select>
           </div>
           <div class="field">
-            <label for="credentialId">Credential</label>
+            <label for="credentialId">Учетные данные</label>
             <select id="credentialId" v-model.number="jobForm.credentialId" required>
-              <option :value="null" disabled>Выберите credential</option>
+              <option :value="null" disabled>Выберите учетные данные</option>
               <option
                 v-for="credential in credentials"
                 :key="credential.id"
@@ -152,46 +138,46 @@
             </select>
           </div>
           <div class="field full">
-            <label for="serverUrl">Server URL</label>
+            <label for="serverUrl">URL сервера</label>
             <input id="serverUrl" v-model.trim="jobForm.serverUrl" required />
           </div>
           <div class="field">
-            <label for="pcGroup">PC Group</label>
+            <label for="pcGroup">Группа ПК</label>
             <input id="pcGroup" v-model.trim="jobForm.pcGroup" list="pc-groups" required />
             <datalist id="pc-groups">
               <option v-for="group in groups" :key="group.id" :value="group.name"></option>
             </datalist>
           </div>
           <div class="field">
-            <label for="pcName">PC name (optional)</label>
+            <label for="pcName">Имя ПК (опционально)</label>
             <input id="pcName" v-model.trim="jobForm.pcName" />
           </div>
           <div class="field full">
-            <label>Auto settings</label>
+            <label>Автоматические параметры</label>
             <input
               type="text"
-              value="Adapter, machine port и client download URL определяются автоматически"
+              value="Сетевой адаптер, порт агента и URL загрузки агента для ПК определяются автоматически"
               disabled
             />
           </div>
           <div class="field">
-            <label for="serviceName">Service name (optional)</label>
+            <label for="serviceName">Имя службы (опционально)</label>
             <input id="serviceName" v-model.trim="jobForm.serviceName" />
           </div>
           <div class="field">
-            <label for="clientInstallPath">Install path (optional)</label>
+            <label for="clientInstallPath">Путь установки (опционально)</label>
             <input id="clientInstallPath" v-model.trim="jobForm.clientInstallPath" />
           </div>
           <div class="field full">
-            <label for="configPath">Config path (optional)</label>
+            <label for="configPath">Путь к конфигурации (опционально)</label>
             <input id="configPath" v-model.trim="jobForm.configPath" />
           </div>
           <label class="toggle full">
             <input v-model="jobForm.useSudo" type="checkbox" />
-            useSudo (для Linux)
+            Использовать sudo (для Linux)
           </label>
           <div v-if="jobForm.targetOs === 'LINUX' && jobForm.useSudo" class="field full">
-            <label for="sudoPassword">Sudo password (optional)</label>
+            <label for="sudoPassword">Пароль sudo (опционально)</label>
             <input
               id="sudoPassword"
               v-model="jobForm.sudoPassword"
@@ -201,7 +187,7 @@
             />
           </div>
           <button class="btn full" type="submit" :disabled="jobSubmitLoading">
-            {{ jobSubmitLoading ? 'Запускаю...' : 'Запустить job' }}
+            {{ jobSubmitLoading ? 'Запускаю...' : 'Запустить развертывание' }}
           </button>
         </form>
         <p v-if="jobError" class="error">{{ jobError }}</p>
@@ -214,76 +200,137 @@
     <div class="section-head">
       <div>
         <div class="overline">Мониторинг</div>
-        <h3>Последние job</h3>
+        <h3>Последние задания развертывания</h3>
       </div>
       <div class="actions">
-        <span class="chip">Автообновление: 5с</span>
+        <span class="chip">Автообновление: 5 с</span>
         <button class="btn secondary" :disabled="jobsLoading" @click="loadJobs">
           Обновить
         </button>
       </div>
     </div>
 
-    <table class="table jobs-table">
-      <thead>
-        <tr>
-          <th>ID</th>
-          <th>Статус</th>
-          <th>Target</th>
-          <th>OS</th>
-          <th>Credential</th>
-          <th>Enrollment token</th>
-          <th>Создана</th>
-          <th>Финиш</th>
-          <th>Сообщение</th>
-          <th>Действие</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="job in jobs"
-          :key="job.id"
-          :class="{ selected: selectedJobId === job.id }"
-          @click="selectJob(job.id)"
-        >
-          <td>#{{ job.id }}</td>
-          <td><span class="badge" :class="statusClass(job.status)">{{ job.status }}</span></td>
-          <td>{{ job.targetHost }}:{{ job.targetPort }}</td>
-          <td>{{ job.targetOs }}</td>
-          <td>{{ credentialName(job.credentialId) }}</td>
-          <td>
-            <div class="token-cell">
+    <div class="table-wrap table-wrap-jobs">
+      <table class="table jobs-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Статус</th>
+            <th>Цель</th>
+            <th>OS</th>
+            <th>Учетные данные</th>
+            <th>Токен регистрации</th>
+            <th>Создана</th>
+            <th>Завершена</th>
+            <th>Сообщение</th>
+            <th>Действие</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="job in jobs"
+            :key="job.id"
+            :class="{ selected: selectedJobId === job.id }"
+            @click="selectJob(job.id)"
+          >
+            <td>#{{ job.id }}</td>
+            <td><span class="badge" :class="statusClass(job.status)">{{ job.status }}</span></td>
+            <td>{{ job.targetHost }}:{{ job.targetPort }}</td>
+            <td>{{ job.targetOs }}</td>
+            <td>{{ credentialName(job.credentialId) }}</td>
+            <td>
+              <div class="token-cell">
+                <span>{{ tokenIdLabel(job) }}</span>
+                <span class="badge" :class="tokenClass(job)">
+                  {{ tokenState(job) }}
+                </span>
+              </div>
+            </td>
+            <td>{{ formatDate(job.createdAt) }}</td>
+            <td>{{ formatDate(job.finishedAt) }}</td>
+            <td class="message">{{ job.statusMessage || '-' }}</td>
+            <td>
+              <button
+                class="btn danger btn-small"
+                :disabled="deletingJobId === job.id"
+                @click.stop="removeJob(job)"
+              >
+                {{ deletingJobId === job.id ? 'Удаление...' : 'Удалить' }}
+              </button>
+            </td>
+          </tr>
+          <tr v-if="!jobs.length">
+            <td colspan="10" class="empty">Заданий пока нет</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="jobs-cards">
+      <article
+        v-for="job in jobs"
+        :key="`card-${job.id}`"
+        class="job-card"
+        :class="{ selected: selectedJobId === job.id }"
+        @click="selectJob(job.id)"
+      >
+        <div class="job-card-head">
+          <div class="job-card-title">
+            <strong>#{{ job.id }}</strong>
+            <span class="badge" :class="statusClass(job.status)">{{ job.status }}</span>
+          </div>
+          <button
+            class="btn danger btn-small"
+            :disabled="deletingJobId === job.id"
+            @click.stop="removeJob(job)"
+          >
+            {{ deletingJobId === job.id ? 'Удаление...' : 'Удалить' }}
+          </button>
+        </div>
+        <div class="job-card-grid">
+          <div class="meta-item">
+            <span class="meta-label">Target</span>
+            <span>{{ job.targetHost }}:{{ job.targetPort }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">OS</span>
+            <span>{{ job.targetOs }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Учетные данные</span>
+            <span>{{ credentialName(job.credentialId) }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Токен регистрации</span>
+            <span class="token-cell">
               <span>{{ tokenIdLabel(job) }}</span>
               <span class="badge" :class="tokenClass(job)">
                 {{ tokenState(job) }}
               </span>
-            </div>
-          </td>
-          <td>{{ formatDate(job.createdAt) }}</td>
-          <td>{{ formatDate(job.finishedAt) }}</td>
-          <td class="message">{{ job.statusMessage || '-' }}</td>
-          <td>
-            <button
-              class="btn danger btn-small"
-              :disabled="deletingJobId === job.id"
-              @click.stop="removeJob(job)"
-            >
-              {{ deletingJobId === job.id ? 'Deleting...' : 'Delete' }}
-            </button>
-          </td>
-        </tr>
-        <tr v-if="!jobs.length">
-          <td colspan="10" class="empty">Job пока нет</td>
-        </tr>
-      </tbody>
-    </table>
+            </span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Создана</span>
+            <span>{{ formatDate(job.createdAt) }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Финиш</span>
+            <span>{{ formatDate(job.finishedAt) }}</span>
+          </div>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Сообщение</span>
+          <span class="job-card-message">{{ job.statusMessage || '-' }}</span>
+        </div>
+      </article>
+      <div v-if="!jobs.length" class="empty jobs-cards-empty">Заданий пока нет</div>
+    </div>
     <p v-if="jobsError" class="error">{{ jobsError }}</p>
   </div>
 
   <div v-if="selectedJobDetail" class="card">
     <div class="section-head">
       <div>
-        <div class="overline">Job #{{ selectedJobDetail.id }}</div>
+        <div class="overline">Задание #{{ selectedJobDetail.id }}</div>
         <h3>Детали выполнения</h3>
       </div>
       <button class="btn secondary" :disabled="jobDetailLoading" @click="loadJobDetail(selectedJobDetail.id)">
@@ -293,17 +340,17 @@
 
     <div class="grid-2 meta-grid">
       <div class="meta-item">
-        <span class="meta-label">Status</span>
+        <span class="meta-label">Статус</span>
         <span class="badge" :class="statusClass(selectedJobDetail.status)">
           {{ selectedJobDetail.status }}
         </span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Target</span>
+        <span class="meta-label">Цель</span>
         <span>{{ selectedJobDetail.targetHost }}:{{ selectedJobDetail.targetPort }}</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Credential</span>
+        <span class="meta-label">Учетные данные</span>
         <span>{{ credentialName(selectedJobDetail.credentialId) }}</span>
       </div>
       <div class="meta-item">
@@ -315,11 +362,11 @@
         <span>{{ selectedJobDetail.serverUrl }}</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Group</span>
+        <span class="meta-label">Группа</span>
         <span>{{ selectedJobDetail.pcGroup }}</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Service</span>
+        <span class="meta-label">Служба</span>
         <span>{{ selectedJobDetail.serviceName }}</span>
       </div>
       <div class="meta-item">
@@ -327,23 +374,23 @@
         <span>{{ selectedJobDetail.adapter }}</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Machine port</span>
+        <span class="meta-label">Порт агента</span>
         <span>{{ selectedJobDetail.machinePort }}</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Client download URL</span>
+        <span class="meta-label">URL загрузки агента</span>
         <span>{{ selectedJobDetail.clientDownloadUrl }}</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">useSudo</span>
+        <span class="meta-label">Использовать sudo</span>
         <span>{{ selectedJobDetail.useSudo ? 'true' : 'false' }}</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Enrollment token</span>
+        <span class="meta-label">Токен регистрации</span>
         <span>{{ tokenIdLabel(selectedJobDetail) }}</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Token expires</span>
+        <span class="meta-label">Срок действия токена</span>
         <span>{{ formatDate(selectedJobDetail.enrollmentTokenExpiresAt) }}</span>
       </div>
     </div>
@@ -393,7 +440,6 @@ let pollTimer = null;
 const credentialForm = reactive({
   name: '',
   username: '',
-  authType: 'SSH_PASSWORD',
   secret: ''
 });
 
@@ -422,31 +468,6 @@ const credentialNames = computed(() => {
 });
 
 const credentialName = (id) => credentialNames.value[id] || `#${id}`;
-
-const credentialSecretLabel = computed(() =>
-  credentialForm.authType === 'SSH_PASSWORD' ? 'Пароль' : 'Приватный ключ'
-);
-
-const credentialSecretPlaceholder = computed(() =>
-  credentialForm.authType === 'SSH_PASSWORD'
-    ? 'Введите SSH пароль'
-    : '-----BEGIN OPENSSH PRIVATE KEY-----'
-);
-
-const credentialSecretHint = computed(() =>
-  credentialForm.authType === 'SSH_PASSWORD'
-    ? 'Пароль хранится на сервере в зашифрованном виде и используется для password-based SSH.'
-    : 'Указывай именно приватный ключ, не .pub, без passphrase и с сохраненными переносами строк.'
-);
-
-watch(
-  () => credentialForm.authType,
-  () => {
-    credentialForm.secret = '';
-    credentialError.value = '';
-    credentialSuccess.value = '';
-  }
-);
 
 const formatDate = (value) => {
   if (!value) return '-';
@@ -477,17 +498,17 @@ const isTokenExpired = (job) => {
 
 const tokenState = (job) => {
   if (!job?.enrollmentTokenId) return 'не выдан';
-  if (isTokenExpired(job)) return 'expired';
-  if (job.status === 'SUCCEEDED') return 'issued';
-  if (job.status === 'FAILED') return 'active';
-  return 'issuing';
+  if (isTokenExpired(job)) return 'истек';
+  if (job.status === 'SUCCEEDED') return 'выдан';
+  if (job.status === 'FAILED') return 'активен';
+  return 'выпускается';
 };
 
 const tokenClass = (job) => {
   const state = tokenState(job);
-  if (state === 'expired') return 'danger';
-  if (state === 'issued') return 'success';
-  if (state === 'active') return 'warning';
+  if (state === 'истек') return 'danger';
+  if (state === 'выдан') return 'success';
+  if (state === 'активен') return 'warning';
   return 'muted';
 };
 
@@ -515,7 +536,7 @@ const loadCredentials = async () => {
       }
     }
   } catch (e) {
-    credentialsError.value = e.message || 'Не удалось загрузить credential';
+    credentialsError.value = e.message || 'Не удалось загрузить учетные данные';
   } finally {
     credentialsLoading.value = false;
   }
@@ -529,16 +550,15 @@ const createCredential = async () => {
     await createProvisioningCredential({
       name: credentialForm.name.trim(),
       username: credentialForm.username.trim(),
-      authType: credentialForm.authType,
       secret: credentialForm.secret
     });
-    credentialSuccess.value = 'Credential создан';
+    credentialSuccess.value = 'Учетные данные сохранены';
     credentialForm.name = '';
     credentialForm.username = '';
     credentialForm.secret = '';
     await loadCredentials();
   } catch (e) {
-    credentialError.value = e.message || 'Не удалось создать credential';
+    credentialError.value = e.message || 'Не удалось сохранить учетные данные';
   } finally {
     credentialSubmitLoading.value = false;
   }
@@ -547,7 +567,7 @@ const createCredential = async () => {
 const removeCredential = async (credential) => {
   credentialsError.value = '';
   if (deletingCredentialId.value !== null) return;
-  const accepted = window.confirm(`Удалить credential "${credential.name}"?`);
+  const accepted = window.confirm(`Удалить учетные данные "${credential.name}"?`);
   if (!accepted) return;
   deletingCredentialId.value = credential.id;
   try {
@@ -561,7 +581,7 @@ const removeCredential = async (credential) => {
         throw e;
       }
       const acceptedCascade = window.confirm(
-        `Credential "${credential.name}" используется в job.\nУдалить credential и все связанные job?`
+        `Учетные данные "${credential.name}" используются в заданиях.\nУдалить их вместе со всеми связанными заданиями?`
       );
       if (!acceptedCascade) {
         return;
@@ -576,7 +596,7 @@ const removeCredential = async (credential) => {
       jobForm.credentialId = credentials.value.length ? credentials.value[0].id : null;
     }
   } catch (e) {
-    credentialsError.value = e.message || 'Не удалось удалить credential';
+    credentialsError.value = e.message || 'Не удалось удалить учетные данные';
   } finally {
     deletingCredentialId.value = null;
   }
@@ -585,7 +605,7 @@ const removeCredential = async (credential) => {
 const removeJob = async (job) => {
   jobsError.value = '';
   if (deletingJobId.value !== null) return;
-  const accepted = window.confirm(`Удалить job #${job.id}?`);
+  const accepted = window.confirm(`Удалить задание #${job.id}?`);
   if (!accepted) return;
   deletingJobId.value = job.id;
   try {
@@ -597,7 +617,7 @@ const removeJob = async (job) => {
         throw e;
       }
       const forceAccepted = window.confirm(
-        `Job #${job.id} сейчас активна (${job.status}).\nОстановить и удалить принудительно?`
+        `Задание #${job.id} сейчас активно (${job.status}).\nОстановить его и удалить принудительно?`
       );
       if (!forceAccepted) {
         return;
@@ -610,7 +630,7 @@ const removeJob = async (job) => {
       selectedJobDetail.value = null;
     }
   } catch (e) {
-    jobsError.value = e.message || 'Не удалось удалить job';
+    jobsError.value = e.message || 'Не удалось удалить задание';
   } finally {
     deletingJobId.value = null;
   }
@@ -643,12 +663,12 @@ const startJob = async () => {
           ? normalizeOptional(jobForm.sudoPassword)
           : null
     });
-    jobSuccess.value = `Job #${job.id} запущена. Токен будет выпущен при переходе job в RUNNING.`;
+    jobSuccess.value = `Задание #${job.id} запущено. Токен будет выпущен после перехода в RUNNING.`;
     jobForm.sudoPassword = '';
     await loadJobs();
     await selectJob(job.id);
   } catch (e) {
-    jobError.value = e.message || 'Не удалось запустить job';
+    jobError.value = e.message || 'Не удалось запустить задание';
   } finally {
     jobSubmitLoading.value = false;
   }
@@ -660,7 +680,7 @@ const loadJobs = async () => {
   try {
     jobs.value = await fetchProvisioningJobs();
   } catch (e) {
-    jobsError.value = e.message || 'Не удалось загрузить job';
+    jobsError.value = e.message || 'Не удалось загрузить список заданий';
   } finally {
     jobsLoading.value = false;
   }
@@ -673,7 +693,7 @@ const loadJobDetail = async (jobId) => {
   try {
     selectedJobDetail.value = await fetchProvisioningJobById(jobId);
   } catch (e) {
-    jobsError.value = e.message || 'Не удалось загрузить детали job';
+    jobsError.value = e.message || 'Не удалось загрузить детали задания';
   } finally {
     jobDetailLoading.value = false;
   }
@@ -726,6 +746,13 @@ onUnmounted(() => {
 .column {
   display: grid;
   gap: 14px;
+  min-width: 0;
+}
+.provisioning-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(340px, 0.8fr);
+  gap: 14px;
+  align-items: start;
 }
 .section-head {
   display: flex;
@@ -780,11 +807,80 @@ onUnmounted(() => {
   align-items: center;
   color: var(--text);
 }
+.table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+  overscroll-behavior: contain;
+}
+.table-wrap-credentials {
+  max-height: min(36vh, 280px);
+}
+.table-wrap-jobs {
+  max-height: min(62vh, 560px);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.015);
+}
+.credentials-table {
+  min-width: 560px;
+}
 .jobs-table tbody tr {
   cursor: pointer;
 }
+.jobs-table {
+  min-width: 1080px;
+}
+.jobs-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #171b24;
+}
 .jobs-table tbody tr.selected td {
   background: rgba(92, 240, 199, 0.08);
+}
+.jobs-cards {
+  display: none;
+  gap: 12px;
+}
+.job-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+}
+.job-card.selected {
+  border-color: rgba(92, 240, 199, 0.45);
+  background: rgba(92, 240, 199, 0.06);
+}
+.job-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.job-card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.job-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.job-card-message {
+  white-space: normal;
+  word-break: break-word;
+}
+.jobs-cards-empty {
+  padding: 12px 0 0;
 }
 .meta-grid {
   margin-bottom: 10px;
@@ -830,6 +926,31 @@ onUnmounted(() => {
 @media (max-width: 900px) {
   .form-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1400px) {
+  .provisioning-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1500px) {
+  .table-wrap-jobs {
+    display: none;
+  }
+  .jobs-cards {
+    display: grid;
+  }
+}
+
+@media (max-width: 720px) {
+  .job-card-grid {
+    grid-template-columns: 1fr;
+  }
+  .job-card-head {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 </style>

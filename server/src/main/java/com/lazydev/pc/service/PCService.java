@@ -5,6 +5,7 @@ import com.lazydev.pc.repository.*;
 import com.lazydev.provisioning.repository.EnrollmentTokenInvalidException;
 import com.lazydev.provisioning.service.EnrollmentTokenService;
 import com.lazydev.program.repository.ProgramRepository;
+import com.lazydev.softwareinstall.repository.SoftwareInstallTargetJobRepository;
 import com.lazydev.user.service.UserService;
 import com.lazydev.util.validation.ValidatorUtil;
 import jakarta.transaction.Transactional;
@@ -29,6 +30,7 @@ public class PCService {
   private final PCRegistrationRepository pcRegistrationRepository;
   private final PCGroupRepository pcGroupRepository;
   private final ProgramRepository programRepository;
+  private final SoftwareInstallTargetJobRepository softwareInstallTargetJobRepository;
   private final EnrollmentTokenService enrollmentTokenService;
   private final UserService userService;
   private final ValidatorUtil validatorUtil;
@@ -60,6 +62,12 @@ public class PCService {
   @Transactional
   public List<PCGroup> findAllPCsByGroups() {
     return pcGroupRepository.findAll();
+  }
+
+  @Transactional
+  public PCGroup findGroupById(Long groupId) {
+    return pcGroupRepository.findById(groupId)
+        .orElseThrow(() -> new PCGroupNotFoundException(groupId));
   }
 
   @Transactional
@@ -100,7 +108,15 @@ public class PCService {
     // }
 
     validatorUtil.validate(pc);
-    return pcRepository.save(pc);
+    PC saved = pcRepository.save(pc);
+    log.info("PC created: id={}, name={}, ip={}, mac={}, os={}, group={}",
+        saved.getId(),
+        saved.getName(),
+        saved.getIp(),
+        saved.getMac(),
+        saved.getOs(),
+        saved.getPcGroup() == null ? null : saved.getPcGroup().getName());
+    return saved;
   }
 
   @Transactional
@@ -117,7 +133,10 @@ public class PCService {
     }
     newPc.setAlive(pc.getAlive());
     validatorUtil.validate(newPc);
-    return pcRepository.save(newPc);
+    PC saved = pcRepository.save(newPc);
+    log.info("PC updated: id={}, name={}, ip={}, mac={}, alive={}",
+        saved.getId(), saved.getName(), saved.getIp(), saved.getMac(), saved.getAlive());
+    return saved;
   }
 
   @Transactional
@@ -125,7 +144,10 @@ public class PCService {
     final PC pc = findById(pcId);
     pc.setAlive(alive);
     validatorUtil.validate(pc);
-    return pcRepository.save(pc);
+    PC saved = pcRepository.save(pc);
+    log.info("PC aliveness changed: id={}, name={}, alive={}",
+        saved.getId(), saved.getName(), saved.getAlive());
+    return saved;
   }
 
   @Transactional
@@ -133,7 +155,10 @@ public class PCService {
     final PC pc = findById(pcId);
     pc.setIsUpdate(isUpdate);
     validatorUtil.validate(pc);
-    return pcRepository.save(pc);
+    PC saved = pcRepository.save(pc);
+    log.info("PC update flag changed: id={}, name={}, isUpdate={}",
+        saved.getId(), saved.getName(), saved.getIsUpdate());
+    return saved;
   }
 
   @Transactional
@@ -146,7 +171,48 @@ public class PCService {
       pc.setWolPort(wolPort);
     }
     validatorUtil.validate(pc);
-    return pcRepository.save(pc);
+    PC saved = pcRepository.save(pc);
+    log.info("PC WOL settings updated: id={}, name={}, broadcastIp={}, wolPort={}",
+        saved.getId(), saved.getName(), saved.getBroadcastIp(), saved.getWolPort());
+    return saved;
+  }
+
+  @Transactional
+  public PC updateMetadata(Long pcId, String name, Long pcGroupId, String pcGroupName) {
+    final PC pc = findById(pcId);
+    final PCGroup pcGroup = resolveMetadataGroup(pcGroupId, pcGroupName);
+
+    pc.setName(name == null ? null : name.trim());
+    pc.setPcGroup(pcGroup);
+
+    validatorUtil.validate(pc);
+    PC saved = pcRepository.save(pc);
+    log.info("PC metadata updated: id={}, name={}, group={}",
+        saved.getId(),
+        saved.getName(),
+        saved.getPcGroup() == null ? null : saved.getPcGroup().getName());
+    return saved;
+  }
+
+  private PCGroup resolveMetadataGroup(Long pcGroupId, String pcGroupName) {
+    if (pcGroupId != null) {
+      return findGroupById(pcGroupId);
+    }
+    return findOrCreateGroupByName(pcGroupName);
+  }
+
+  private PCGroup findOrCreateGroupByName(String groupName) {
+    String normalizedGroupName = groupName == null ? null : groupName.trim();
+    if (!StringUtils.hasText(normalizedGroupName)) {
+      throw new IllegalArgumentException("PC group name is required");
+    }
+
+    return pcGroupRepository.findByNameIgnoreCase(normalizedGroupName)
+        .orElseGet(() -> {
+          PCGroup pcGroup = new PCGroup(normalizedGroupName);
+          validatorUtil.validate(pcGroup);
+          return pcGroupRepository.save(pcGroup);
+        });
   }
 
   @Transactional
@@ -227,19 +293,13 @@ public class PCService {
     } catch (EnrollmentTokenInvalidException e) {
       if (currentPcOpt.isPresent()) {
         resolvedPcGroupName = currentPcOpt.get().getPcGroup().getName();
+        log.warn("PC registration used fallback group because enrollment token was invalid: mac={}, existingGroup={}",
+            pcRegisterDto.getMac(), resolvedPcGroupName);
       } else {
         throw e;
       }
     }
-    Optional<PCGroup> currentPcGroupOpt = pcGroupRepository
-        .findPCGroupByName(resolvedPcGroupName);
-    PCGroup currentPcGroup;
-    if (currentPcGroupOpt.isPresent()) {
-      currentPcGroup = currentPcGroupOpt.get();
-    } else {
-      currentPcGroup = pcGroupRepository
-          .save(new PCGroup(resolvedPcGroupName));
-    }
+    PCGroup currentPcGroup = findOrCreateGroupByName(resolvedPcGroupName);
     if (currentPcOpt.isEmpty()) {
       currentPc = createPC(new PC(pcRegisterDto.getName(),
           pcRegisterDto.getIp(), pcRegisterDto.getMac(), pcRegisterDto.getOs(),
@@ -257,15 +317,55 @@ public class PCService {
     Integer wolPort = pcRegisterDto.getWolPort() != null
         ? pcRegisterDto.getWolPort()
         : 9;
+    Integer clientPort = resolveRegisteredClientPort(currentPcOpt, pcRegisterDto.getClientPort());
     currentPc.setBroadcastIp(broadcastIp);
     currentPc.setWolPort(wolPort);
+    currentPc.setClientPort(clientPort);
+    if (StringUtils.hasText(pcRegisterDto.getClientVersion())) {
+      currentPc.setClientVersion(pcRegisterDto.getClientVersion().trim());
+    }
     validatorUtil.validate(currentPc);
     currentPc = pcRepository.save(currentPc);
     PCRegistration pcRegistration = new PCRegistration(currentPc,
         LocalDateTime.now(), true);
     validatorUtil.validate(pcRegistration);
     pcRegistrationRepository.save(pcRegistration);
+    log.info("PC registered: id={}, name={}, ip={}, clientPort={}, mac={}, group={}, clientVersion={}, existingPc={}",
+        currentPc.getId(),
+        currentPc.getName(),
+        currentPc.getIp(),
+        currentPc.getClientPort(),
+        currentPc.getMac(),
+        currentPc.getPcGroup() == null ? null : currentPc.getPcGroup().getName(),
+        currentPc.getClientVersion(),
+        currentPcOpt.isPresent());
     return currentPc;
+  }
+
+  private Integer resolveRegisteredClientPort(Optional<PC> currentPcOpt, Integer requestedClientPort) {
+    if (requestedClientPort != null) {
+      return requestedClientPort;
+    }
+    if (currentPcOpt.isPresent() && currentPcOpt.get().getClientPort() != null) {
+      return currentPcOpt.get().getClientPort();
+    }
+    return PCClientEndpointResolver.DEFAULT_CLIENT_PORT;
+  }
+
+  @Transactional
+  public void updateClientPort(Long pcId, Integer clientPort) {
+    if (clientPort == null || clientPort < 1 || clientPort > 65535) {
+      return;
+    }
+    PC pc = findById(pcId);
+    if (java.util.Objects.equals(pc.getClientPort(), clientPort)) {
+      return;
+    }
+    pc.setClientPort(clientPort);
+    validatorUtil.validate(pc);
+    pcRepository.save(pc);
+    log.info("PC client port updated: id={}, name={}, ip={}, clientPort={}",
+        pc.getId(), pc.getName(), pc.getIp(), pc.getClientPort());
   }
 
   @Transactional
@@ -276,13 +376,34 @@ public class PCService {
         false);
     validatorUtil.validate(pcRegistration);
     pcRegistrationRepository.save(pcRegistration);
+    log.info("PC unregistered: id={}, name={}, ip={}", pc.getId(), pc.getName(), pc.getIp());
   }
 
   @Transactional
   public void deletePC(Long pcId) {
-    findById(pcId);
+    PC pc = findById(pcId);
+    softwareInstallTargetJobRepository.deleteByPcId(pcId);
     programRepository.deleteByPcId(pcId);
     pcRegistrationRepository.deleteByPcId(pcId);
     pcRepository.deleteById(pcId);
+    log.info("PC deleted: id={}, name={}, ip={}, mac={}",
+        pc.getId(), pc.getName(), pc.getIp(), pc.getMac());
+  }
+
+  @Transactional
+  public void deleteGroup(Long groupId) {
+    PCGroup group = findGroupById(groupId);
+    List<PC> pcs = pcRepository.findByPcGroup_IdOrderByName(groupId);
+    List<Long> pcIds = pcs.stream()
+        .map(PC::getId)
+        .toList();
+
+    for (Long pcId : pcIds) {
+      deletePC(pcId);
+    }
+
+    pcGroupRepository.delete(group);
+    log.info("PC group deleted: id={}, name={}, deletedPcs={}",
+        group.getId(), group.getName(), pcIds.size());
   }
 }

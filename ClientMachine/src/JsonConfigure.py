@@ -34,3 +34,7 @@ class JsonConfigure(AbstractConfigure):
     def ParseGroup(self):
         data = self._load()
         return data["group"]
+
+    def ParseServiceName(self):
+        data = self._load()
+        return data.get("service_name")

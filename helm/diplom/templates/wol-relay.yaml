@@ -1,0 +1,99 @@
+{{- if .Values.wolRelay.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "wol-relay") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "wol-relay") | nindent 4 }}
+spec:
+  replicas: {{ .Values.wolRelay.replicaCount }}
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "wol-relay") | nindent 6 }}
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "wol-relay") | nindent 8 }}
+    spec:
+      {{- if .Values.wolRelay.hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: {{ .Values.wolRelay.dnsPolicy }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: wol-relay
+          image: "{{ .Values.wolRelay.image.repository }}:{{ .Values.wolRelay.image.tag }}"
+          imagePullPolicy: {{ .Values.wolRelay.image.pullPolicy }}
+          resources:
+            {{- toYaml .Values.wolRelay.resources | nindent 12 }}
+          env:
+            - name: DEBUG
+              value: {{ .Values.wolRelay.env.debug | quote }}
+            - name: WOL_RELAY_SERVER_PORT
+              value: {{ .Values.wolRelay.env.serverPort | quote }}
+            {{- with .Values.wolRelay.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - containerPort: {{ .Values.wolRelay.service.port }}
+              name: http
+              protocol: TCP
+          livenessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            timeoutSeconds: 1
+          readinessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            timeoutSeconds: 1
+          startupProbe:
+            failureThreshold: 30
+            periodSeconds: 5
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health
+              port: http
+            timeoutSeconds: 1
+      {{- with .Values.wolRelay.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.wolRelay.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.wolRelay.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "diplom.componentFullname" (dict "root" . "component" "wol-relay-http") }}
+  labels:
+    {{- include "diplom.componentLabels" (dict "root" . "component" "wol-relay") | nindent 4 }}
+spec:
+  type: {{ .Values.wolRelay.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.wolRelay.service.port }}
+      protocol: TCP
+      targetPort: http
+  selector:
+    {{- include "diplom.componentSelectorLabels" (dict "root" . "component" "wol-relay") | nindent 4 }}
+{{- end }}

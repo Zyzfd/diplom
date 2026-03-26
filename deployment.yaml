@@ -24,6 +24,18 @@ stringData:
 
 ## SERVER
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: software-install-storage
+  namespace: diplom
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -69,8 +81,24 @@ spec:
                   key: DB_PASSWORD
             - name: DEBUG
               value: 'false'
+            - name: WOL_RELAY_BASE_URL
+              value: http://wol-relay-http:8081
             - name: PROVISIONING_CLIENT_LATEST_RELEASE_API_URL
               value: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
+            - name: HEALTHCHECK_FIXED_RATE_MS
+              value: '900000'
+            - name: SOFTWARE_INSTALL_STORAGE_PATH
+              value: /data/software-install-storage
+            - name: SOFTWARE_INSTALL_MAX_UPLOAD_SIZE
+              value: 2047MB
+            - name: SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE
+              value: 2047MB
+            - name: SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE
+              value: 2047MB
+            - name: SERVER_TOMCAT_MAX_HTTP_FORM_POST_SIZE
+              value: 2047MB
+            - name: SERVER_TOMCAT_MAX_SWALLOW_SIZE
+              value: 2047MB
             - name: REMOTE_DESKTOP_ENABLED
               value: 'true'
             - name: REMOTE_DESKTOP_JSON_SECRET_KEY
@@ -78,6 +106,9 @@ spec:
                 secretKeyRef:
                   name: remote-desktop-config
                   key: REMOTE_DESKTOP_JSON_SECRET_KEY
+          volumeMounts:
+            - name: software-install-storage
+              mountPath: /data/software-install-storage
           image: registry.zyzf.space/main/diplom:server-latest
           imagePullPolicy: Always
           ports:
@@ -85,6 +116,121 @@ spec:
               name: http
               protocol: TCP
           # Use the http server for pod health checks
+          livenessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            timeoutSeconds: 3
+          readinessProbe:
+            failureThreshold: 3
+            periodSeconds: 10
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            timeoutSeconds: 3
+          startupProbe:
+            failureThreshold: 30
+            periodSeconds: 5
+            successThreshold: 1
+            httpGet:
+              path: /actuator/health
+              port: http
+            timeoutSeconds: 3
+      volumes:
+        - name: software-install-storage
+          persistentVolumeClaim:
+            claimName: software-install-storage
+      imagePullSecrets:
+        - name: regcred
+      restartPolicy: Always
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: server-http
+  namespace: diplom
+spec:
+  ports:
+    - name: http
+      port: 8080
+      protocol: TCP
+      targetPort: http
+  selector:
+    app.kubernetes.io/name: server
+  type: ClusterIP
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    cert-manager.io/cluster-issuer: cloudflare-issuer
+    haproxy-ingress.github.io/proxy-body-size: 4096m
+    ingress.kubernetes.io/proxy-body-size: 4096m
+  name: server
+  namespace: diplom
+spec:
+  ingressClassName: haproxy
+  rules:
+    - host: api.remote-administration.zyzf.space
+      http:
+        paths:
+          - backend:
+              service:
+                name: server-http
+                port:
+                  name: http
+            path: /
+            pathType: Prefix
+  tls:
+    - hosts:
+        - api.remote-administration.zyzf.space
+      secretName: api-remote-administration-zyzf-space-secret
+## WOL RELAY
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wol-relay
+  namespace: diplom
+spec:
+  replicas: 1
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wol-relay
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wol-relay
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: wol-relay
+          resources:
+            requests:
+              cpu: '50m'
+              memory: '128Mi'
+            limits:
+              cpu: '250m'
+              memory: '256Mi'
+          env:
+            - name: DEBUG
+              value: 'false'
+            - name: WOL_RELAY_SERVER_PORT
+              value: '8081'
+          image: registry.zyzf.space/main/diplom:wol-relay-latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8081
+              name: http
+              protocol: TCP
           livenessProbe:
             failureThreshold: 3
             periodSeconds: 10
@@ -116,42 +262,17 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: server-http
+  name: wol-relay-http
   namespace: diplom
 spec:
   ports:
     - name: http
-      port: 8080
+      port: 8081
       protocol: TCP
       targetPort: http
   selector:
-    app.kubernetes.io/name: server
+    app.kubernetes.io/name: wol-relay
   type: ClusterIP
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  annotations:
-    cert-manager.io/cluster-issuer: cloudflare-issuer
-  name: server
-  namespace: diplom
-spec:
-  ingressClassName: haproxy
-  rules:
-    - host: api.remote-administration.zyzf.space
-      http:
-        paths:
-          - backend:
-              service:
-                name: server-http
-                port:
-                  name: http
-            path: /
-            pathType: Prefix
-  tls:
-    - hosts:
-        - api.remote-administration.zyzf.space
-      secretName: api-remote-administration-zyzf-space-secret
 ## FRONTEND
 ---
 apiVersion: apps/v1
