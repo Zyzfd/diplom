@@ -221,7 +221,7 @@ public class CalculateLinux implements OS {
         if ! command -v %s >/dev/null 2>&1; then
           install_package() {
             tmp_log="$(mktemp)"
-            emerge_path="$(command -v emerge 2>/dev/null || true)"
+            attempt_log="$(mktemp)"
             for py in python3 python3.13 python3.12 python3.11 python3.10; do
               if ! command -v "$py" >/dev/null 2>&1; then
                 continue
@@ -229,23 +229,32 @@ public class CalculateLinux implements OS {
               if ! "$py" -c 'import portage' >/dev/null 2>&1; then
                 continue
               fi
-              if "$py" -c 'import os, runpy, sys, portage; portage_root=os.path.dirname(os.path.dirname(portage.__file__)); sys.path.insert(0, portage_root); sys.argv=["emerge","--noreplace","%s"]; runpy.run_module("_emerge.main", run_name="__main__")' >"$tmp_log" 2>&1; then
+              if "$py" -c 'import os, runpy, sys, portage; portage_root=os.path.dirname(os.path.dirname(portage.__file__)); sys.path.insert(0, portage_root); sys.argv=["emerge","--noreplace","%s"]; runpy.run_path(os.path.join(portage_root, "_emerge", "main.py"), run_name="__main__")' >"$attempt_log" 2>&1; then
                 rm -f "$tmp_log"
+                rm -f "$attempt_log"
                 return 0
               fi
+              {
+                printf '%%s\\n' "--- $py run_path(_emerge/main.py) failed ---"
+                cat "$attempt_log"
+                printf '\\n'
+              } >>"$tmp_log"
               if "$py" -c 'import _emerge.main' >/dev/null 2>&1 \
-                  && "$py" -m _emerge.main --noreplace %s >"$tmp_log" 2>&1; then
+                  && "$py" -m _emerge.main --noreplace %s >"$attempt_log" 2>&1; then
                 rm -f "$tmp_log"
+                rm -f "$attempt_log"
                 return 0
               fi
-              if [ -n "$emerge_path" ] && "$py" "$emerge_path" --noreplace %s >"$tmp_log" 2>&1; then
-                rm -f "$tmp_log"
-                return 0
-              fi
+              {
+                printf '%%s\\n' "--- $py -m _emerge.main failed ---"
+                cat "$attempt_log"
+                printf '\\n'
+              } >>"$tmp_log"
             done
             echo '--- Calculate install log ---' >&2
             tail -n 40 "$tmp_log" >&2 || cat "$tmp_log" >&2 || true
             rm -f "$tmp_log"
+            rm -f "$attempt_log"
             return 1
           }
           if ! install_package; then
@@ -259,7 +268,6 @@ public class CalculateLinux implements OS {
         }
         """.formatted(
         binaryName,
-        packageAtom,
         packageAtom,
         packageAtom,
         packageAtom,
