@@ -409,6 +409,9 @@ public class ProvisioningJobService {
         + "; elif command -v rc-update >/dev/null 2>&1 && [ -x /sbin/openrc-run ]; then "
         + "echo \"" + encodedOpenRcScript + "\" | base64 -d > \"/etc/init.d/" + serviceName + "\""
         + " && chmod +x \"/etc/init.d/" + serviceName + "\""
+        + " && ([ -x /etc/init.d/net-online ]"
+        + " && (rc-update add net-online default >/dev/null 2>&1 || true)"
+        + " || true)"
         + " && (rc-update add \"" + serviceName + "\" default >/dev/null 2>&1 || true)"
         + " && (rc-service \"" + serviceName + "\" restart >/dev/null 2>&1"
         + " || rc-service \"" + serviceName + "\" start)"
@@ -443,6 +446,8 @@ public class ProvisioningJobService {
         + "pidfile=\"/run/" + escapeForDoubleQuotedShell(job.getServiceName()) + ".pid\"\n\n"
         + "depend() {\n"
         + "    need net\n"
+        + "    use net-online\n"
+        + "    after net-online\n"
         + "}\n";
   }
 

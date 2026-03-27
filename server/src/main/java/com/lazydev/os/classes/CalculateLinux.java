@@ -155,22 +155,12 @@ public class CalculateLinux implements OS {
               if ! command -v "$py" >/dev/null 2>&1; then
                 continue
               fi
-              if ! "$py" -c 'import portage' >/dev/null 2>&1; then
+              if ! "$py" -c 'import portage, _emerge.main' >/dev/null 2>&1; then
                 continue
               fi
-              py_minor="$("$py" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
-              candidate="/usr/lib/python-exec/python${py_minor}/emerge"
-              if [ -x "$candidate" ]; then
-                if "$py" "$candidate" --noreplace %s >"$tmp_log" 2>&1; then
-                  rm -f "$tmp_log"
-                  return 0
-                fi
-              fi
-              if [ -f /usr/bin/emerge ]; then
-                if "$py" /usr/bin/emerge --noreplace %s >"$tmp_log" 2>&1; then
-                  rm -f "$tmp_log"
-                  return 0
-                fi
+              if "$py" -m _emerge.main --noreplace %s >"$tmp_log" 2>&1; then
+                rm -f "$tmp_log"
+                return 0
               fi
             done
             rm -f "$tmp_log"
@@ -189,7 +179,6 @@ public class CalculateLinux implements OS {
         binaryName,
         packageAtom,
         packageAtom,
-        displayName,
         packageAtom,
         binaryName,
         displayName);

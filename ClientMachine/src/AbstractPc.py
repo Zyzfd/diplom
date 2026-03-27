@@ -258,8 +258,9 @@ class AbstractPc:
             return result
 
         if manager == "emerge":
+            command = self._resolve_emerge_command(packages)
             result = self._run_process(
-                ["emerge", "--ask=n", *packages],
+                command,
                 "emerge install failed",
             )
             logging.info("Linux package install completed: manager=%s, packages=%s", manager, packages)
@@ -274,6 +275,23 @@ class AbstractPc:
         if not resolved.exists():
             raise RuntimeError(f"Archive file not found: {relative_path}")
         return resolved
+
+    def _resolve_emerge_command(self, packages):
+        for py in ("python3", "python3.13", "python3.12", "python3.11", "python3.10"):
+            try:
+                probe = subprocess.run(
+                    [py, "-c", "import portage, _emerge.main"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+            except OSError:
+                continue
+            if probe.returncode == 0:
+                return [py, "-m", "_emerge.main", "--ask=n", *packages]
+        return ["emerge", "--ask=n", *packages]
 
     def _run_process(self, command, error_prefix, env=None):
         try:

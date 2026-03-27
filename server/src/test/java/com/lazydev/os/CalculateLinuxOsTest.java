@@ -28,8 +28,8 @@ class CalculateLinuxOsTest {
 
     assertThat(command)
         .contains("command -v x11vnc")
-        .contains("import portage")
-        .contains("/usr/lib/python-exec/python${py_minor}/emerge")
+        .contains("import portage, _emerge.main")
+        .contains("-m _emerge.main --noreplace net-misc/x11vnc")
         .contains("net-misc/x11vnc")
         .contains("install net-misc/x11vnc manually")
         .doesNotContain("equery");
@@ -43,8 +43,8 @@ class CalculateLinuxOsTest {
 
     assertThat(command)
         .contains("command -v ethtool")
-        .contains("import portage")
-        .contains("/usr/lib/python-exec/python${py_minor}/emerge")
+        .contains("import portage, _emerge.main")
+        .contains("-m _emerge.main --noreplace sys-apps/ethtool")
         .contains("sys-apps/ethtool")
         .contains("install sys-apps/ethtool manually");
   }

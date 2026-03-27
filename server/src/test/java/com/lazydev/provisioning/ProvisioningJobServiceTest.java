@@ -28,12 +28,16 @@ class ProvisioningJobServiceTest {
 
     assertThat(command).contains("systemctl daemon-reload");
     assertThat(command).contains("/etc/systemd/system/remote-administration.service");
+    assertThat(command).contains("rc-update add net-online default");
     assertThat(command).contains("rc-update add \"remote-administration\" default");
     assertThat(command).contains("rc-service \"remote-administration\" start");
     assertThat(command).contains("/etc/init.d/remote-administration");
     assertThat(openRcScript).contains("#!/sbin/openrc-run");
     assertThat(openRcScript).contains("command=\"/opt/clientmachine/clientmachine\"");
     assertThat(openRcScript).contains("pidfile=\"/run/remote-administration.pid\"");
+    assertThat(openRcScript).contains("need net");
+    assertThat(openRcScript).contains("use net-online");
+    assertThat(openRcScript).contains("after net-online");
   }
 
   @Test
