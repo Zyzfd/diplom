@@ -395,12 +395,11 @@ public class CalculateLinux implements OS {
         binaryName,
         binaryName,
         binaryName,
+        packageAtom,
+        packageAtom,
+        packageAtom,
         binaryName,
-        packageAtom,
-        packageAtom,
-        packageAtom,
-        packageAtom,
-        packageAtom,
+        displayName,
         displayName,
         displayName);
   }
