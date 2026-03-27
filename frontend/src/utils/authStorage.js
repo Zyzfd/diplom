@@ -18,8 +18,24 @@ export const isSessionValid = (session) => {
   if (!session.expiresAt) {
     return true;
   }
-  const expiresAt = Date.parse(session.expiresAt);
+  const expiresAt = parseExpiresAt(session.expiresAt);
   return Number.isFinite(expiresAt) && expiresAt > Date.now();
+};
+
+const parseExpiresAt = (value) => {
+  if (typeof value === 'number') {
+    return value < 1_000_000_000_000 ? value * 1000 : value;
+  }
+  if (typeof value !== 'string') {
+    return Number.NaN;
+  }
+
+  const numericValue = Number(value);
+  if (Number.isFinite(numericValue)) {
+    return numericValue < 1_000_000_000_000 ? numericValue * 1000 : numericValue;
+  }
+
+  return Date.parse(value);
 };
 
 export const loadAuthSession = () => {
