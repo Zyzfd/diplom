@@ -182,7 +182,9 @@ public class RemoteDesktopService {
     updateRequest.setEnabled(true);
     updateRequest.setProtocol(protocol);
     updateRequest.setHost(resolvePreferredValue(request.getHost(), profile.host()));
-    updateRequest.setPort(firstNonNull(request.getPort(), profile.port(), defaultPort(protocol)));
+    // Auto-setup enables the default service listener on the target host.
+    // Do not preserve stale cross-protocol ports like SSH 22 inside a VNC profile.
+    updateRequest.setPort(defaultPort(protocol));
     updateRequest.setUsername(protocol == RemoteDesktopProtocol.RDP
         ? resolvePreferredValue(request.getUsername(), profile.username())
         : null);

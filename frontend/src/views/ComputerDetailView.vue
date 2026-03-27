@@ -481,8 +481,8 @@ const autoSetupLabel = computed(() =>
 );
 const autoSetupHint = computed(() =>
   autoSetupProtocol.value === 'RDP'
-    ? 'Включит RDP и правила firewall на Windows, затем сохранит профиль подключения из текущей формы.'
-    : 'Установит и настроит x11vnc как systemd-сервис для X11, затем сохранит профиль подключения.'
+    ? 'Включит RDP и правила firewall на Windows, затем сохранит хост и данные доступа из текущей формы со стандартным портом 3389.'
+    : 'Установит и настроит x11vnc для X11, затем сохранит хост и параметры доступа из текущей формы со стандартным портом 5900.'
 );
 const requiresUsername = computed(() => isRdp.value || isSsh.value);
 const availableProtocols = computed(() => {

@@ -26,6 +26,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
 @ControllerAdvice(annotations = RestController.class)
 @Log4j2
@@ -63,6 +64,11 @@ public class AdviceController {
         "Uploaded archive exceeds the configured server upload limit. "
             + "Increase spring.servlet.multipart.max-file-size / max-request-size if needed.",
         HttpStatus.PAYLOAD_TOO_LARGE);
+  }
+
+  @ExceptionHandler(AsyncRequestNotUsableException.class)
+  public void handleAsyncRequestNotUsableException(AsyncRequestNotUsableException e) {
+    log.warn("Client disconnected before REST response completed: {}", e.getMessage());
   }
 
   @ExceptionHandler(Exception.class)

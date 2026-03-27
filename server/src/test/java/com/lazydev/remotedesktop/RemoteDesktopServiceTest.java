@@ -301,6 +301,51 @@ class RemoteDesktopServiceTest {
     assertThat(commandRef.get()).contains("x11vnc").contains("systemctl enable --now x11vnc.service");
   }
 
+  @Test
+  void autoConfigureLinuxVncResetsStaleSshPortToDefaultVncPort() {
+    SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
+    cryptoService.init();
+
+    PC pc = new PC();
+    ReflectionTestUtils.setField(pc, "id", 17L);
+    pc.setName("CalculateHost");
+    pc.setIp("10.0.0.77");
+    pc.setMac("AA:BB:CC:DD:EE:33");
+    pc.setOs("Calculate Linux");
+    pc.setAlive(true);
+    pc.setRegistrationDate(new Date());
+    pc.setIsUpdate(false);
+    pc.setPcGroup(new PCGroup("lab"));
+    pc.setRemoteDesktopProtocol(RemoteDesktopProtocol.SSH);
+    pc.setRemoteDesktopPort(22);
+    pc.setRemoteDesktopUsername("student");
+    pc.setRemoteDesktopEncryptedPassword(cryptoService.encrypt("ssh-password"));
+    pc.setRemoteDesktopVncEnabled(true);
+    pc.setRemoteDesktopVncHost("10.0.0.77");
+    pc.setRemoteDesktopVncPort(22);
+    pc.setRemoteDesktopVncEncryptedPassword(cryptoService.encrypt("old-vnc-password"));
+
+    AtomicReference<String> commandRef = new AtomicReference<>();
+    RemoteDesktopService service = new RemoteDesktopService(
+        pcServiceReturning(pc),
+        savingPcRepository(),
+        new ValidatorUtil(),
+        cryptoService,
+        new ObjectMapper(),
+        clientRequestServiceReturning("{\"result\":\"x11vnc configured\"}", commandRef));
+
+    RemoteDesktopAutoSetupRequestDto request = new RemoteDesktopAutoSetupRequestDto();
+    request.setPort(22);
+
+    RemoteDesktopAutoSetupResultDto result = service.autoConfigure(17L, request);
+
+    assertThat(result.getProtocol()).isEqualTo(RemoteDesktopProtocol.VNC);
+    assertThat(result.getSettings().getPort()).isEqualTo(5900);
+    assertThat(result.getSettings().getVnc().getPort()).isEqualTo(5900);
+    assertThat(pc.getRemoteDesktopVncPort()).isEqualTo(5900);
+    assertThat(commandRef.get()).contains("x11vnc");
+  }
+
   private PCService pcServiceReturning(PC pc) {
     return new PCService(null, null, null, null, null, null, null, null) {
       @Override
