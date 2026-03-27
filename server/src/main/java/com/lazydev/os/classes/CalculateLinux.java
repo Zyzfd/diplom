@@ -230,7 +230,7 @@ public class CalculateLinux implements OS {
                 continue
               fi
               : >"$attempt_log"
-              if "$py" -c 'import importlib.util, runpy, sys; spec=importlib.util.find_spec("_emerge.main"); assert spec and spec.origin, "Unable to resolve _emerge.main"; sys.argv=["emerge","--noreplace","%s"]; runpy.run_path(spec.origin, run_name="__main__")' >"$attempt_log" 2>&1; then
+              if "$py" -c 'import importlib.util, os, runpy, sys, portage; portage_paths=list(getattr(portage, "__path__", []) or []); portage_spec=importlib.util.find_spec("portage"); portage_paths=portage_paths or list((portage_spec.submodule_search_locations) or []) if portage_spec else portage_paths; portage_dir=portage_paths[0] if portage_paths else None; portage_root=os.path.dirname(portage_dir) if portage_dir else None; assert portage_root, "Unable to resolve Portage root"; sys.path.insert(0, portage_root); spec=importlib.util.find_spec("_emerge.main"); assert spec and spec.origin, "Unable to resolve _emerge.main"; sys.argv=["emerge","--noreplace","%s"]; runpy.run_path(spec.origin, run_name="__main__")' >"$attempt_log" 2>&1; then
                 rm -f "$tmp_log"
                 rm -f "$attempt_log"
                 return 0
@@ -241,14 +241,13 @@ public class CalculateLinux implements OS {
                 printf '\\n'
               } >>"$tmp_log"
               : >"$attempt_log"
-              if "$py" -c 'import _emerge.main' >"$attempt_log" 2>&1 \
-                  && "$py" -m _emerge.main --noreplace %s >>"$attempt_log" 2>&1; then
+              if "$py" -c 'import importlib.util, os, runpy, sys, portage; portage_paths=list(getattr(portage, "__path__", []) or []); portage_spec=importlib.util.find_spec("portage"); portage_paths=portage_paths or list((portage_spec.submodule_search_locations) or []) if portage_spec else portage_paths; portage_dir=portage_paths[0] if portage_paths else None; portage_root=os.path.dirname(portage_dir) if portage_dir else None; assert portage_root, "Unable to resolve Portage root"; sys.path.insert(0, portage_root); sys.argv=["emerge","--noreplace","%s"]; runpy.run_module("_emerge.main", run_name="__main__", alter_sys=True)' >"$attempt_log" 2>&1; then
                 rm -f "$tmp_log"
                 rm -f "$attempt_log"
                 return 0
               fi
               {
-                printf '%%s\\n' "--- $py -m _emerge.main failed ---"
+                printf '%%s\\n' "--- $py run_module(_emerge.main) failed ---"
                 cat "$attempt_log"
                 printf '\\n'
               } >>"$tmp_log"
