@@ -100,12 +100,28 @@ public class CalculateLinux implements OS {
     return """
         set -eu
         %s
+        X11VNC_BIN="${REMOTE_ADMIN_LAST_INSTALLED_BIN:-}"
+        if [ -z "$X11VNC_BIN" ]; then
+          X11VNC_BIN="$(command -v x11vnc 2>/dev/null || true)"
+        fi
+        if [ -z "$X11VNC_BIN" ]; then
+          for candidate in /usr/bin/x11vnc /usr/sbin/x11vnc /usr/local/bin/x11vnc /usr/local/sbin/x11vnc /bin/x11vnc /sbin/x11vnc; do
+            if [ -x "$candidate" ]; then
+              X11VNC_BIN="$candidate"
+              break
+            fi
+          done
+        fi
+        [ -n "$X11VNC_BIN" ] || {
+          echo 'x11vnc binary not found after installation attempt' >&2
+          exit 1
+        }
         install -d -m 700 /etc/remote-administration
-        x11vnc -storepasswd %s /etc/remote-administration/x11vnc.pass >/dev/null
+        "$X11VNC_BIN" -storepasswd %s /etc/remote-administration/x11vnc.pass >/dev/null
         chmod 600 /etc/remote-administration/x11vnc.pass
         if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
           install -d -m 755 /etc/systemd/system
-          cat >/etc/systemd/system/x11vnc.service <<'EOF'
+          cat >/etc/systemd/system/x11vnc.service <<EOF
         [Unit]
         Description=Auto-configured x11vnc server
         After=graphical.target display-manager.service network.target
@@ -113,7 +129,7 @@ public class CalculateLinux implements OS {
 
         [Service]
         Type=simple
-        ExecStart=/usr/bin/x11vnc -display WAIT:0 -auth guess -forever -loop -noxdamage -repeat -shared -rfbauth /etc/remote-administration/x11vnc.pass -rfbport 5900
+        ExecStart=$X11VNC_BIN -display WAIT:0 -auth guess -forever -loop -noxdamage -repeat -shared -rfbauth /etc/remote-administration/x11vnc.pass -rfbport 5900
         Restart=always
         RestartSec=3
 
@@ -124,10 +140,10 @@ public class CalculateLinux implements OS {
           systemctl enable --now x11vnc.service
           systemctl --no-pager --full status x11vnc.service || true
         elif command -v rc-update >/dev/null 2>&1 && [ -x /sbin/openrc-run ]; then
-          cat >/etc/init.d/x11vnc <<'EOF'
+          cat >/etc/init.d/x11vnc <<EOF
         #!/sbin/openrc-run
         description="Auto-configured x11vnc server"
-        command="/usr/bin/x11vnc"
+        command="$X11VNC_BIN"
         command_args="-display WAIT:0 -auth guess -forever -loop -noxdamage -repeat -shared -rfbauth /etc/remote-administration/x11vnc.pass -rfbport 5900"
         command_background=true
         pidfile="/run/x11vnc.pid"
@@ -165,7 +181,22 @@ public class CalculateLinux implements OS {
           echo 'No suitable network interface found for Wake-on-LAN setup'
           exit 1
         fi
-        ETHTOOL_BIN="$(command -v ethtool)"
+        ETHTOOL_BIN="${REMOTE_ADMIN_LAST_INSTALLED_BIN:-}"
+        if [ -z "$ETHTOOL_BIN" ]; then
+          ETHTOOL_BIN="$(command -v ethtool 2>/dev/null || true)"
+        fi
+        if [ -z "$ETHTOOL_BIN" ]; then
+          for candidate in /usr/bin/ethtool /usr/sbin/ethtool /usr/local/bin/ethtool /usr/local/sbin/ethtool /bin/ethtool /sbin/ethtool; do
+            if [ -x "$candidate" ]; then
+              ETHTOOL_BIN="$candidate"
+              break
+            fi
+          done
+        fi
+        [ -n "$ETHTOOL_BIN" ] || {
+          echo 'ethtool binary not found after installation attempt' >&2
+          exit 1
+        }
         "$ETHTOOL_BIN" -s "$IFACE" wol g
         if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
           install -d -m 755 /etc/systemd/system
@@ -218,7 +249,22 @@ public class CalculateLinux implements OS {
   private String buildEnsureBinaryInstalledCommand(
       String binaryName, String packageAtom, String displayName) {
     return """
-        if ! command -v %s >/dev/null 2>&1; then
+        resolve_binary_path() {
+          hash -r >/dev/null 2>&1 || true
+          resolved="$(command -v %s 2>/dev/null || true)"
+          if [ -n "$resolved" ] && [ -x "$resolved" ]; then
+            printf '%%s\\n' "$resolved"
+            return 0
+          fi
+          for candidate in /usr/bin/%s /usr/sbin/%s /usr/local/bin/%s /usr/local/sbin/%s /bin/%s /sbin/%s; do
+            if [ -x "$candidate" ]; then
+              printf '%%s\\n' "$candidate"
+              return 0
+            fi
+          done
+          return 1
+        }
+        if ! resolve_binary_path >/dev/null 2>&1; then
           install_package() {
             tmp_log="$(mktemp)"
             attempt_log="$(mktemp)"
@@ -231,9 +277,18 @@ public class CalculateLinux implements OS {
               fi
               : >"$attempt_log"
               if "$py" -c 'import importlib.util, os, runpy, sys, portage; portage_paths=list(getattr(portage, "__path__", []) or []); portage_spec=importlib.util.find_spec("portage"); portage_paths=portage_paths or list((portage_spec.submodule_search_locations) or []) if portage_spec else portage_paths; portage_dir=portage_paths[0] if portage_paths else None; portage_root=os.path.dirname(portage_dir) if portage_dir else None; assert portage_root, "Unable to resolve Portage root"; sys.path.insert(0, portage_root); spec=importlib.util.find_spec("_emerge.main"); assert spec and spec.origin, "Unable to resolve _emerge.main"; sys.argv=["emerge","--noreplace","%s"]; runpy.run_path(spec.origin, run_name="__main__")' >"$attempt_log" 2>&1; then
-                rm -f "$tmp_log"
-                rm -f "$attempt_log"
-                return 0
+                REMOTE_ADMIN_LAST_INSTALLED_BIN="$(resolve_binary_path || true)"
+                if [ -n "$REMOTE_ADMIN_LAST_INSTALLED_BIN" ]; then
+                  export REMOTE_ADMIN_LAST_INSTALLED_BIN
+                  rm -f "$tmp_log"
+                  rm -f "$attempt_log"
+                  return 0
+                fi
+                {
+                  printf '%%s\\n' "--- $py run_path(_emerge.main spec) returned success but binary is still unavailable ---"
+                  cat "$attempt_log"
+                  printf '\\n'
+                } >>"$tmp_log"
               fi
               {
                 printf '%%s\\n' "--- $py run_path(_emerge.main spec) failed ---"
@@ -242,9 +297,18 @@ public class CalculateLinux implements OS {
               } >>"$tmp_log"
               : >"$attempt_log"
               if "$py" -c 'import importlib.util, os, runpy, sys, portage; portage_paths=list(getattr(portage, "__path__", []) or []); portage_spec=importlib.util.find_spec("portage"); portage_paths=portage_paths or list((portage_spec.submodule_search_locations) or []) if portage_spec else portage_paths; portage_dir=portage_paths[0] if portage_paths else None; portage_root=os.path.dirname(portage_dir) if portage_dir else None; assert portage_root, "Unable to resolve Portage root"; sys.path.insert(0, portage_root); sys.argv=["emerge","--noreplace","%s"]; runpy.run_module("_emerge.main", run_name="__main__", alter_sys=True)' >"$attempt_log" 2>&1; then
-                rm -f "$tmp_log"
-                rm -f "$attempt_log"
-                return 0
+                REMOTE_ADMIN_LAST_INSTALLED_BIN="$(resolve_binary_path || true)"
+                if [ -n "$REMOTE_ADMIN_LAST_INSTALLED_BIN" ]; then
+                  export REMOTE_ADMIN_LAST_INSTALLED_BIN
+                  rm -f "$tmp_log"
+                  rm -f "$attempt_log"
+                  return 0
+                fi
+                {
+                  printf '%%s\\n' "--- $py run_module(_emerge.main) returned success but binary is still unavailable ---"
+                  cat "$attempt_log"
+                  printf '\\n'
+                } >>"$tmp_log"
               fi
               {
                 printf '%%s\\n' "--- $py run_module(_emerge.main) failed ---"
@@ -255,9 +319,19 @@ public class CalculateLinux implements OS {
               EMERGE_MAIN="$(find /usr/lib /usr/lib64 /usr/local/lib /usr/local/lib64 /usr/libexec -path '*/_emerge/main.py' 2>/dev/null | head -n 1 || true)"
               if [ -n "$EMERGE_MAIN" ] \
                   && "$py" -c 'import os, runpy, sys; emerge_main=sys.argv[1]; package_atom=sys.argv[2]; sys.path.insert(0, os.path.dirname(os.path.dirname(emerge_main))); sys.argv=["emerge","--noreplace",package_atom]; runpy.run_path(emerge_main, run_name="__main__")' "$EMERGE_MAIN" %s >"$attempt_log" 2>&1; then
-                rm -f "$tmp_log"
-                rm -f "$attempt_log"
-                return 0
+                REMOTE_ADMIN_LAST_INSTALLED_BIN="$(resolve_binary_path || true)"
+                if [ -n "$REMOTE_ADMIN_LAST_INSTALLED_BIN" ]; then
+                  export REMOTE_ADMIN_LAST_INSTALLED_BIN
+                  rm -f "$tmp_log"
+                  rm -f "$attempt_log"
+                  return 0
+                fi
+                {
+                  printf '%%s\\n' "--- $py filesystem _emerge/main.py run returned success but binary is still unavailable ---"
+                  printf 'Found: %%s\\n' "$EMERGE_MAIN"
+                  cat "$attempt_log"
+                  printf '\\n'
+                } >>"$tmp_log"
               fi
               {
                 printf '%%s\\n' "--- $py filesystem _emerge/main.py search failed ---"
@@ -281,18 +355,25 @@ public class CalculateLinux implements OS {
             exit 1
           fi
         fi
-        command -v %s >/dev/null 2>&1 || {
+        REMOTE_ADMIN_LAST_INSTALLED_BIN="$(resolve_binary_path || true)"
+        export REMOTE_ADMIN_LAST_INSTALLED_BIN
+        [ -n "$REMOTE_ADMIN_LAST_INSTALLED_BIN" ] || {
           echo '%s is not available after installation attempt' >&2
           exit 1
         }
         """.formatted(
         binaryName,
-        packageAtom,
-        packageAtom,
-        packageAtom,
-        packageAtom,
-        packageAtom,
         binaryName,
+        binaryName,
+        binaryName,
+        binaryName,
+        binaryName,
+        binaryName,
+        packageAtom,
+        packageAtom,
+        packageAtom,
+        packageAtom,
+        packageAtom,
         displayName);
   }
 
