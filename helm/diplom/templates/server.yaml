@@ -82,6 +82,10 @@ spec:
               value: {{ .Values.server.env.provisioningClientReleaseFileWindows | quote }}
             - name: HEALTHCHECK_FIXED_RATE_MS
               value: {{ .Values.server.env.healthcheckFixedRateMs | quote }}
+            - name: HEALTHCHECK_ASYNC_POOL_SIZE
+              value: {{ .Values.server.env.healthcheckAsyncPoolSize | quote }}
+            - name: AUTH_TOKEN_TTL_HOURS
+              value: {{ .Values.server.env.authTokenTtlHours | quote }}
             - name: SOFTWARE_INSTALL_STORAGE_PATH
               value: {{ .Values.server.env.softwareInstallStoragePath | quote }}
             - name: SOFTWARE_INSTALL_MAX_UPLOAD_SIZE
@@ -116,6 +120,16 @@ spec:
                 secretKeyRef:
                   name: {{ include "diplom.serverSecretEnvName" . }}
                   key: {{ .Values.server.secretEnv.secretKeys.provisioningClientReleasePrivateToken }}
+            - name: AUTH_TOKEN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "diplom.serverSecretEnvName" . }}
+                  key: {{ .Values.server.secretEnv.secretKeys.authTokenSecret }}
+            - name: AUTH_USER_PASSWORD_LEGACY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "diplom.serverSecretEnvName" . }}
+                  key: {{ .Values.server.secretEnv.secretKeys.authUserPasswordLegacySecret }}
             {{- end }}
             {{- with .Values.server.extraEnv }}
             {{- toYaml . | nindent 12 }}

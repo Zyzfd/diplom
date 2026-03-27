@@ -20,6 +20,16 @@ metadata:
 type: Opaque
 stringData:
   REMOTE_DESKTOP_JSON_SECRET_KEY: 00112233445566778899aabbccddeeff
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: auth-config
+  namespace: diplom
+type: Opaque
+stringData:
+  AUTH_TOKEN_SECRET: change-this-production-auth-token-secret
+  AUTH_USER_PASSWORD_LEGACY_SECRET: Uw9xxtLxgpDtFqDH
 
 
 ## SERVER
@@ -87,6 +97,20 @@ spec:
               value: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
             - name: HEALTHCHECK_FIXED_RATE_MS
               value: '900000'
+            - name: HEALTHCHECK_ASYNC_POOL_SIZE
+              value: '8'
+            - name: AUTH_TOKEN_TTL_HOURS
+              value: '12'
+            - name: AUTH_TOKEN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auth-config
+                  key: AUTH_TOKEN_SECRET
+            - name: AUTH_USER_PASSWORD_LEGACY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: auth-config
+                  key: AUTH_USER_PASSWORD_LEGACY_SECRET
             - name: SOFTWARE_INSTALL_STORAGE_PATH
               value: /data/software-install-storage
             - name: SOFTWARE_INSTALL_MAX_UPLOAD_SIZE

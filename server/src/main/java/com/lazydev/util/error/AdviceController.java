@@ -17,6 +17,7 @@ import com.lazydev.user.repository.LoginPasswordFailedException;
 import com.lazydev.provisioning.service.ProvisioningException;
 import com.lazydev.util.validation.ValidationException;
 import java.util.stream.Collectors;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestController;
 
 @ControllerAdvice(annotations = RestController.class)
+@Log4j2
 public class AdviceController {
   @ExceptionHandler({ ValidationException.class, PCNotFoundException.class,
       PCGroupNotFoundException.class, MacNotFoundException.class, LoginNotFoundException.class,
@@ -65,8 +67,8 @@ public class AdviceController {
 
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Object> handleUnknownException(Throwable e) {
-    e.printStackTrace();
-    return new ResponseEntity<>(e.getMessage(),
+    log.error("Unhandled REST exception", e);
+    return new ResponseEntity<>("Internal server error",
         HttpStatus.INTERNAL_SERVER_ERROR);
   }
 }

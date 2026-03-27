@@ -28,6 +28,10 @@ services:
       WOL_RELAY_BASE_URL: http://wol-relay:8081
       PROVISIONING_CLIENT_LATEST_RELEASE_API_URL: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
       HEALTHCHECK_FIXED_RATE_MS: "900000"
+      HEALTHCHECK_ASYNC_POOL_SIZE: "8"
+      AUTH_TOKEN_SECRET: change-this-local-auth-token-secret
+      AUTH_TOKEN_TTL_HOURS: "12"
+      AUTH_USER_PASSWORD_LEGACY_SECRET: Uw9xxtLxgpDtFqDH
       SOFTWARE_INSTALL_STORAGE_PATH: /data/software-install-storage
       SOFTWARE_INSTALL_MAX_UPLOAD_SIZE: 2047MB
       SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: 2047MB

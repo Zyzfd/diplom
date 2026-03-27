@@ -86,7 +86,6 @@ import { computed, onMounted, ref } from 'vue';
 import PcTree from '@/components/PcTree.vue';
 import { deleteGroup, deletePc, fetchGroups, triggerClientUpdate, wakePc } from '@/api/pcs';
 import { runBatchCommand, runBatchCustomCommand } from '@/api/commands';
-import { useAuthStore } from '@/stores/auth';
 
 const groups = ref([]);
 const selectedIds = ref([]);
@@ -95,7 +94,6 @@ const error = ref('');
 const loading = ref(false);
 const clientUpdateLoading = ref(false);
 const deletingGroupId = ref(null);
-const auth = useAuthStore();
 
 const hasSelection = computed(() => selectedIds.value.length > 0);
 
@@ -145,7 +143,7 @@ const runBatchCustom = async () => {
   if (!hasSelection.value || !customCommand.value) return;
   error.value = '';
   try {
-    await runBatchCustomCommand(customCommand.value, selectedIds.value, auth.user?.id);
+    await runBatchCustomCommand(customCommand.value, selectedIds.value);
     customCommand.value = '';
   } catch (e) {
     error.value = e.message || 'Ошибка при отправке кастомной команды';

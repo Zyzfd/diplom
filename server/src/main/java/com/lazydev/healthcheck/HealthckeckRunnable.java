@@ -5,10 +5,12 @@ import com.lazydev.pc.model.PCRegisterDto;
 import com.lazydev.pc.service.PCClientRequestService;
 import com.lazydev.pc.service.PCService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.HttpClientErrorException;
 
 @RequiredArgsConstructor
+@Log4j2
 public class HealthckeckRunnable implements Runnable {
   private final PC pc;
   private final PCService pcService;
@@ -22,21 +24,21 @@ public class HealthckeckRunnable implements Runnable {
         PCRegisterDto pcRegisterDto = responseEntity.getBody();
         pcService.register(pcRegisterDto);
       } else {
-        System.err.println(
-            "Unexpected HTTP status: " + responseEntity.getStatusCode());
+        log.warn("Unexpected healthcheck status: pcId={}, status={}",
+            pc.getId(), responseEntity.getStatusCode());
         pcService.unregister(pc.getId());
       }
     } catch (HttpClientErrorException e) {
       if (e.getStatusCode().is4xxClientError()) {
-        System.err.println(
-            "Client error: " + e.getStatusCode() + " - " + e.getStatusText());
-        System.err.println("Response Body: " + e.getResponseBodyAsString());
+        log.warn("Healthcheck client error: pcId={}, status={}, body={}",
+            pc.getId(), e.getStatusCode(), e.getResponseBodyAsString());
       } else {
-        System.err.println("Unexpected HTTP status: " + e.getStatusCode());
+        log.warn("Unexpected healthcheck HTTP status: pcId={}, status={}",
+            pc.getId(), e.getStatusCode());
       }
       pcService.unregister(pc.getId());
     } catch (Exception e) {
-      System.err.println("An error occurred: " + e.getMessage());
+      log.warn("Healthcheck failed: pcId={}", pc.getId(), e);
       pcService.unregister(pc.getId());
     }
   }

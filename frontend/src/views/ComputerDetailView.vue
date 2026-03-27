@@ -321,11 +321,9 @@ import {
   wakePc
 } from '@/api/pcs';
 import { runCommand, runCustomCommand } from '@/api/commands';
-import { useAuthStore } from '@/stores/auth';
 
 const route = useRoute();
 const router = useRouter();
-const auth = useAuthStore();
 
 const pc = ref(null);
 const groups = ref([]);
@@ -790,7 +788,7 @@ const sendCustom = async () => {
   if (!customCommand.value) return;
   error.value = '';
   try {
-    const raw = await runCustomCommand(customCommand.value, pcId(), auth.user?.id);
+    const raw = await runCustomCommand(customCommand.value, pcId());
     commandResult.value = formatResult(raw);
     customCommand.value = '';
   } catch (e) {

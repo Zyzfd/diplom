@@ -42,17 +42,23 @@ server:
     user: ""
     password: ""
   secretEnv:
-    createSecret: false
+    createSecret: true
     existingSecret: ""
     secretKeys:
       provisioningCryptoSecret: PROVISIONING_CRYPTO_SECRET
       provisioningClientReleasePrivateToken: PROVISIONING_CLIENT_RELEASE_PRIVATE_TOKEN
+      authTokenSecret: AUTH_TOKEN_SECRET
+      authUserPasswordLegacySecret: AUTH_USER_PASSWORD_LEGACY_SECRET
     values:
       provisioningCryptoSecret: ""
       provisioningClientReleasePrivateToken: ""
+      authTokenSecret: change-this-auth-token-secret
+      authUserPasswordLegacySecret: Uw9xxtLxgpDtFqDH
   env:
     debug: false
     healthcheckFixedRateMs: 900000
+    healthcheckAsyncPoolSize: 8
+    authTokenTtlHours: 12
     provisioningSshConnectTimeoutSec: 15
     provisioningSshCommandTimeoutSec: 600
     provisioningAsyncCorePoolSize: 4

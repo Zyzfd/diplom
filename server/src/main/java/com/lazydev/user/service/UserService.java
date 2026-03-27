@@ -1,6 +1,5 @@
 package com.lazydev.user.service;
 
-import com.lazydev.PasswordEncoder;
 import com.lazydev.user.model.User;
 import com.lazydev.user.repository.LoginNotFoundException;
 import com.lazydev.user.repository.LoginPasswordFailedException;
@@ -22,6 +21,7 @@ import org.springframework.util.StringUtils;
 public class UserService {
   private final UserRepository userRepository;
   private final ValidatorUtil validatorUtil;
+  private final UserPasswordService userPasswordService;
 
   @Transactional
   public List<User> getAllUsers() {
@@ -39,23 +39,31 @@ public class UserService {
   }
 
   @Transactional
-  public User updateUser(String login, String password, String email,
+  public User updateUser(Long userId, String login, String password, String email,
       String newPassword /* , Boolean notify */) {
-    User user = userRepository.findOneByLoginIgnoreCase(login)
-        .orElseThrow(() -> new LoginNotFoundException(login));
-    if (!Objects.equals(PasswordEncoder.decrypt(user.getPassword()),
-        password)) {
-      log.warn("User update rejected: login={}, reason=invalid-current-password", login);
-      throw new LoginPasswordFailedException(login, password);
+    User user = userRepository.findById(userId)
+        .orElseThrow(() -> new LoginNotFoundException(String.valueOf(userId)));
+    if (!userPasswordService.matches(user, password)) {
+      log.warn("User update rejected: userId={}, reason=invalid-current-password", userId);
+      throw new LoginPasswordFailedException();
     }
-    if (StringUtils.hasText(login)) {
-      user.setLogin(login);
+    userPasswordService.upgradeLegacyPassword(user, password);
+    if (StringUtils.hasText(login)
+        && !user.getLogin().equalsIgnoreCase(login.trim())) {
+      String normalizedLogin = login.trim();
+      userRepository.findOneByLoginIgnoreCase(normalizedLogin)
+          .filter(existing -> !Objects.equals(existing.getId(), userId))
+          .ifPresent(existing -> {
+            throw new ValidationException(
+                String.format("User '%s' already exists", normalizedLogin));
+          });
+      user.setLogin(normalizedLogin);
     }
     if (StringUtils.hasText(newPassword)) {
-      user.setPassword(PasswordEncoder.encrypt(newPassword));
+      user.setPassword(userPasswordService.hash(newPassword));
     }
     if (StringUtils.hasText(email)) {
-      user.setEmail(email);
+      user.setEmail(email.trim());
     }
     // user.setNotify(notify);
     validatorUtil.validate(user);
@@ -66,29 +74,33 @@ public class UserService {
 
   @Transactional
   public User findByLoginPassword(String login, String password) {
-    User user = userRepository.findOneByLoginIgnoreCase(login)
-        .orElseThrow(() -> new LoginNotFoundException(login));
-    if (Objects.equals(PasswordEncoder.decrypt(user.getPassword()), password)) {
-      log.info("User login succeeded: login={}", login);
-      return user;
-    } else {
+    Optional<User> userOptional = userRepository.findOneByLoginIgnoreCase(login);
+    if (userOptional.isEmpty() || !userPasswordService.matches(userOptional.get(), password)) {
       log.warn("User login failed: login={}", login);
-      throw new LoginPasswordFailedException(login, password);
+      throw new LoginPasswordFailedException();
     }
+    User user = userOptional.get();
+    if (userPasswordService.upgradeLegacyPassword(user, password)) {
+      userRepository.save(user);
+    }
+    log.info("User login succeeded: login={}", login);
+    return user;
   }
 
   @Transactional
   public User createUser(String login, String password, String email,
       String confirmPassword /* , Boolean notify */) {
-    if (findByLogin(login).isPresent()) {
+    String normalizedLogin = login == null ? null : login.trim();
+    String normalizedEmail = email == null ? null : email.trim();
+    if (findByLogin(normalizedLogin).isPresent()) {
       throw new ValidationException(
-          String.format("User '%s' already exists", login));
+          String.format("User '%s' already exists", normalizedLogin));
     }
     if (!Objects.equals(password, confirmPassword)) {
-      throw new LoginPasswordFailedException(login, password);
+      throw new ValidationException("Passwords do not match");
     }
-    final User user = new User(login, PasswordEncoder.encrypt(password),
-        email /* , notify */);
+    final User user = new User(normalizedLogin, userPasswordService.hash(password),
+        normalizedEmail /* , notify */);
     validatorUtil.validate(user);
     User saved = userRepository.save(user);
     log.info("User created: login={}, email={}", saved.getLogin(), saved.getEmail());
