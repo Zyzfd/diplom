@@ -269,14 +269,14 @@ public class CalculateLinux implements OS {
             package_name="${REMOTE_ADMIN_PACKAGE_ATOM#*/}"
             for contents in /var/db/pkg/"$package_category"/"$package_name"-*/CONTENTS; do
               [ -f "$contents" ] || continue
-              candidate="$(awk '$1 == "obj" {print $2}' "$contents" | awk -F/ -v bin="%s" '$NF == bin {print; exit}')"
+              candidate="$(awk '$1 == "obj" || $1 == "sym" {print $2}' "$contents" | awk -F/ -v bin="%s" '$NF == bin {print; exit}')"
               if [ -n "$candidate" ] && [ -x "$candidate" ]; then
                 printf '%%s\\n' "$candidate"
                 return 0
               fi
             done
           fi
-          candidate="$(find /usr /usr/local /bin /sbin -type f -name %s -perm -111 2>/dev/null | head -n 1 || true)"
+          candidate="$(find /usr /usr/local /bin /sbin \\( -type f -o -type l \\) -name %s -perm -111 2>/dev/null | head -n 1 || true)"
           if [ -n "$candidate" ] && [ -x "$candidate" ]; then
             printf '%%s\\n' "$candidate"
             return 0
@@ -295,7 +295,7 @@ public class CalculateLinux implements OS {
                 continue
               fi
               : >"$attempt_log"
-              if "$py" -c 'import importlib.util, os, runpy, sys, portage; portage_paths=list(getattr(portage, "__path__", []) or []); portage_spec=importlib.util.find_spec("portage"); portage_paths=portage_paths or list((portage_spec.submodule_search_locations) or []) if portage_spec else portage_paths; portage_dir=portage_paths[0] if portage_paths else None; portage_root=os.path.dirname(portage_dir) if portage_dir else None; assert portage_root, "Unable to resolve Portage root"; sys.path.insert(0, portage_root); spec=importlib.util.find_spec("_emerge.main"); assert spec and spec.origin, "Unable to resolve _emerge.main"; sys.argv=["emerge","--noreplace","%s"]; runpy.run_path(spec.origin, run_name="__main__")' >"$attempt_log" 2>&1; then
+              if "$py" -c 'import importlib.util, os, runpy, sys, portage; portage_paths=list(getattr(portage, "__path__", []) or []); portage_spec=importlib.util.find_spec("portage"); portage_paths=portage_paths or list((portage_spec.submodule_search_locations) or []) if portage_spec else portage_paths; portage_dir=portage_paths[0] if portage_paths else None; portage_root=os.path.dirname(portage_dir) if portage_dir else None; assert portage_root, "Unable to resolve Portage root"; sys.path.insert(0, portage_root); spec=importlib.util.find_spec("_emerge.main"); assert spec and spec.origin, "Unable to resolve _emerge.main"; sys.argv=["emerge","--verbose","--noreplace","%s"]; runpy.run_path(spec.origin, run_name="__main__")' >"$attempt_log" 2>&1; then
                 REMOTE_ADMIN_LAST_INSTALLED_BIN="$(resolve_binary_path || true)"
                 if [ -n "$REMOTE_ADMIN_LAST_INSTALLED_BIN" ]; then
                   export REMOTE_ADMIN_LAST_INSTALLED_BIN
@@ -315,7 +315,7 @@ public class CalculateLinux implements OS {
                 printf '\\n'
               } >>"$tmp_log"
               : >"$attempt_log"
-              if "$py" -c 'import importlib.util, os, runpy, sys, portage; portage_paths=list(getattr(portage, "__path__", []) or []); portage_spec=importlib.util.find_spec("portage"); portage_paths=portage_paths or list((portage_spec.submodule_search_locations) or []) if portage_spec else portage_paths; portage_dir=portage_paths[0] if portage_paths else None; portage_root=os.path.dirname(portage_dir) if portage_dir else None; assert portage_root, "Unable to resolve Portage root"; sys.path.insert(0, portage_root); sys.argv=["emerge","--noreplace","%s"]; runpy.run_module("_emerge.main", run_name="__main__", alter_sys=True)' >"$attempt_log" 2>&1; then
+              if "$py" -c 'import importlib.util, os, runpy, sys, portage; portage_paths=list(getattr(portage, "__path__", []) or []); portage_spec=importlib.util.find_spec("portage"); portage_paths=portage_paths or list((portage_spec.submodule_search_locations) or []) if portage_spec else portage_paths; portage_dir=portage_paths[0] if portage_paths else None; portage_root=os.path.dirname(portage_dir) if portage_dir else None; assert portage_root, "Unable to resolve Portage root"; sys.path.insert(0, portage_root); sys.argv=["emerge","--verbose","--noreplace","%s"]; runpy.run_module("_emerge.main", run_name="__main__", alter_sys=True)' >"$attempt_log" 2>&1; then
                 REMOTE_ADMIN_LAST_INSTALLED_BIN="$(resolve_binary_path || true)"
                 if [ -n "$REMOTE_ADMIN_LAST_INSTALLED_BIN" ]; then
                   export REMOTE_ADMIN_LAST_INSTALLED_BIN
@@ -337,7 +337,7 @@ public class CalculateLinux implements OS {
               : >"$attempt_log"
               EMERGE_MAIN="$(find /usr/lib /usr/lib64 /usr/local/lib /usr/local/lib64 /usr/libexec -path '*/_emerge/main.py' 2>/dev/null | head -n 1 || true)"
               if [ -n "$EMERGE_MAIN" ] \
-                  && "$py" -c 'import os, runpy, sys; emerge_main=sys.argv[1]; package_atom=sys.argv[2]; sys.path.insert(0, os.path.dirname(os.path.dirname(emerge_main))); sys.argv=["emerge","--noreplace",package_atom]; runpy.run_path(emerge_main, run_name="__main__")' "$EMERGE_MAIN" %s >"$attempt_log" 2>&1; then
+                  && "$py" -c 'import os, runpy, sys; emerge_main=sys.argv[1]; package_atom=sys.argv[2]; sys.path.insert(0, os.path.dirname(os.path.dirname(emerge_main))); sys.argv=["emerge","--verbose","--noreplace",package_atom]; runpy.run_path(emerge_main, run_name="__main__")' "$EMERGE_MAIN" %s >"$attempt_log" 2>&1; then
                 REMOTE_ADMIN_LAST_INSTALLED_BIN="$(resolve_binary_path || true)"
                 if [ -n "$REMOTE_ADMIN_LAST_INSTALLED_BIN" ]; then
                   export REMOTE_ADMIN_LAST_INSTALLED_BIN
@@ -349,6 +349,10 @@ public class CalculateLinux implements OS {
                   printf '%%s\\n' "--- $py filesystem _emerge/main.py run returned success but binary is still unavailable ---"
                   printf 'Found: %%s\\n' "$EMERGE_MAIN"
                   cat "$attempt_log"
+                  printf 'Installed package dirs:\\n'
+                  ls -1d /var/db/pkg/"${REMOTE_ADMIN_PACKAGE_ATOM%%/*}"/"${REMOTE_ADMIN_PACKAGE_ATOM#*/}"-* 2>/dev/null || true
+                  printf 'Binary search after install:\\n'
+                  find /usr /usr/local /bin /sbin \\( -type f -o -type l \\) -name %s -perm -111 2>/dev/null | head -n 20 || true
                   printf '\\n'
                 } >>"$tmp_log"
               fi
@@ -391,11 +395,13 @@ public class CalculateLinux implements OS {
         binaryName,
         binaryName,
         binaryName,
+        binaryName,
         packageAtom,
         packageAtom,
         packageAtom,
         packageAtom,
         packageAtom,
+        displayName,
         displayName);
   }
 
