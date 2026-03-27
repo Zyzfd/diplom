@@ -177,6 +177,7 @@ public class RemoteDesktopService {
         : os.autoConfigureVncCommand(effectivePassword);
     String commandResponse = pcClientRequestService.executeCommand(pc, setupCommand, null);
     String commandResult = extractCommandResult(commandResponse);
+    ensureAutoSetupSucceeded(protocol, commandResult);
 
     RemoteDesktopSettingsUpdateDto updateRequest = new RemoteDesktopSettingsUpdateDto();
     updateRequest.setEnabled(true);
@@ -206,6 +207,21 @@ public class RemoteDesktopService {
             : "VNC для X11 на Linux настроен, профиль удаленного доступа сохранен.";
 
     return new RemoteDesktopAutoSetupResultDto(protocol, message, commandResult, settings);
+  }
+
+  private void ensureAutoSetupSucceeded(RemoteDesktopProtocol protocol, String commandResult) {
+    String successMarker = protocol == RemoteDesktopProtocol.RDP
+        ? "Automatic RDP setup finished"
+        : "Automatic x11vnc setup finished on port 5900";
+    if (StringUtils.hasText(commandResult) && commandResult.contains(successMarker)) {
+      return;
+    }
+    String trimmedResult = StringUtils.hasText(commandResult) ? commandResult.trim() : "";
+    if (!StringUtils.hasText(trimmedResult)) {
+      throw new RemoteDesktopException(
+          "Автонастройка " + protocol.name() + " не подтвердила успешное завершение");
+    }
+    throw new RemoteDesktopException(trimmedResult);
   }
 
   private void ensureFeatureEnabled() {

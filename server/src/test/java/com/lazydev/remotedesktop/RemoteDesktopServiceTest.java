@@ -1,6 +1,7 @@
 package com.lazydev.remotedesktop;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCGroup;
@@ -246,7 +247,9 @@ class RemoteDesktopServiceTest {
         new ValidatorUtil(),
         cryptoService,
         new ObjectMapper(),
-        clientRequestServiceReturning("{\"result\":\"RDP enabled\"}", commandRef));
+        clientRequestServiceReturning(
+            "{\"result\":\"Starting automatic RDP setup\\nAutomatic RDP setup finished\"}",
+            commandRef));
 
     RemoteDesktopAutoSetupRequestDto request = new RemoteDesktopAutoSetupRequestDto();
     request.setUsername("Administrator");
@@ -285,7 +288,9 @@ class RemoteDesktopServiceTest {
         new ValidatorUtil(),
         cryptoService,
         new ObjectMapper(),
-        clientRequestServiceReturning("{\"result\":\"x11vnc configured\"}", commandRef));
+        clientRequestServiceReturning(
+            "{\"result\":\"Starting x11vnc setup\\nAutomatic x11vnc setup finished on port 5900\"}",
+            commandRef));
 
     RemoteDesktopAutoSetupRequestDto request = new RemoteDesktopAutoSetupRequestDto();
     request.setReadOnly(true);
@@ -332,7 +337,9 @@ class RemoteDesktopServiceTest {
         new ValidatorUtil(),
         cryptoService,
         new ObjectMapper(),
-        clientRequestServiceReturning("{\"result\":\"x11vnc configured\"}", commandRef));
+        clientRequestServiceReturning(
+            "{\"result\":\"Starting x11vnc setup\\nAutomatic x11vnc setup finished on port 5900\"}",
+            commandRef));
 
     RemoteDesktopAutoSetupRequestDto request = new RemoteDesktopAutoSetupRequestDto();
     request.setPort(22);
@@ -344,6 +351,40 @@ class RemoteDesktopServiceTest {
     assertThat(result.getSettings().getVnc().getPort()).isEqualTo(5900);
     assertThat(pc.getRemoteDesktopVncPort()).isEqualTo(5900);
     assertThat(commandRef.get()).contains("x11vnc");
+  }
+
+  @Test
+  void autoConfigureLinuxVncFailsWhenSuccessMarkerIsMissing() {
+    SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
+    cryptoService.init();
+
+    PC pc = new PC();
+    ReflectionTestUtils.setField(pc, "id", 18L);
+    pc.setName("BrokenCalculate");
+    pc.setIp("10.0.0.88");
+    pc.setMac("AA:BB:CC:DD:EE:44");
+    pc.setOs("Calculate Linux");
+    pc.setAlive(true);
+    pc.setRegistrationDate(new Date());
+    pc.setIsUpdate(false);
+    pc.setPcGroup(new PCGroup("lab"));
+
+    RemoteDesktopService service = new RemoteDesktopService(
+        pcServiceReturning(pc),
+        savingPcRepository(),
+        new ValidatorUtil(),
+        cryptoService,
+        new ObjectMapper(),
+        clientRequestServiceReturning(
+            "{\"result\":\"Failed to install net-misc/x11vnc on Calculate Linux\"}",
+            new AtomicReference<>()));
+
+    assertThatThrownBy(() -> service.autoConfigure(18L, new RemoteDesktopAutoSetupRequestDto()))
+        .isInstanceOf(RuntimeException.class)
+        .hasMessageContaining("Failed to install net-misc/x11vnc");
+
+    assertThat(pc.getRemoteDesktopVncEnabled()).isNull();
+    assertThat(pc.getRemoteDesktopVncPort()).isNull();
   }
 
   private PCService pcServiceReturning(PC pc) {

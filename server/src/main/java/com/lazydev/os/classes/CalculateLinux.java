@@ -229,6 +229,10 @@ public class CalculateLinux implements OS {
               if ! "$py" -c 'import portage' >/dev/null 2>&1; then
                 continue
               fi
+              if "$py" -c 'import os, runpy, sys, portage; portage_root=os.path.dirname(os.path.dirname(portage.__file__)); sys.path.insert(0, portage_root); sys.argv=["emerge","--noreplace","%s"]; runpy.run_module("_emerge.main", run_name="__main__")' >"$tmp_log" 2>&1; then
+                rm -f "$tmp_log"
+                return 0
+              fi
               if "$py" -c 'import _emerge.main' >/dev/null 2>&1 \
                   && "$py" -m _emerge.main --noreplace %s >"$tmp_log" 2>&1; then
                 rm -f "$tmp_log"
@@ -255,6 +259,7 @@ public class CalculateLinux implements OS {
         }
         """.formatted(
         binaryName,
+        packageAtom,
         packageAtom,
         packageAtom,
         packageAtom,
