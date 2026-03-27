@@ -15,6 +15,9 @@ class CalculateLinuxOsTest {
 
     assertThat(command)
         .contains("/var/db/pkg")
+        .contains("pf=\"$(basename \"$pkg_dir\")\"")
+        .contains("parsed_name")
+        .contains("parsed_version")
         .contains("\"installSource\":\"portage\"")
         .doesNotContain("equery list")
         .doesNotContain("gentoolkit");
@@ -28,8 +31,12 @@ class CalculateLinuxOsTest {
 
     assertThat(command)
         .contains("command -v x11vnc")
-        .contains("import portage, _emerge.main")
+        .contains("import portage")
+        .contains("import _emerge.main")
         .contains("-m _emerge.main --noreplace net-misc/x11vnc")
+        .contains("emerge_path")
+        .contains("\"$py\" \"$emerge_path\" --noreplace net-misc/x11vnc")
+        .contains("--- Calculate install log ---")
         .contains("net-misc/x11vnc")
         .contains("install net-misc/x11vnc manually")
         .contains("/etc/systemd/system/x11vnc.service")
@@ -47,8 +54,10 @@ class CalculateLinuxOsTest {
 
     assertThat(command)
         .contains("command -v ethtool")
-        .contains("import portage, _emerge.main")
+        .contains("import portage")
+        .contains("import _emerge.main")
         .contains("-m _emerge.main --noreplace sys-apps/ethtool")
+        .contains("\"$py\" \"$emerge_path\" --noreplace sys-apps/ethtool")
         .contains("sys-apps/ethtool")
         .contains("install sys-apps/ethtool manually")
         .contains("/etc/systemd/system/wol-setup.service")

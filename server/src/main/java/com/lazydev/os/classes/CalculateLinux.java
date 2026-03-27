@@ -59,6 +59,7 @@ public class CalculateLinux implements OS {
           [ -d "$pkg_dir" ] || continue
           name=""
           version=""
+          pf="$(basename "$pkg_dir")"
           if [ -f "$pkg_dir/PN" ]; then
             name="$(tr -d '\\n' <"$pkg_dir/PN")"
           fi
@@ -67,8 +68,23 @@ public class CalculateLinux implements OS {
           elif [ -f "$pkg_dir/PV" ]; then
             version="$(tr -d '\\n' <"$pkg_dir/PV")"
           fi
-          if [ -z "$name" ]; then
-            name="$(basename "$pkg_dir")"
+          if [ -z "$name" ] || [ -z "$version" ]; then
+            case "$pf" in
+              *-[0-9]*)
+                parsed_name="${pf%%-[0-9]*}"
+                parsed_version="${pf#"$parsed_name"-}"
+                ;;
+              *)
+                parsed_name="$pf"
+                parsed_version=""
+                ;;
+            esac
+            if [ -z "$name" ]; then
+              name="$parsed_name"
+            fi
+            if [ -z "$version" ]; then
+              version="$parsed_version"
+            fi
           fi
           if [ "$first" -eq 0 ]; then
             printf ','
@@ -205,18 +221,26 @@ public class CalculateLinux implements OS {
         if ! command -v %s >/dev/null 2>&1; then
           install_package() {
             tmp_log="$(mktemp)"
+            emerge_path="$(command -v emerge 2>/dev/null || true)"
             for py in python3 python3.13 python3.12 python3.11 python3.10; do
               if ! command -v "$py" >/dev/null 2>&1; then
                 continue
               fi
-              if ! "$py" -c 'import portage, _emerge.main' >/dev/null 2>&1; then
+              if ! "$py" -c 'import portage' >/dev/null 2>&1; then
                 continue
               fi
-              if "$py" -m _emerge.main --noreplace %s >"$tmp_log" 2>&1; then
+              if "$py" -c 'import _emerge.main' >/dev/null 2>&1 \
+                  && "$py" -m _emerge.main --noreplace %s >"$tmp_log" 2>&1; then
+                rm -f "$tmp_log"
+                return 0
+              fi
+              if [ -n "$emerge_path" ] && "$py" "$emerge_path" --noreplace %s >"$tmp_log" 2>&1; then
                 rm -f "$tmp_log"
                 return 0
               fi
             done
+            echo '--- Calculate install log ---' >&2
+            tail -n 40 "$tmp_log" >&2 || cat "$tmp_log" >&2 || true
             rm -f "$tmp_log"
             return 1
           }
@@ -231,6 +255,7 @@ public class CalculateLinux implements OS {
         }
         """.formatted(
         binaryName,
+        packageAtom,
         packageAtom,
         packageAtom,
         packageAtom,
