@@ -32,6 +32,10 @@ class CalculateLinuxOsTest {
         .contains("-m _emerge.main --noreplace net-misc/x11vnc")
         .contains("net-misc/x11vnc")
         .contains("install net-misc/x11vnc manually")
+        .contains("/etc/systemd/system/x11vnc.service")
+        .contains("/etc/init.d/x11vnc")
+        .contains("rc-update add net-online default")
+        .contains("rc-service x11vnc")
         .doesNotContain("equery");
   }
 
@@ -46,6 +50,10 @@ class CalculateLinuxOsTest {
         .contains("import portage, _emerge.main")
         .contains("-m _emerge.main --noreplace sys-apps/ethtool")
         .contains("sys-apps/ethtool")
-        .contains("install sys-apps/ethtool manually");
+        .contains("install sys-apps/ethtool manually")
+        .contains("/etc/systemd/system/wol-setup.service")
+        .contains("/etc/init.d/wol-setup")
+        .contains("rc-update add net-online default")
+        .contains("rc-service wol-setup");
   }
 }

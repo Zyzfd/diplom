@@ -87,7 +87,9 @@ public class CalculateLinux implements OS {
         install -d -m 700 /etc/remote-administration
         x11vnc -storepasswd %s /etc/remote-administration/x11vnc.pass >/dev/null
         chmod 600 /etc/remote-administration/x11vnc.pass
-        cat >/etc/systemd/system/x11vnc.service <<'EOF'
+        if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+          install -d -m 755 /etc/systemd/system
+          cat >/etc/systemd/system/x11vnc.service <<'EOF'
         [Unit]
         Description=Auto-configured x11vnc server
         After=graphical.target display-manager.service network.target
@@ -102,10 +104,36 @@ public class CalculateLinux implements OS {
         [Install]
         WantedBy=graphical.target
         EOF
-        systemctl daemon-reload
-        systemctl enable --now x11vnc.service
+          systemctl daemon-reload
+          systemctl enable --now x11vnc.service
+          systemctl --no-pager --full status x11vnc.service || true
+        elif command -v rc-update >/dev/null 2>&1 && [ -x /sbin/openrc-run ]; then
+          cat >/etc/init.d/x11vnc <<'EOF'
+        #!/sbin/openrc-run
+        description="Auto-configured x11vnc server"
+        command="/usr/bin/x11vnc"
+        command_args="-display WAIT:0 -auth guess -forever -loop -noxdamage -repeat -shared -rfbauth /etc/remote-administration/x11vnc.pass -rfbport 5900"
+        command_background=true
+        pidfile="/run/x11vnc.pid"
+
+        depend() {
+            need net
+            use net-online
+            after net-online
+        }
+        EOF
+          chmod +x /etc/init.d/x11vnc
+          if [ -x /etc/init.d/net-online ]; then
+            rc-update add net-online default >/dev/null 2>&1 || true
+          fi
+          rc-update add x11vnc default >/dev/null 2>&1 || true
+          rc-service x11vnc restart >/dev/null 2>&1 || rc-service x11vnc start
+          rc-service x11vnc status || true
+        else
+          echo 'Unsupported init system for automatic x11vnc setup: systemd/openrc not found' >&2
+          exit 1
+        fi
         printf 'Automatic x11vnc setup finished on port 5900\\n'
-        systemctl --no-pager --full status x11vnc.service || true
         """.formatted(installCommand, shellQuote(password));
   }
 
@@ -122,7 +150,10 @@ public class CalculateLinux implements OS {
           exit 1
         fi
         ETHTOOL_BIN="$(command -v ethtool)"
-        cat >/etc/systemd/system/wol-setup.service <<EOF
+        "$ETHTOOL_BIN" -s "$IFACE" wol g
+        if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+          install -d -m 755 /etc/systemd/system
+          cat >/etc/systemd/system/wol-setup.service <<EOF
         [Unit]
         Description=Auto-configured Wake-on-LAN for $IFACE
         After=network-online.target
@@ -136,9 +167,32 @@ public class CalculateLinux implements OS {
         [Install]
         WantedBy=multi-user.target
         EOF
-        "$ETHTOOL_BIN" -s "$IFACE" wol g
-        systemctl daemon-reload
-        systemctl enable --now wol-setup.service
+          systemctl daemon-reload
+          systemctl enable --now wol-setup.service
+        elif command -v rc-update >/dev/null 2>&1 && [ -x /sbin/openrc-run ]; then
+          cat >/etc/init.d/wol-setup <<EOF
+        #!/sbin/openrc-run
+        description="Auto-configured Wake-on-LAN for $IFACE"
+        command="$ETHTOOL_BIN"
+        command_args="-s $IFACE wol g"
+
+        depend() {
+            need net
+            use net-online
+            after net-online
+        }
+        EOF
+          chmod +x /etc/init.d/wol-setup
+          if [ -x /etc/init.d/net-online ]; then
+            rc-update add net-online default >/dev/null 2>&1 || true
+          fi
+          rc-update add wol-setup default >/dev/null 2>&1 || true
+          rc-service wol-setup restart >/dev/null 2>&1 || rc-service wol-setup start
+          rc-service wol-setup status || true
+        else
+          echo 'Unsupported init system for Wake-on-LAN setup: systemd/openrc not found' >&2
+          exit 1
+        fi
         printf 'Automatic Wake-on-LAN setup finished on interface %%s\\n' "$IFACE"
         "$ETHTOOL_BIN" "$IFACE" | grep -i 'Wake-on' || true
         printf 'Wake from full power-off still depends on BIOS/UEFI and NIC support.\\n'
