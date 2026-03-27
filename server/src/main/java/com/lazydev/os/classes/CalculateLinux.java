@@ -150,6 +150,7 @@ public class CalculateLinux implements OS {
     return """
         if ! command -v %s >/dev/null 2>&1; then
           install_package() {
+            tmp_log="$(mktemp)"
             for py in python3 python3.13 python3.12 python3.11 python3.10; do
               if ! command -v "$py" >/dev/null 2>&1; then
                 continue
@@ -159,13 +160,20 @@ public class CalculateLinux implements OS {
               fi
               py_minor="$("$py" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
               candidate="/usr/lib/python-exec/python${py_minor}/emerge"
-              if [ -x "$candidate" ] && "$py" "$candidate" --noreplace %s; then
-                return 0
+              if [ -x "$candidate" ]; then
+                if "$py" "$candidate" --noreplace %s >"$tmp_log" 2>&1; then
+                  rm -f "$tmp_log"
+                  return 0
+                fi
               fi
-              if [ -f /usr/bin/emerge ] && "$py" /usr/bin/emerge --noreplace %s; then
-                return 0
+              if [ -f /usr/bin/emerge ]; then
+                if "$py" /usr/bin/emerge --noreplace %s >"$tmp_log" 2>&1; then
+                  rm -f "$tmp_log"
+                  return 0
+                fi
               fi
             done
+            rm -f "$tmp_log"
             return 1
           }
           if ! install_package; then
