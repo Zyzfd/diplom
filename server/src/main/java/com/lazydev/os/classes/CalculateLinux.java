@@ -251,6 +251,24 @@ public class CalculateLinux implements OS {
                 cat "$attempt_log"
                 printf '\\n'
               } >>"$tmp_log"
+              : >"$attempt_log"
+              EMERGE_MAIN="$(find /usr/lib /usr/lib64 /usr/local/lib /usr/local/lib64 /usr/libexec -path '*/_emerge/main.py' 2>/dev/null | head -n 1 || true)"
+              if [ -n "$EMERGE_MAIN" ] \
+                  && "$py" -c 'import os, runpy, sys; emerge_main=sys.argv[1]; package_atom=sys.argv[2]; sys.path.insert(0, os.path.dirname(os.path.dirname(emerge_main))); sys.argv=["emerge","--noreplace",package_atom]; runpy.run_path(emerge_main, run_name="__main__")' "$EMERGE_MAIN" %s >"$attempt_log" 2>&1; then
+                rm -f "$tmp_log"
+                rm -f "$attempt_log"
+                return 0
+              fi
+              {
+                printf '%%s\\n' "--- $py filesystem _emerge/main.py search failed ---"
+                if [ -n "$EMERGE_MAIN" ]; then
+                  printf 'Found: %%s\\n' "$EMERGE_MAIN"
+                else
+                  printf 'Found: <none>\\n'
+                fi
+                cat "$attempt_log"
+                printf '\\n'
+              } >>"$tmp_log"
             done
             echo '--- Calculate install log ---' >&2
             tail -n 40 "$tmp_log" >&2 || cat "$tmp_log" >&2 || true
@@ -269,6 +287,7 @@ public class CalculateLinux implements OS {
         }
         """.formatted(
         binaryName,
+        packageAtom,
         packageAtom,
         packageAtom,
         packageAtom,
