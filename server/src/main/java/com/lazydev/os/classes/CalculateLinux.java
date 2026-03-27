@@ -229,18 +229,20 @@ public class CalculateLinux implements OS {
               if ! "$py" -c 'import portage' >/dev/null 2>&1; then
                 continue
               fi
-              if "$py" -c 'import os, runpy, sys, portage; portage_root=os.path.dirname(os.path.dirname(portage.__file__)); sys.path.insert(0, portage_root); sys.argv=["emerge","--noreplace","%s"]; runpy.run_path(os.path.join(portage_root, "_emerge", "main.py"), run_name="__main__")' >"$attempt_log" 2>&1; then
+              : >"$attempt_log"
+              if "$py" -c 'import importlib.util, runpy, sys; spec=importlib.util.find_spec("_emerge.main"); assert spec and spec.origin, "Unable to resolve _emerge.main"; sys.argv=["emerge","--noreplace","%s"]; runpy.run_path(spec.origin, run_name="__main__")' >"$attempt_log" 2>&1; then
                 rm -f "$tmp_log"
                 rm -f "$attempt_log"
                 return 0
               fi
               {
-                printf '%%s\\n' "--- $py run_path(_emerge/main.py) failed ---"
+                printf '%%s\\n' "--- $py run_path(_emerge.main spec) failed ---"
                 cat "$attempt_log"
                 printf '\\n'
               } >>"$tmp_log"
-              if "$py" -c 'import _emerge.main' >/dev/null 2>&1 \
-                  && "$py" -m _emerge.main --noreplace %s >"$attempt_log" 2>&1; then
+              : >"$attempt_log"
+              if "$py" -c 'import _emerge.main' >"$attempt_log" 2>&1 \
+                  && "$py" -m _emerge.main --noreplace %s >>"$attempt_log" 2>&1; then
                 rm -f "$tmp_log"
                 rm -f "$attempt_log"
                 return 0
