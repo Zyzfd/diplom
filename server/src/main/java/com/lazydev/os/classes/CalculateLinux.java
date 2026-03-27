@@ -7,11 +7,7 @@ public class CalculateLinux implements OS {
   private String poweroffCommand = "poweroff";
   private String rebootCommand = "reboot";
   private String updateCommand = "cl-update -y";
-  private String getApplicationsCommand = "equery list '*' -F '$category/$name $fullversion' | "
-      + "awk 'BEGIN{print \"[\"} " + "{printf \"%s{\\\"name\\\":\\\"%s\\\","
-      + "\\\"version\\\":\\\"%s\\\","
-      + "\\\"installSource\\\":\\\"equery\\\"}\","
-      + " (NR>1?\",\" : \"\"), $1, $2} " + "END{print \"]\"}'";
+  private String getApplicationsCommand = buildGetApplicationsCommand();
 
   @Override
   public String name() {
@@ -40,12 +36,48 @@ public class CalculateLinux implements OS {
 
   @Override
   public String autoConfigureVncCommand(String password) {
-    return buildX11VncSetupCommand("emerge --noreplace net-misc/x11vnc", password);
+    return buildX11VncSetupCommand(buildEnsureBinaryInstalledCommand(
+        "x11vnc",
+        "net-misc/x11vnc",
+        "x11vnc"), password);
   }
 
   @Override
   public String autoConfigureWakeOnLanCommand() {
-    return buildWakeOnLanSetupCommand("emerge --noreplace sys-apps/ethtool");
+    return buildWakeOnLanSetupCommand(buildEnsureBinaryInstalledCommand(
+        "ethtool",
+        "sys-apps/ethtool",
+        "ethtool"));
+  }
+
+  private String buildGetApplicationsCommand() {
+    return """
+        set -eu
+        first=1
+        printf '['
+        for pkg_dir in /var/db/pkg/*/*; do
+          [ -d "$pkg_dir" ] || continue
+          name=""
+          version=""
+          if [ -f "$pkg_dir/PN" ]; then
+            name="$(tr -d '\\n' <"$pkg_dir/PN")"
+          fi
+          if [ -f "$pkg_dir/PVR" ]; then
+            version="$(tr -d '\\n' <"$pkg_dir/PVR")"
+          elif [ -f "$pkg_dir/PV" ]; then
+            version="$(tr -d '\\n' <"$pkg_dir/PV")"
+          fi
+          if [ -z "$name" ]; then
+            name="$(basename "$pkg_dir")"
+          fi
+          if [ "$first" -eq 0 ]; then
+            printf ','
+          fi
+          first=0
+          printf '{"name":"%s","version":"%s","installSource":"portage"}' "$name" "$version"
+        done
+        printf ']'
+        """;
   }
 
   private String buildX11VncSetupCommand(String installCommand, String password) {
@@ -111,6 +143,48 @@ public class CalculateLinux implements OS {
         "$ETHTOOL_BIN" "$IFACE" | grep -i 'Wake-on' || true
         printf 'Wake from full power-off still depends on BIOS/UEFI and NIC support.\\n'
         """.formatted(installCommand);
+  }
+
+  private String buildEnsureBinaryInstalledCommand(
+      String binaryName, String packageAtom, String displayName) {
+    return """
+        if ! command -v %s >/dev/null 2>&1; then
+          install_package() {
+            for py in python3 python3.13 python3.12 python3.11 python3.10; do
+              if ! command -v "$py" >/dev/null 2>&1; then
+                continue
+              fi
+              if ! "$py" -c 'import portage' >/dev/null 2>&1; then
+                continue
+              fi
+              py_minor="$("$py" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+              candidate="/usr/lib/python-exec/python${py_minor}/emerge"
+              if [ -x "$candidate" ] && "$py" "$candidate" --noreplace %s; then
+                return 0
+              fi
+              if [ -f /usr/bin/emerge ] && "$py" /usr/bin/emerge --noreplace %s; then
+                return 0
+              fi
+            done
+            return 1
+          }
+          if ! install_package; then
+            echo 'Failed to install %s on Calculate Linux. Fix the local portage/python setup or install %s manually.' >&2
+            exit 1
+          fi
+        fi
+        command -v %s >/dev/null 2>&1 || {
+          echo '%s is not available after installation attempt' >&2
+          exit 1
+        }
+        """.formatted(
+        binaryName,
+        packageAtom,
+        packageAtom,
+        displayName,
+        packageAtom,
+        binaryName,
+        displayName);
   }
 
   private String shellQuote(String value) {
