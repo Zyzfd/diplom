@@ -249,6 +249,8 @@ public class CalculateLinux implements OS {
   private String buildEnsureBinaryInstalledCommand(
       String binaryName, String packageAtom, String displayName) {
     return """
+        REMOTE_ADMIN_PACKAGE_ATOM="%s"
+        export REMOTE_ADMIN_PACKAGE_ATOM
         resolve_binary_path() {
           hash -r >/dev/null 2>&1 || true
           resolved="$(command -v %s 2>/dev/null || true)"
@@ -262,6 +264,23 @@ public class CalculateLinux implements OS {
               return 0
             fi
           done
+          if [ -n "${REMOTE_ADMIN_PACKAGE_ATOM:-}" ]; then
+            package_category="${REMOTE_ADMIN_PACKAGE_ATOM%%/*}"
+            package_name="${REMOTE_ADMIN_PACKAGE_ATOM#*/}"
+            for contents in /var/db/pkg/"$package_category"/"$package_name"-*/CONTENTS; do
+              [ -f "$contents" ] || continue
+              candidate="$(awk '$1 == "obj" {print $2}' "$contents" | awk -F/ -v bin="%s" '$NF == bin {print; exit}')"
+              if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+                printf '%%s\\n' "$candidate"
+                return 0
+              fi
+            done
+          fi
+          candidate="$(find /usr /usr/local /bin /sbin -type f -name %s -perm -111 2>/dev/null | head -n 1 || true)"
+          if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+            printf '%%s\\n' "$candidate"
+            return 0
+          fi
           return 1
         }
         if ! resolve_binary_path >/dev/null 2>&1; then
@@ -362,6 +381,9 @@ public class CalculateLinux implements OS {
           exit 1
         }
         """.formatted(
+        packageAtom,
+        binaryName,
+        binaryName,
         binaryName,
         binaryName,
         binaryName,
