@@ -314,6 +314,7 @@ import {
   fetchClientUpdateStatus,
   fetchPc,
   fetchPrograms,
+  fetchRemoteDesktopAutoSetupJob,
   fetchRemoteDesktopSettings,
   triggerClientUpdate,
   updatePcMetadata,
@@ -417,6 +418,7 @@ const remoteProtocolDrafts = reactive({
   SSH: createRemoteDraft('SSH')
 });
 let syncingRemoteProtocol = false;
+const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 function createRemoteDraft(protocol) {
   return buildRemoteDraftValues(protocol);
@@ -826,7 +828,7 @@ const autoConfigureRemoteAccess = async () => {
   error.value = '';
   remoteSetupLoading.value = true;
   try {
-    const result = await autoConfigureRemoteDesktop(pcId(), {
+    const job = await autoConfigureRemoteDesktop(pcId(), {
       host: remoteForm.host || null,
       port: Number(remoteForm.port) || null,
       username: autoSetupProtocol.value === 'RDP' ? (remoteForm.username || null) : null,
@@ -835,6 +837,8 @@ const autoConfigureRemoteAccess = async () => {
       readOnly: autoSetupProtocol.value === 'VNC' ? Boolean(remoteForm.readOnly) : false,
       clearPassword: Boolean(remoteForm.clearPassword)
     });
+    commandResult.value = 'Автонастройка удаленного доступа запущена. Ожидаю завершения...';
+    const result = await waitForRemoteDesktopAutoSetup(job.jobId);
     applyRemoteSettings(result.settings);
     commandResult.value = result.commandResult
       ? `${result.message}\n\n${result.commandResult}`
@@ -844,6 +848,33 @@ const autoConfigureRemoteAccess = async () => {
   } finally {
     remoteSetupLoading.value = false;
   }
+};
+
+const waitForRemoteDesktopAutoSetup = async (jobId) => {
+  if (!jobId) {
+    throw new Error('Сервер не вернул идентификатор задачи автонастройки');
+  }
+
+  let lastJob = null;
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    const job = await fetchRemoteDesktopAutoSetupJob(pcId(), jobId);
+    lastJob = job;
+
+    if (job.status === 'SUCCEEDED') {
+      return job;
+    }
+
+    if (job.status === 'FAILED') {
+      throw new Error(job.message || 'Автонастройка удаленного доступа завершилась с ошибкой');
+    }
+
+    await sleep(2000);
+  }
+
+  throw new Error(
+    lastJob?.message
+      || 'Автонастройка удаленного доступа все еще выполняется. Проверьте результат чуть позже.'
+  );
 };
 
 const openRemoteDesktop = async () => {

@@ -23,6 +23,8 @@ export const createRemoteDesktopSession = (pcId) =>
   api.post(`/pc/${pcId}/remote-desktop/session`).then((r) => r.data);
 export const autoConfigureRemoteDesktop = (pcId, payload) =>
   api.post(`/pc/${pcId}/remote-desktop/auto-setup`, payload).then((r) => r.data);
+export const fetchRemoteDesktopAutoSetupJob = (pcId, jobId) =>
+  api.get(`/pc/${pcId}/remote-desktop/auto-setup/${jobId}`).then((r) => r.data);
 
 const parseGuacamoleError = async (response) => {
   const text = await response.text();
