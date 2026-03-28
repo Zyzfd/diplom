@@ -208,4 +208,75 @@ class ProvisioningJobServiceTest {
     ReflectionTestUtils.setField(credential, "id", id);
     return credential;
   }
+
+  @Test
+  void linuxDownloadCommandValidatesElfHeader() {
+    ProvisioningJobService service = new ProvisioningJobService(
+        null, null, null, null, null, null, new ObjectMapper(), null);
+    ProvisioningJob job = new ProvisioningJob();
+    job.setClientDownloadUrl("https://gitlab.example/api/v4/projects/94/packages/generic/diplom-binaries/abc/clientmachine-linux");
+    job.setClientInstallPath("/opt/remote-administration/remote-administration");
+
+    String command = ReflectionTestUtils.invokeMethod(service,
+        "buildLinuxClientDownloadCommand", job);
+
+    assertThat(command).contains("curl -fsSL");
+    assertThat(command).contains("header=$(od -An -tx1 -N4");
+    assertThat(command).contains("Downloaded file is not a Linux ELF binary");
+    assertThat(command).contains("chmod +x");
+  }
+
+  @Test
+  void windowsProvisioningInstallsWindowsService() {
+    ProvisioningJobService service = new ProvisioningJobService(
+        null, null, null, null, null, null, new ObjectMapper(), null);
+    ProvisioningJob job = new ProvisioningJob();
+    job.setServiceName("ClientMachine");
+    job.setClientInstallPath("C:\\ProgramData\\ClientMachine\\ClientMachine.exe");
+    job.setConfigPath("C:\\ProgramData\\remote-administration\\conf.json");
+    job.setClientDownloadUrl("https://downloads.example/clientmachine.exe");
+
+    String script = ReflectionTestUtils.invokeMethod(service,
+        "buildWindowsScript", job, "{\n  \"group\": \"mainpc\"\n}");
+
+    assertThat(script).contains("New-Service -Name $serviceName");
+    assertThat(script).contains("--service --service-name");
+    assertThat(script).contains("Start-Service -Name $serviceName");
+    assertThat(script).contains("sc.exe delete $serviceName");
+    assertThat(script).contains("sc.exe config $serviceName start= delayed-auto");
+    assertThat(script).contains("sc.exe config $serviceName depend= Tcpip/NlaSvc");
+    assertThat(script).doesNotContain("Register-ScheduledTask");
+    assertThat(script).doesNotContain("Start-ScheduledTask");
+  }
+
+  @Test
+  void releaseAssetResolutionPrefersExplicitPackageUrlOverDirectAssetUrl() throws Exception {
+    ObjectMapper objectMapper = new ObjectMapper();
+    ProvisioningJobService service = new ProvisioningJobService(
+        null, null, null, null, null, null, objectMapper, null);
+    ReflectionTestUtils.setField(service, "latestReleaseLinuxAssetName", "Machine client Binary");
+    ReflectionTestUtils.setField(service, "latestReleaseLinuxFileName", "clientmachine-linux");
+    ReflectionTestUtils.setField(service, "latestReleaseApiUrl",
+        "https://gitlab.example/api/v4/projects/94/releases/permalink/latest");
+
+    JsonNode releaseJson = objectMapper.readTree("""
+        {
+          "assets": {
+            "links": [
+              {
+                "name": "Machine client Binary",
+                "url": "https://gitlab.example/api/v4/projects/94/packages/generic/diplom-binaries/abc/clientmachine-linux",
+                "direct_asset_url": "/main/diplom/-/releases/abc/downloads/clientmachine-linux"
+              }
+            ]
+          }
+        }
+        """);
+
+    String resolved = ReflectionTestUtils.invokeMethod(service,
+        "findClientAssetUrl", releaseJson, ProvisioningTargetOs.LINUX);
+
+    assertThat(resolved).isEqualTo(
+        "https://gitlab.example/api/v4/projects/94/packages/generic/diplom-binaries/abc/clientmachine-linux");
+  }
 }
