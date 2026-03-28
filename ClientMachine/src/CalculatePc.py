@@ -18,7 +18,7 @@ class CalculatePc(AbstractPc):
             encoding=self._codec,
             env=self._build_subprocess_env(),
         )
-        return result.stderr + result.stdout
+        return self._normalize_shell_output(result.stderr + result.stdout)
 
     def __read_adapter_cidr(self, adapter):
         output = self.__run_args(["ip", "-o", "-4", "addr", "show", adapter])
@@ -56,7 +56,7 @@ class CalculatePc(AbstractPc):
             encoding=self._codec,
             env=self._build_subprocess_env(),
         )
-        return result.stderr + result.stdout
+        return self._normalize_shell_output(result.stderr + result.stdout)
 
     def __init__(self, conf):
         super().__init__()

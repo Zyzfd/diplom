@@ -19,6 +19,7 @@ from client_version import CLIENT_VERSION
 
 class AbstractPc:
     _ansi_escape_re = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
+    _control_chars_re = re.compile(r"[\x00-\x08\x0B-\x1F\x7F]")
     _codec = ""
     _goingCommand = ""
     _start_path = ""
@@ -555,8 +556,7 @@ class AbstractPc:
     def _normalize_process_output(self, output):
         if not output:
             return ""
-        normalized = output.replace("\r\n", "\n").replace("\r", "\n")
-        normalized = self._ansi_escape_re.sub("", normalized)
+        normalized = self._sanitize_terminal_output(output)
         cleaned_lines = []
         for raw_line in normalized.split("\n"):
             line = raw_line.strip()
@@ -575,6 +575,37 @@ class AbstractPc:
         if any(symbol in line for symbol in ("█", "▒", "▓", "░")):
             return True
         return False
+
+    def _normalize_shell_output(self, output):
+        if not output:
+            return ""
+        normalized = self._sanitize_terminal_output(output)
+        cleaned_lines = []
+        for raw_line in normalized.split("\n"):
+            line = raw_line.strip()
+            if not line or self._is_progress_noise(line):
+                continue
+            if cleaned_lines and cleaned_lines[-1] == line:
+                continue
+            cleaned_lines.append(line)
+        return "\n".join(cleaned_lines) if cleaned_lines else normalized.strip()
+
+    def _sanitize_terminal_output(self, output):
+        normalized = output.replace("\r\n", "\n").replace("\r", "\n")
+        normalized = self._ansi_escape_re.sub("", normalized)
+        normalized = self._apply_backspaces(normalized)
+        normalized = self._control_chars_re.sub("", normalized)
+        return normalized
+
+    def _apply_backspaces(self, output):
+        buffer = []
+        for char in output:
+            if char == "\b":
+                if buffer and buffer[-1] != "\n":
+                    buffer.pop()
+                continue
+            buffer.append(char)
+        return "".join(buffer)
 
     def _resolve_winget_executable(self):
         candidates = []
