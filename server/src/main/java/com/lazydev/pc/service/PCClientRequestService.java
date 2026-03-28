@@ -84,16 +84,17 @@ public class PCClientRequestService {
   }
 
   protected RestTemplate createRestTemplate() {
-    return restTemplateBuilder
-        .setConnectTimeout(commandConnectTimeout)
-        .setReadTimeout(commandReadTimeout)
-        .build();
+    return buildRestTemplate(commandConnectTimeout, commandReadTimeout);
   }
 
   protected RestTemplate createHealthRestTemplate() {
+    return buildRestTemplate(healthConnectTimeout, healthReadTimeout);
+  }
+
+  private RestTemplate buildRestTemplate(Duration connectTimeout, Duration readTimeout) {
     return restTemplateBuilder
-        .setConnectTimeout(healthConnectTimeout)
-        .setReadTimeout(healthReadTimeout)
+        .setConnectTimeout(connectTimeout)
+        .setReadTimeout(readTimeout)
         .build();
   }
 

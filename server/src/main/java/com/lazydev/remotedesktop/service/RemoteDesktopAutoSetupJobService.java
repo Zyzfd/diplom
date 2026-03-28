@@ -6,11 +6,11 @@ import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupJobStatus;
 import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupRequestDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupResultDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopProtocol;
+import com.lazydev.util.async.InMemoryPcJob;
+import com.lazydev.util.async.InMemoryPcJobRegistry;
 import java.time.Duration;
 import java.util.Date;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -25,6 +25,8 @@ public class RemoteDesktopAutoSetupJobService {
   private final RemoteDesktopService remoteDesktopService;
   private final PCService pcService;
   private final Executor executor;
+  private final InMemoryPcJobRegistry<JobState, RemoteDesktopAutoSetupJobDto> jobRegistry =
+      new InMemoryPcJobRegistry<>(FINISHED_JOB_RETENTION);
 
   public RemoteDesktopAutoSetupJobService(
       RemoteDesktopService remoteDesktopService,
@@ -35,27 +37,17 @@ public class RemoteDesktopAutoSetupJobService {
     this.executor = executor;
   }
 
-  private final Map<String, JobState> jobs = new ConcurrentHashMap<>();
-  private final Map<Long, String> activeJobsByPc = new ConcurrentHashMap<>();
-
   public RemoteDesktopAutoSetupJobDto start(Long pcId, RemoteDesktopAutoSetupRequestDto request) {
-    cleanupExpiredJobs();
     pcService.findById(pcId);
 
-    String activeJobId = activeJobsByPc.get(pcId);
-    if (activeJobId != null) {
-      JobState activeJob = jobs.get(activeJobId);
-      if (activeJob != null && !activeJob.isFinished()) {
-        log.info("Remote desktop auto-setup already running: pcId={}, jobId={}, status={}",
-            pcId, activeJob.jobId, activeJob.status);
-        return activeJob.toDto();
-      }
-      activeJobsByPc.remove(pcId, activeJobId);
+    JobState activeJob = jobRegistry.findActive(pcId);
+    if (activeJob != null) {
+      log.info("Remote desktop auto-setup already running: pcId={}, jobId={}, status={}",
+          pcId, activeJob.jobId, activeJob.status);
+      return activeJob.toDto();
     }
 
-    JobState job = new JobState(UUID.randomUUID().toString(), pcId);
-    jobs.put(job.jobId, job);
-    activeJobsByPc.put(pcId, job.jobId);
+    JobState job = jobRegistry.register(new JobState(UUID.randomUUID().toString(), pcId));
 
     executor.execute(() -> runJob(job, request));
     log.info("Remote desktop auto-setup queued: pcId={}, jobId={}", pcId, job.jobId);
@@ -63,13 +55,12 @@ public class RemoteDesktopAutoSetupJobService {
   }
 
   public RemoteDesktopAutoSetupJobDto get(Long pcId, String jobId) {
-    cleanupExpiredJobs();
-    JobState job = jobs.get(jobId);
-    if (job == null || !job.pcId.equals(pcId)) {
-      throw new RemoteDesktopException(
-          "Не найдена задача автонастройки удаленного доступа: " + jobId);
-    }
-    return job.toDto();
+    return jobRegistry.get(
+        pcId,
+        jobId,
+        () -> new RemoteDesktopException(
+            "Не найдена задача автонастройки удаленного доступа: " + jobId))
+        .toDto();
   }
 
   private void runJob(JobState job, RemoteDesktopAutoSetupRequestDto request) {
@@ -85,16 +76,11 @@ public class RemoteDesktopAutoSetupJobService {
       log.warn("Remote desktop auto-setup failed: pcId={}, jobId={}, error={}",
           job.pcId, job.jobId, ex.getMessage(), ex);
     } finally {
-      activeJobsByPc.remove(job.pcId, job.jobId);
+      jobRegistry.clearActive(job);
     }
   }
 
-  private void cleanupExpiredJobs() {
-    long cutoffMillis = System.currentTimeMillis() - FINISHED_JOB_RETENTION.toMillis();
-    jobs.values().removeIf(job -> job.isExpired(cutoffMillis));
-  }
-
-  private static final class JobState {
+  private static final class JobState implements InMemoryPcJob<RemoteDesktopAutoSetupJobDto> {
     private final String jobId;
     private final Long pcId;
     private final Date createdAt = new Date();
@@ -134,16 +120,28 @@ public class RemoteDesktopAutoSetupJobService {
           : "Не удалось выполнить автонастройку удаленного доступа";
     }
 
-    private boolean isFinished() {
+    public String getJobId() {
+      return jobId;
+    }
+
+    @Override
+    public Long getPcId() {
+      return pcId;
+    }
+
+    @Override
+    public boolean isFinished() {
       return status == RemoteDesktopAutoSetupJobStatus.SUCCEEDED
           || status == RemoteDesktopAutoSetupJobStatus.FAILED;
     }
 
-    private boolean isExpired(long cutoffMillis) {
+    @Override
+    public boolean isExpired(long cutoffMillis) {
       return finishedAt != null && finishedAt.getTime() < cutoffMillis;
     }
 
-    private RemoteDesktopAutoSetupJobDto toDto() {
+    @Override
+    public RemoteDesktopAutoSetupJobDto toDto() {
       return new RemoteDesktopAutoSetupJobDto(
           jobId,
           pcId,

@@ -28,11 +28,6 @@ public class UserService {
     return userRepository.findAll();
   }
 
-  // @Transactional
-  // public List<User> getUsersByNotify(Boolean notify) {
-  // return userRepository.findByNotify(notify);
-  // }
-
   @Transactional
   public Optional<User> findByLogin(String login) {
     return userRepository.findOneByLoginIgnoreCase(login);
@@ -40,7 +35,7 @@ public class UserService {
 
   @Transactional
   public User updateUser(Long userId, String login, String password, String email,
-      String newPassword /* , Boolean notify */) {
+      String newPassword) {
     User user = userRepository.findById(userId)
         .orElseThrow(() -> new LoginNotFoundException(String.valueOf(userId)));
     if (!userPasswordService.matches(user, password)) {
@@ -65,7 +60,6 @@ public class UserService {
     if (StringUtils.hasText(email)) {
       user.setEmail(email.trim());
     }
-    // user.setNotify(notify);
     validatorUtil.validate(user);
     userRepository.save(user);
     log.info("User updated: login={}, email={}", user.getLogin(), user.getEmail());
@@ -89,7 +83,7 @@ public class UserService {
 
   @Transactional
   public User createUser(String login, String password, String email,
-      String confirmPassword /* , Boolean notify */) {
+      String confirmPassword) {
     String normalizedLogin = login == null ? null : login.trim();
     String normalizedEmail = email == null ? null : email.trim();
     if (findByLogin(normalizedLogin).isPresent()) {
@@ -100,7 +94,7 @@ public class UserService {
       throw new ValidationException("Passwords do not match");
     }
     final User user = new User(normalizedLogin, userPasswordService.hash(password),
-        normalizedEmail /* , notify */);
+        normalizedEmail);
     validatorUtil.validate(user);
     User saved = userRepository.save(user);
     log.info("User created: login={}, email={}", saved.getLogin(), saved.getEmail());

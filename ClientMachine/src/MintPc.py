@@ -1,40 +1,13 @@
 import logging
 import re
-import subprocess
 
 from AbstractPc import AbstractPc
 
 
 class MintPc(AbstractPc):
 
-    def __run_args(self, args, context=None):
-        result = subprocess.run(
-            args,
-            shell=False,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=context or self._start_path,
-            text=True,
-            encoding=self._codec,
-            env=self._build_subprocess_env(),
-        )
-        return self._normalize_shell_output(result.stderr + result.stdout)
-
-    def __read_adapter_cidr(self, adapter):
-        output = self.__run_args(["ip", "-o", "-4", "addr", "show", adapter])
-        for line in output.splitlines():
-            parts = line.split()
-            if len(parts) >= 4:
-                return parts[3].strip()
-        return ""
-
-    def __read_mac_address(self, adapter):
-        output = self.__run_args(["ip", "link", "show", adapter])
-        match = re.search(r"link/ether\s+([0-9a-f:]{17})", output, re.IGNORECASE)
-        return match.group(1).lower() if match else ""
-
     def __read_os_name(self):
-        output = " ".join(self.__run_args(["inxi", "-S"]).split())
+        output = " ".join(self._run_text_args(["inxi", "-S"]).split())
         match = re.search(r"Distro:\s*(.+?)(?:\s+Desktop:.*)?$", output)
         return match.group(1).strip() if match else output
 
@@ -42,17 +15,7 @@ class MintPc(AbstractPc):
         if going:
             cmd += f" ; {self._placeCommand}"
         logging.debug("Mint run_command: context=%s, going=%s, command=%s", context, going, cmd)
-        result = subprocess.run(
-            cmd,
-            shell=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=context,
-            text=True,
-            encoding=self._codec,
-            env=self._build_subprocess_env(),
-        )
-        return self._normalize_shell_output(result.stderr + result.stdout)
+        return self._run_text_shell_command(cmd, context)
 
     def __init__(self, conf):
         super().__init__()
@@ -65,7 +28,7 @@ class MintPc(AbstractPc):
         self.__Name_Pc = conf.ParseName()
         self.__client_port = conf.ParsePort()
         adapter = conf.ParseAdapter()
-        cidr = self.__read_adapter_cidr(adapter)
+        cidr = self._read_adapter_cidr(adapter)
 
         self.__ip = cidr.split("/")[0] if cidr else ""
         self.__broadcast_ip = self.calculate_broadcast_from_cidr(cidr)
@@ -77,7 +40,7 @@ class MintPc(AbstractPc):
             logging.error("Invalid or missing Mint network adapter: adapter=%s", adapter)
             raise SystemExit(1)
 
-        self.__mac_Address = self.__read_mac_address(adapter)
+        self.__mac_Address = self._read_mac_address(adapter)
 
         self.__os = self.__read_os_name()
 

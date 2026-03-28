@@ -138,6 +138,49 @@ class AbstractPc:
     def _create_ssl_context(self):
         return ssl.create_default_context(cafile=certifi.where())
 
+    def _run_text_args(self, args, context=None):
+        result = subprocess.run(
+            args,
+            shell=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=context or self._start_path,
+            text=True,
+            encoding=self._codec,
+            env=self._build_subprocess_env(),
+        )
+        return self._normalize_shell_output(result.stderr + result.stdout)
+
+    def _run_text_shell_command(self, cmd, context=None):
+        result = subprocess.run(
+            cmd,
+            shell=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=context or self._start_path,
+            text=True,
+            encoding=self._codec,
+            env=self._build_subprocess_env(),
+        )
+        return self._normalize_shell_output(result.stderr + result.stdout)
+
+    def _read_adapter_cidr(self, adapter):
+        output = self._run_text_args(["ip", "-o", "-4", "addr", "show", adapter])
+        for line in output.splitlines():
+            parts = line.split()
+            if len(parts) >= 4:
+                return parts[3].strip()
+        return ""
+
+    def _read_mac_address(self, adapter):
+        output = self._run_text_args(["ip", "link", "show", adapter])
+        match = re.search(r"link/ether\s+([0-9a-f:]{17})", output, re.IGNORECASE)
+        return match.group(1).lower() if match else ""
+
+    def _read_lsb_release_description(self):
+        output = self._run_text_args(["lsb_release", "-d"]).strip()
+        return output.split(":", 1)[1].strip() if ":" in output else output
+
     def install_winget_package(
         self, package_id, version=None, source=None, override_args=None
     ):

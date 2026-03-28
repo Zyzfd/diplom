@@ -4,11 +4,11 @@ import com.lazydev.pc.model.PCWolAutoSetupJobDto;
 import com.lazydev.pc.model.PCWolAutoSetupJobStatus;
 import com.lazydev.pc.model.PCWolAutoSetupResultDto;
 import com.lazydev.pc.model.PCWolDto;
+import com.lazydev.util.async.InMemoryPcJob;
+import com.lazydev.util.async.InMemoryPcJobRegistry;
 import java.time.Duration;
 import java.util.Date;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -23,6 +23,8 @@ public class WakeOnLanAutoSetupJobService {
   private final WakeOnLanAutoSetupService wakeOnLanAutoSetupService;
   private final PCService pcService;
   private final Executor executor;
+  private final InMemoryPcJobRegistry<JobState, PCWolAutoSetupJobDto> jobRegistry =
+      new InMemoryPcJobRegistry<>(FINISHED_JOB_RETENTION);
 
   public WakeOnLanAutoSetupJobService(
       WakeOnLanAutoSetupService wakeOnLanAutoSetupService,
@@ -33,27 +35,17 @@ public class WakeOnLanAutoSetupJobService {
     this.executor = executor;
   }
 
-  private final Map<String, JobState> jobs = new ConcurrentHashMap<>();
-  private final Map<Long, String> activeJobsByPc = new ConcurrentHashMap<>();
-
   public PCWolAutoSetupJobDto start(Long pcId, PCWolDto request) {
-    cleanupExpiredJobs();
     pcService.findById(pcId);
 
-    String activeJobId = activeJobsByPc.get(pcId);
-    if (activeJobId != null) {
-      JobState activeJob = jobs.get(activeJobId);
-      if (activeJob != null && !activeJob.isFinished()) {
-        log.info("Wake-on-LAN auto-setup already running: pcId={}, jobId={}, status={}",
-            pcId, activeJob.jobId, activeJob.status);
-        return activeJob.toDto();
-      }
-      activeJobsByPc.remove(pcId, activeJobId);
+    JobState activeJob = jobRegistry.findActive(pcId);
+    if (activeJob != null) {
+      log.info("Wake-on-LAN auto-setup already running: pcId={}, jobId={}, status={}",
+          pcId, activeJob.jobId, activeJob.status);
+      return activeJob.toDto();
     }
 
-    JobState job = new JobState(UUID.randomUUID().toString(), pcId);
-    jobs.put(job.jobId, job);
-    activeJobsByPc.put(pcId, job.jobId);
+    JobState job = jobRegistry.register(new JobState(UUID.randomUUID().toString(), pcId));
 
     executor.execute(() -> runJob(job, request));
     log.info("Wake-on-LAN auto-setup queued: pcId={}, jobId={}", pcId, job.jobId);
@@ -61,12 +53,12 @@ public class WakeOnLanAutoSetupJobService {
   }
 
   public PCWolAutoSetupJobDto get(Long pcId, String jobId) {
-    cleanupExpiredJobs();
-    JobState job = jobs.get(jobId);
-    if (job == null || !job.pcId.equals(pcId)) {
-      throw new IllegalStateException("Не найдена задача автонастройки Wake-on-LAN: " + jobId);
-    }
-    return job.toDto();
+    return jobRegistry.get(
+        pcId,
+        jobId,
+        () -> new IllegalStateException(
+            "Не найдена задача автонастройки Wake-on-LAN: " + jobId))
+        .toDto();
   }
 
   private void runJob(JobState job, PCWolDto request) {
@@ -82,16 +74,11 @@ public class WakeOnLanAutoSetupJobService {
       log.warn("Wake-on-LAN auto-setup failed: pcId={}, jobId={}, error={}",
           job.pcId, job.jobId, ex.getMessage(), ex);
     } finally {
-      activeJobsByPc.remove(job.pcId, job.jobId);
+      jobRegistry.clearActive(job);
     }
   }
 
-  private void cleanupExpiredJobs() {
-    long cutoffMillis = System.currentTimeMillis() - FINISHED_JOB_RETENTION.toMillis();
-    jobs.values().removeIf(job -> job.isExpired(cutoffMillis));
-  }
-
-  private static final class JobState {
+  private static final class JobState implements InMemoryPcJob<PCWolAutoSetupJobDto> {
     private final String jobId;
     private final Long pcId;
     private final Date createdAt = new Date();
@@ -131,16 +118,29 @@ public class WakeOnLanAutoSetupJobService {
           : "Не удалось выполнить автонастройку Wake-on-LAN";
     }
 
-    private boolean isFinished() {
+    @Override
+    public String getJobId() {
+      return jobId;
+    }
+
+    @Override
+    public Long getPcId() {
+      return pcId;
+    }
+
+    @Override
+    public boolean isFinished() {
       return status == PCWolAutoSetupJobStatus.SUCCEEDED
           || status == PCWolAutoSetupJobStatus.FAILED;
     }
 
-    private boolean isExpired(long cutoffMillis) {
+    @Override
+    public boolean isExpired(long cutoffMillis) {
       return finishedAt != null && finishedAt.getTime() < cutoffMillis;
     }
 
-    private PCWolAutoSetupJobDto toDto() {
+    @Override
+    public PCWolAutoSetupJobDto toDto() {
       return new PCWolAutoSetupJobDto(
           jobId,
           pcId,
