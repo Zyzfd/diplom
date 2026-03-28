@@ -38,7 +38,7 @@ public class CalculateLinux implements OS {
   public String autoConfigureVncCommand(String password) {
     return buildX11VncSetupCommand(buildEnsureBinaryInstalledCommand(
         "x11vnc",
-        "net-misc/x11vnc",
+        "x11-misc/x11vnc",
         "x11vnc"), password);
   }
 
@@ -295,7 +295,7 @@ public class CalculateLinux implements OS {
                 continue
               fi
               : >"$attempt_log"
-              if "$py" -c 'import importlib.util, os, runpy, sys, portage; portage_paths=list(getattr(portage, "__path__", []) or []); portage_spec=importlib.util.find_spec("portage"); portage_paths=portage_paths or list((portage_spec.submodule_search_locations) or []) if portage_spec else portage_paths; portage_dir=portage_paths[0] if portage_paths else None; portage_root=os.path.dirname(portage_dir) if portage_dir else None; assert portage_root, "Unable to resolve Portage root"; sys.path.insert(0, portage_root); spec=importlib.util.find_spec("_emerge.main"); assert spec and spec.origin, "Unable to resolve _emerge.main"; sys.argv=["emerge","--verbose","--noreplace","%s"]; runpy.run_path(spec.origin, run_name="__main__")' >"$attempt_log" 2>&1; then
+              if "$py" -c 'import _emerge.main; rc=_emerge.main.emerge_main(["--verbose","--noreplace","%s"]); raise SystemExit(rc if isinstance(rc, int) else 0)' >"$attempt_log" 2>&1; then
                 REMOTE_ADMIN_LAST_INSTALLED_BIN="$(resolve_binary_path || true)"
                 if [ -n "$REMOTE_ADMIN_LAST_INSTALLED_BIN" ]; then
                   export REMOTE_ADMIN_LAST_INSTALLED_BIN
@@ -304,18 +304,18 @@ public class CalculateLinux implements OS {
                   return 0
                 fi
                 {
-                  printf '%%s\\n' "--- $py run_path(_emerge.main spec) returned success but binary is still unavailable ---"
+                  printf '%%s\\n' "--- $py direct _emerge.main.emerge_main() returned success but binary is still unavailable ---"
                   cat "$attempt_log"
                   printf '\\n'
                 } >>"$tmp_log"
               fi
               {
-                printf '%%s\\n' "--- $py run_path(_emerge.main spec) failed ---"
+                printf '%%s\\n' "--- $py direct _emerge.main.emerge_main() failed ---"
                 cat "$attempt_log"
                 printf '\\n'
               } >>"$tmp_log"
               : >"$attempt_log"
-              if "$py" -c 'import importlib.util, os, runpy, sys, portage; portage_paths=list(getattr(portage, "__path__", []) or []); portage_spec=importlib.util.find_spec("portage"); portage_paths=portage_paths or list((portage_spec.submodule_search_locations) or []) if portage_spec else portage_paths; portage_dir=portage_paths[0] if portage_paths else None; portage_root=os.path.dirname(portage_dir) if portage_dir else None; assert portage_root, "Unable to resolve Portage root"; sys.path.insert(0, portage_root); sys.argv=["emerge","--verbose","--noreplace","%s"]; runpy.run_module("_emerge.main", run_name="__main__", alter_sys=True)' >"$attempt_log" 2>&1; then
+              if "$py" -c 'import importlib.util, os, sys, portage; portage_paths=list(getattr(portage, "__path__", []) or []); portage_spec=importlib.util.find_spec("portage"); portage_paths=portage_paths or list((portage_spec.submodule_search_locations) or []) if portage_spec else portage_paths; portage_dir=portage_paths[0] if portage_paths else None; portage_root=os.path.dirname(portage_dir) if portage_dir else None; assert portage_root, "Unable to resolve Portage root"; sys.path.insert(0, portage_root); import _emerge.main; rc=_emerge.main.emerge_main(["--verbose","--noreplace","%s"]); raise SystemExit(rc if isinstance(rc, int) else 0)' >"$attempt_log" 2>&1; then
                 REMOTE_ADMIN_LAST_INSTALLED_BIN="$(resolve_binary_path || true)"
                 if [ -n "$REMOTE_ADMIN_LAST_INSTALLED_BIN" ]; then
                   export REMOTE_ADMIN_LAST_INSTALLED_BIN
@@ -324,20 +324,20 @@ public class CalculateLinux implements OS {
                   return 0
                 fi
                 {
-                  printf '%%s\\n' "--- $py run_module(_emerge.main) returned success but binary is still unavailable ---"
+                  printf '%%s\\n' "--- $py path-adjusted _emerge.main.emerge_main() returned success but binary is still unavailable ---"
                   cat "$attempt_log"
                   printf '\\n'
                 } >>"$tmp_log"
               fi
               {
-                printf '%%s\\n' "--- $py run_module(_emerge.main) failed ---"
+                printf '%%s\\n' "--- $py path-adjusted _emerge.main.emerge_main() failed ---"
                 cat "$attempt_log"
                 printf '\\n'
               } >>"$tmp_log"
               : >"$attempt_log"
               EMERGE_MAIN="$(find /usr/lib /usr/lib64 /usr/local/lib /usr/local/lib64 /usr/libexec -path '*/_emerge/main.py' 2>/dev/null | head -n 1 || true)"
               if [ -n "$EMERGE_MAIN" ] \
-                  && "$py" -c 'import os, runpy, sys; emerge_main=sys.argv[1]; package_atom=sys.argv[2]; sys.path.insert(0, os.path.dirname(os.path.dirname(emerge_main))); sys.argv=["emerge","--verbose","--noreplace",package_atom]; runpy.run_path(emerge_main, run_name="__main__")' "$EMERGE_MAIN" %s >"$attempt_log" 2>&1; then
+                  && "$py" -c 'import os, runpy, sys; emerge_main=sys.argv[1]; package_atom=sys.argv[2]; sys.path.insert(0, os.path.dirname(os.path.dirname(emerge_main))); mod=runpy.run_path(emerge_main); rc=mod["emerge_main"](["--verbose","--noreplace",package_atom]); raise SystemExit(rc if isinstance(rc, int) else 0)' "$EMERGE_MAIN" %s >"$attempt_log" 2>&1; then
                 REMOTE_ADMIN_LAST_INSTALLED_BIN="$(resolve_binary_path || true)"
                 if [ -n "$REMOTE_ADMIN_LAST_INSTALLED_BIN" ]; then
                   export REMOTE_ADMIN_LAST_INSTALLED_BIN
@@ -346,7 +346,7 @@ public class CalculateLinux implements OS {
                   return 0
                 fi
                 {
-                  printf '%%s\\n' "--- $py filesystem _emerge/main.py run returned success but binary is still unavailable ---"
+                  printf '%%s\\n' "--- $py filesystem _emerge/main.py emerge_main() returned success but binary is still unavailable ---"
                   printf 'Found: %%s\\n' "$EMERGE_MAIN"
                   cat "$attempt_log"
                   printf 'Installed package dirs:\\n'
@@ -357,7 +357,7 @@ public class CalculateLinux implements OS {
                 } >>"$tmp_log"
               fi
               {
-                printf '%%s\\n' "--- $py filesystem _emerge/main.py search failed ---"
+                printf '%%s\\n' "--- $py filesystem _emerge/main.py emerge_main() failed ---"
                 if [ -n "$EMERGE_MAIN" ]; then
                   printf 'Found: %%s\\n' "$EMERGE_MAIN"
                 else
