@@ -447,6 +447,77 @@
                 <span>{{ formatDate(job.startedAt) || '—' }} / {{ formatDate(job.finishedAt) || '—' }}</span>
               </div>
             </div>
+
+            <div v-if="selectedJobId === job.id" class="job-detail-panel">
+              <div class="job-detail-head">
+                <div class="overline">Детали job</div>
+                <button
+                  class="btn secondary compact"
+                  :disabled="jobDetailLoading"
+                  @click.stop="loadSelectedJob"
+                >
+                  {{ jobDetailLoading ? 'Обновляю...' : 'Обновить детали' }}
+                </button>
+              </div>
+
+              <template v-if="selectedJob">
+                <div class="job-detail-grid">
+                  <div class="detail-card">
+                    <div class="label">Пакет</div>
+                    <div>{{ selectedJob.packageName }}</div>
+                  </div>
+                  <div class="detail-card">
+                    <div class="label">Статус</div>
+                    <div>
+                      <span class="badge" :class="statusClass(selectedJob.status)">
+                        {{ selectedJob.status }}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="detail-card">
+                    <div class="label">Сообщение</div>
+                    <div>{{ selectedJob.statusMessage || '—' }}</div>
+                  </div>
+                  <div class="detail-card" v-if="selectedJob.serverUrl">
+                    <div class="label">Server URL</div>
+                    <div>{{ selectedJob.serverUrl }}</div>
+                  </div>
+                </div>
+
+                <div v-if="selectedJob.executionLog" class="log-block">
+                  <div class="label">Лог job</div>
+                  <code class="pre">{{ selectedJob.executionLog }}</code>
+                </div>
+
+                <div class="targets-block">
+                  <div class="label">Целевые ПК</div>
+                  <div v-if="selectedJob.targets?.length" class="target-list">
+                    <article v-for="target in selectedJob.targets" :key="target.id" class="target-item">
+                      <div class="target-head">
+                        <div>
+                          <h4>{{ target.pcName || `PC #${target.pcId}` }}</h4>
+                          <div class="package-subline">
+                            <span class="chip">{{ target.pcOs }}</span>
+                            <span class="meta muted">{{ target.pcIp || '—' }}</span>
+                          </div>
+                        </div>
+                        <span class="badge" :class="statusClass(target.status)">{{ target.status }}</span>
+                      </div>
+                      <div class="meta-row">
+                        <span class="label">Сообщение</span>
+                        <span>{{ target.statusMessage || '—' }}</span>
+                      </div>
+                      <div class="meta-row">
+                        <span class="label">Старт / финиш</span>
+                        <span>{{ formatDate(target.startedAt) || '—' }} / {{ formatDate(target.finishedAt) || '—' }}</span>
+                      </div>
+                      <code v-if="target.executionLog" class="pre target-log">{{ target.executionLog }}</code>
+                    </article>
+                  </div>
+                  <p v-else class="empty">По job пока нет target-деталей</p>
+                </div>
+              </template>
+            </div>
           </article>
         </div>
 
@@ -488,79 +559,6 @@
         <p v-else class="empty">Install job пока нет</p>
         <p v-if="jobsError" class="error">{{ jobsError }}</p>
       </div>
-
-      <div v-if="selectedJob" class="card">
-        <div class="section-head">
-          <div>
-            <div class="overline">Детали</div>
-            <h3>Job #{{ selectedJob.id }}</h3>
-          </div>
-          <div class="actions">
-            <button class="btn secondary" :disabled="jobDetailLoading" @click="loadSelectedJob">
-              Обновить детали
-            </button>
-            <button
-              class="btn secondary danger-outline"
-              :disabled="deletingJobId === selectedJob.id"
-              @click="deleteJob(selectedJob)"
-            >
-              {{ deletingJobId === selectedJob.id ? 'Удаляю...' : 'Удалить job' }}
-            </button>
-          </div>
-        </div>
-
-        <div class="job-detail-grid">
-          <div class="detail-card">
-            <div class="label">Пакет</div>
-            <div>{{ selectedJob.packageName }}</div>
-          </div>
-          <div class="detail-card">
-            <div class="label">Статус</div>
-            <div><span class="badge" :class="statusClass(selectedJob.status)">{{ selectedJob.status }}</span></div>
-          </div>
-          <div class="detail-card">
-            <div class="label">Сообщение</div>
-            <div>{{ selectedJob.statusMessage || '—' }}</div>
-          </div>
-          <div class="detail-card" v-if="selectedJob.serverUrl">
-            <div class="label">Server URL</div>
-            <div>{{ selectedJob.serverUrl }}</div>
-          </div>
-        </div>
-
-        <div v-if="selectedJob.executionLog" class="log-block">
-          <div class="label">Лог job</div>
-          <code class="pre">{{ selectedJob.executionLog }}</code>
-        </div>
-
-        <div class="targets-block">
-          <div class="label">Целевые ПК</div>
-          <div v-if="selectedJob.targets?.length" class="target-list">
-            <article v-for="target in selectedJob.targets" :key="target.id" class="target-item">
-              <div class="target-head">
-                <div>
-                  <h4>{{ target.pcName || `PC #${target.pcId}` }}</h4>
-                  <div class="package-subline">
-                    <span class="chip">{{ target.pcOs }}</span>
-                    <span class="meta muted">{{ target.pcIp || '—' }}</span>
-                  </div>
-                </div>
-                <span class="badge" :class="statusClass(target.status)">{{ target.status }}</span>
-              </div>
-              <div class="meta-row">
-                <span class="label">Сообщение</span>
-                <span>{{ target.statusMessage || '—' }}</span>
-              </div>
-              <div class="meta-row">
-                <span class="label">Старт / финиш</span>
-                <span>{{ formatDate(target.startedAt) || '—' }} / {{ formatDate(target.finishedAt) || '—' }}</span>
-              </div>
-              <code v-if="target.executionLog" class="pre target-log">{{ target.executionLog }}</code>
-            </article>
-          </div>
-          <p v-else class="empty">По job пока нет target-деталей</p>
-        </div>
-      </div>
     </div>
   </div>
 </template>
@@ -584,14 +582,14 @@ import {
 
 const defaultServerUrl = import.meta.env.VITE_API_URL || window.location.origin;
 const AUTO_REFRESH_MS = 5000;
-const JOBS_PAGE_SIZE_OPTIONS = [10, 20, 50];
+const JOBS_PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 
 const groups = ref([]);
 const packages = ref([]);
 const jobs = ref([]);
 const jobsPagination = ref({
   page: 0,
-  size: 10,
+  size: 5,
   totalElements: 0,
   totalPages: 0,
   first: true,
@@ -945,10 +943,11 @@ const loadJobs = async (options = {}) => {
       await loadJobs({ allowPageFallback: false });
       return;
     }
-    if (!selectedJobId.value && jobs.value.length) {
-      selectedJobId.value = jobs.value[0].id;
-    }
-    if (selectedJobId.value) {
+    const selectedJobStillVisible = jobs.value.some((job) => job.id === selectedJobId.value);
+    if (!selectedJobStillVisible) {
+      selectedJobId.value = null;
+      selectedJob.value = null;
+    } else if (selectedJobId.value) {
       await loadSelectedJob();
     }
   } catch (e) {
@@ -1190,6 +1189,11 @@ const startInstall = async () => {
 };
 
 const selectJob = async (jobId) => {
+  if (selectedJobId.value === jobId) {
+    selectedJobId.value = null;
+    selectedJob.value = null;
+    return;
+  }
   selectedJobId.value = jobId;
   await loadSelectedJob();
 };
@@ -1430,6 +1434,20 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
+.job-detail-panel {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.job-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
 .compact {
   padding: 9px 12px;
   font-size: 13px;
@@ -1488,6 +1506,7 @@ onBeforeUnmount(() => {
   .meta-row,
   .package-head,
   .job-head,
+  .job-detail-head,
   .target-head,
   .section-head {
     flex-direction: column;

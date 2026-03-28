@@ -6,6 +6,7 @@ import com.lazydev.provisioning.model.ProvisioningCredential;
 import com.lazydev.provisioning.model.ProvisioningJob;
 import com.lazydev.provisioning.model.ProvisioningJobCreateDto;
 import com.lazydev.provisioning.model.ProvisioningJobDto;
+import com.lazydev.provisioning.model.ProvisioningJobPageDto;
 import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.model.ProvisioningTargetOs;
 import com.lazydev.provisioning.repository.ProvisioningJobNotFoundException;
@@ -34,6 +35,9 @@ import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.env.Environment;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -135,10 +139,22 @@ public class ProvisioningJobService {
   }
 
   @Transactional(readOnly = true)
-  public List<ProvisioningJobDto> findLastJobs() {
-    return provisioningJobRepository.findTop50ByOrderByCreatedAtDesc().stream()
+  public ProvisioningJobPageDto findJobsPage(int page, int size) {
+    int normalizedPage = Math.max(page, 0);
+    int normalizedSize = Math.max(1, Math.min(size, 100));
+    Page<ProvisioningJob> jobsPage = provisioningJobRepository.findAll(
+        PageRequest.of(normalizedPage, normalizedSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+    List<ProvisioningJobDto> content = jobsPage.getContent().stream()
         .map(this::toDto)
         .toList();
+    return new ProvisioningJobPageDto(
+        content,
+        jobsPage.getNumber(),
+        jobsPage.getSize(),
+        jobsPage.getTotalElements(),
+        jobsPage.getTotalPages(),
+        jobsPage.isFirst(),
+        jobsPage.isLast());
   }
 
   @Transactional

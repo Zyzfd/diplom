@@ -13,8 +13,8 @@ export const deleteProvisioningCredential = (id, deleteJobs = false) =>
     })
     .then((r) => r.data);
 
-export const fetchProvisioningJobs = () =>
-  api.get('/provisioning/jobs/').then((r) => r.data);
+export const fetchProvisioningJobs = ({ page = 0, size = 5 } = {}) =>
+  api.get('/provisioning/jobs/', { params: { page, size } }).then((r) => r.data);
 
 export const fetchProvisioningJobById = (id) =>
   api.get(`/provisioning/jobs/${id}`).then((r) => r.data);
