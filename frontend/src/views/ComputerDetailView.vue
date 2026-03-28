@@ -316,6 +316,7 @@ import {
   fetchPrograms,
   fetchRemoteDesktopAutoSetupJob,
   fetchRemoteDesktopSettings,
+  fetchWakeOnLanAutoSetupJob,
   triggerClientUpdate,
   updatePcMetadata,
   updateRemoteDesktopSettings,
@@ -936,10 +937,12 @@ const autoConfigureWakeOnLan = async () => {
   error.value = '';
   wolSetupLoading.value = true;
   try {
-    const result = await autoConfigureWakeOnLanRequest(pcId(), {
+    const job = await autoConfigureWakeOnLanRequest(pcId(), {
       broadcastIp: pc.value?.broadcastIp || null,
       wolPort: pc.value?.wolPort || null
     });
+    commandResult.value = 'Автонастройка Wake-on-LAN запущена. Ожидаю завершения...';
+    const result = await waitForWakeOnLanAutoSetup(job.jobId);
     await loadPc();
     commandResult.value = result.commandResult
       ? `${result.message}\n\n${result.commandResult}`
@@ -949,6 +952,33 @@ const autoConfigureWakeOnLan = async () => {
   } finally {
     wolSetupLoading.value = false;
   }
+};
+
+const waitForWakeOnLanAutoSetup = async (jobId) => {
+  if (!jobId) {
+    throw new Error('Сервер не вернул идентификатор задачи автонастройки Wake-on-LAN');
+  }
+
+  let lastJob = null;
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    const job = await fetchWakeOnLanAutoSetupJob(pcId(), jobId);
+    lastJob = job;
+
+    if (job.status === 'SUCCEEDED') {
+      return job;
+    }
+
+    if (job.status === 'FAILED') {
+      throw new Error(job.message || 'Автонастройка Wake-on-LAN завершилась с ошибкой');
+    }
+
+    await sleep(2000);
+  }
+
+  throw new Error(
+    lastJob?.message
+      || 'Автонастройка Wake-on-LAN все еще выполняется. Проверьте результат чуть позже.'
+  );
 };
 
 const updateClient = async () => {
