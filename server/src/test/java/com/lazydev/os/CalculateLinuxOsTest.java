@@ -16,8 +16,8 @@ class CalculateLinuxOsTest {
     assertThat(command)
         .contains("command -v python3")
         .contains("python3 -c \"import calculate.core.core_main\"")
-        .contains("python3 /usr/bin/cl-update -o OFF -y")
-        .contains("cl-update -o OFF -y");
+        .contains("python3 /usr/bin/cl-update -o OFF -f")
+        .contains("cl-update -o OFF -f");
   }
 
   @Test

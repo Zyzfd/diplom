@@ -53,9 +53,9 @@ public class CalculateLinux implements OS {
   private String buildUpdateCommand() {
     return """
         if command -v python3 >/dev/null 2>&1 && python3 -c "import calculate.core.core_main" >/dev/null 2>&1; then
-          python3 /usr/bin/cl-update -o OFF -y
+          python3 /usr/bin/cl-update -o OFF -f
         else
-          cl-update -o OFF -y
+          cl-update -o OFF -f
         fi
         """;
   }
