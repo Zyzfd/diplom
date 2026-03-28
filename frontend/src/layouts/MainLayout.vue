@@ -146,6 +146,10 @@ const items = [
 
 const collapsed = ref(false);
 const mobileMenuOpen = ref(false);
+const viewportHeight = ref(
+  typeof window !== 'undefined' ? window.innerHeight : 0
+);
+const viewportTop = ref(0);
 const auth = useAuthStore();
 const route = useRoute();
 const initials = computed(() =>
@@ -155,7 +159,9 @@ const initials = computed(() =>
 const title = computed(() => props.title);
 const subtitle = computed(() => props.subtitle || 'Управление парком ПК');
 const shellStyle = computed(() => ({
-  '--sidebar-width': collapsed.value ? '88px' : '280px'
+  '--sidebar-width': collapsed.value ? '88px' : '280px',
+  '--viewport-height': viewportHeight.value ? `${viewportHeight.value}px` : '100vh',
+  '--viewport-top': `${viewportTop.value}px`
 }));
 
 const MOBILE_BREAKPOINT = 960;
@@ -177,6 +183,13 @@ const syncViewportState = () => {
   }
 };
 
+const updateViewportMetrics = () => {
+  if (typeof window === 'undefined') return;
+  const visualViewport = window.visualViewport;
+  viewportHeight.value = Math.round(visualViewport?.height || window.innerHeight || 0);
+  viewportTop.value = Math.max(0, Math.round(visualViewport?.offsetTop || 0));
+};
+
 watch(
   () => route.fullPath,
   () => {
@@ -191,12 +204,19 @@ watch(mobileMenuOpen, (isOpen) => {
 
 onMounted(() => {
   if (typeof window === 'undefined') return;
+  updateViewportMetrics();
   window.addEventListener('resize', syncViewportState);
+  window.addEventListener('resize', updateViewportMetrics);
+  window.visualViewport?.addEventListener('resize', updateViewportMetrics);
+  window.visualViewport?.addEventListener('scroll', updateViewportMetrics);
 });
 
 onUnmounted(() => {
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', syncViewportState);
+    window.removeEventListener('resize', updateViewportMetrics);
+    window.visualViewport?.removeEventListener('resize', updateViewportMetrics);
+    window.visualViewport?.removeEventListener('scroll', updateViewportMetrics);
   }
   if (typeof document !== 'undefined') {
     document.body.style.overflow = '';
@@ -211,6 +231,7 @@ onUnmounted(() => {
   margin: 0;
   display: block;
   min-height: 100vh;
+  min-height: var(--viewport-height, 100vh);
 }
 .side-backdrop {
   display: none;
@@ -223,8 +244,9 @@ onUnmounted(() => {
   backdrop-filter: blur(12px);
   position: fixed;
   left: 0;
-  top: 0;
-  bottom: 0;
+  top: var(--viewport-top, 0px);
+  bottom: auto;
+  height: var(--viewport-height, 100vh);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -309,6 +331,7 @@ nav {
   width: auto;
   min-width: 0;
   min-height: 100vh;
+  min-height: var(--viewport-height, 100vh);
   transition: margin-left 180ms ease;
 }
 .top {
