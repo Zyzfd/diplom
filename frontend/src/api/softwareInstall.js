@@ -24,8 +24,8 @@ export const createWingetPackage = (payload) =>
 export const createLinuxRepositoryPackage = (payload) =>
   api.post('/software-packages/linux/repository', payload).then((r) => r.data);
 
-export const fetchSoftwareInstallJobs = () =>
-  api.get('/software-install/jobs').then((r) => r.data);
+export const fetchSoftwareInstallJobs = ({ page = 0, size = 10 } = {}) =>
+  api.get('/software-install/jobs', { params: { page, size } }).then((r) => r.data);
 
 export const fetchSoftwareInstallJob = (jobId) =>
   api.get(`/software-install/jobs/${jobId}`).then((r) => r.data);

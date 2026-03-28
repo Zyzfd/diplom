@@ -73,40 +73,6 @@ public class PCService {
   @Transactional
   public PC createPC(PC pc) {
     pc.setRegistrationDate(new Date());
-
-    // String url =
-    // "https://mail.remote-administration.zyzf.space/send-message";
-    // RestTemplate restTemplate = new RestTemplate();
-    //
-    // HttpHeaders headers = new HttpHeaders();
-    // headers.setContentType(MediaType.APPLICATION_JSON);
-    // String requestBody = "{\"name\": \"" + pc.getName() + "\", \"emails\":
-    // [";
-    //
-    // List<User> users = userService.getUsersByNotify(true);
-    // for (int i = 0; i < users.size(); i++) {
-    // requestBody += "\"" + users.get(i).getEmail() + "\"";
-    // if (i < users.size() - 1) {
-    // requestBody += ",";
-    // }
-    // }
-    // requestBody += "]}";
-    //
-    // log.debug(requestBody);
-    // HttpEntity<String> requestEntity = new HttpEntity<>(requestBody,
-    // headers);
-    // ResponseEntity<String> response = restTemplate.exchange(url,
-    // HttpMethod.POST,
-    // requestEntity, String.class);
-    //
-    // if (response.getStatusCode() == HttpStatus.OK) {
-    // System.out.println("Request Successful");
-    // log.debug("Sended email for new registered PC");
-    // } else {
-    // System.out.println("Request Failed");
-    // log.debug("Email didn't sended properly for new registered PC");
-    // }
-
     validatorUtil.validate(pc);
     PC saved = pcRepository.save(pc);
     log.info("PC created: id={}, name={}, ip={}, mac={}, os={}, group={}",

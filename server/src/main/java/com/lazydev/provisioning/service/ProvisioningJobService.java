@@ -6,6 +6,7 @@ import com.lazydev.provisioning.model.ProvisioningCredential;
 import com.lazydev.provisioning.model.ProvisioningJob;
 import com.lazydev.provisioning.model.ProvisioningJobCreateDto;
 import com.lazydev.provisioning.model.ProvisioningJobDto;
+import com.lazydev.provisioning.model.ProvisioningJobPageDto;
 import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.model.ProvisioningTargetOs;
 import com.lazydev.provisioning.repository.ProvisioningJobNotFoundException;
@@ -34,6 +35,9 @@ import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.env.Environment;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -135,10 +139,22 @@ public class ProvisioningJobService {
   }
 
   @Transactional(readOnly = true)
-  public List<ProvisioningJobDto> findLastJobs() {
-    return provisioningJobRepository.findTop50ByOrderByCreatedAtDesc().stream()
+  public ProvisioningJobPageDto findJobsPage(int page, int size) {
+    int normalizedPage = Math.max(page, 0);
+    int normalizedSize = Math.max(1, Math.min(size, 100));
+    Page<ProvisioningJob> jobsPage = provisioningJobRepository.findAll(
+        PageRequest.of(normalizedPage, normalizedSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+    List<ProvisioningJobDto> content = jobsPage.getContent().stream()
         .map(this::toDto)
         .toList();
+    return new ProvisioningJobPageDto(
+        content,
+        jobsPage.getNumber(),
+        jobsPage.getSize(),
+        jobsPage.getTotalElements(),
+        jobsPage.getTotalPages(),
+        jobsPage.isFirst(),
+        jobsPage.isLast());
   }
 
   @Transactional
@@ -409,6 +425,9 @@ public class ProvisioningJobService {
         + "; elif command -v rc-update >/dev/null 2>&1 && [ -x /sbin/openrc-run ]; then "
         + "echo \"" + encodedOpenRcScript + "\" | base64 -d > \"/etc/init.d/" + serviceName + "\""
         + " && chmod +x \"/etc/init.d/" + serviceName + "\""
+        + " && ([ -x /etc/init.d/net-online ]"
+        + " && (rc-update add net-online default >/dev/null 2>&1 || true)"
+        + " || true)"
         + " && (rc-update add \"" + serviceName + "\" default >/dev/null 2>&1 || true)"
         + " && (rc-service \"" + serviceName + "\" restart >/dev/null 2>&1"
         + " || rc-service \"" + serviceName + "\" start)"
@@ -443,6 +462,8 @@ public class ProvisioningJobService {
         + "pidfile=\"/run/" + escapeForDoubleQuotedShell(job.getServiceName()) + ".pid\"\n\n"
         + "depend() {\n"
         + "    need net\n"
+        + "    use net-online\n"
+        + "    after net-online\n"
         + "}\n";
   }
 

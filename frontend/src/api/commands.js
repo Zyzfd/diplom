@@ -5,15 +5,15 @@ export const runCommand = (command, pcId) =>
     .get('/command/', { params: { command, pcId } })
     .then((r) => r.data);
 
-export const runCustomCommand = (command, pcId, userId) =>
+export const runCustomCommand = (command, pcId) =>
   api
-    .get('/command/custom', { params: { command, pcId, userId } })
+    .get('/command/custom', { params: { command, pcId } })
     .then((r) => r.data);
 
 export const runBatchCommand = (command, pcIds) =>
   api.post('/command/batch', { command, pcIds }).then((r) => r.data);
 
-export const runBatchCustomCommand = (command, pcIds, userId) =>
+export const runBatchCustomCommand = (command, pcIds) =>
   api
-    .post('/command/batch/custom', { command, pcIds, userId })
+    .post('/command/batch/custom', { command, pcIds })
     .then((r) => r.data);

@@ -5,9 +5,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazydev.provisioning.model.ProvisioningJob;
+import com.lazydev.provisioning.model.ProvisioningJobPageDto;
+import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.model.ProvisioningTargetOs;
+import com.lazydev.provisioning.repository.ProvisioningJobRepository;
 import com.lazydev.provisioning.service.ProvisioningJobService;
+import java.lang.reflect.Proxy;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class ProvisioningJobServiceTest {
@@ -28,12 +39,16 @@ class ProvisioningJobServiceTest {
 
     assertThat(command).contains("systemctl daemon-reload");
     assertThat(command).contains("/etc/systemd/system/remote-administration.service");
+    assertThat(command).contains("rc-update add net-online default");
     assertThat(command).contains("rc-update add \"remote-administration\" default");
     assertThat(command).contains("rc-service \"remote-administration\" start");
     assertThat(command).contains("/etc/init.d/remote-administration");
     assertThat(openRcScript).contains("#!/sbin/openrc-run");
     assertThat(openRcScript).contains("command=\"/opt/clientmachine/clientmachine\"");
     assertThat(openRcScript).contains("pidfile=\"/run/remote-administration.pid\"");
+    assertThat(openRcScript).contains("need net");
+    assertThat(openRcScript).contains("use net-online");
+    assertThat(openRcScript).contains("after net-online");
   }
 
   @Test
@@ -105,5 +120,92 @@ class ProvisioningJobServiceTest {
 
     assertThat(resolved).isEqualTo(
         "https://gitlab.example/api/v4/projects/94/packages/generic/diplom-binaries/abc/clientmachine-linux");
+  }
+
+  @Test
+  void findJobsPageReturnsRequestedPage() {
+    ProvisioningJob firstJob = new ProvisioningJob();
+    ReflectionTestUtils.setField(firstJob, "id", 101L);
+    firstJob.setStatus(ProvisioningJobStatus.RUNNING);
+    firstJob.setStatusMessage("Running");
+    firstJob.setExecutionLog("step 1");
+    firstJob.setTargetHost("192.168.0.10");
+    firstJob.setTargetPort(22);
+    firstJob.setTargetOs(ProvisioningTargetOs.LINUX);
+    firstJob.setServerUrl("https://server.example");
+    firstJob.setPcGroup("class1");
+    firstJob.setAdapter("auto");
+    firstJob.setMachinePort(9876);
+    firstJob.setServiceName("ClientMachine");
+    firstJob.setClientInstallPath("/opt/clientmachine/clientmachine");
+    firstJob.setConfigPath("/etc/remote-administration/conf.json");
+    firstJob.setUseSudo(true);
+    firstJob.setCreatedAt(new Date());
+    firstJob.setCredential(stubCredential(10L));
+
+    ProvisioningJob secondJob = new ProvisioningJob();
+    ReflectionTestUtils.setField(secondJob, "id", 102L);
+    secondJob.setStatus(ProvisioningJobStatus.SUCCEEDED);
+    secondJob.setStatusMessage("Done");
+    secondJob.setExecutionLog("step 2");
+    secondJob.setTargetHost("192.168.0.11");
+    secondJob.setTargetPort(22);
+    secondJob.setTargetOs(ProvisioningTargetOs.LINUX);
+    secondJob.setServerUrl("https://server.example");
+    secondJob.setPcGroup("class2");
+    secondJob.setAdapter("auto");
+    secondJob.setMachinePort(9876);
+    secondJob.setServiceName("ClientMachine");
+    secondJob.setClientInstallPath("/opt/clientmachine/clientmachine");
+    secondJob.setConfigPath("/etc/remote-administration/conf.json");
+    secondJob.setUseSudo(false);
+    secondJob.setCreatedAt(new Date());
+    secondJob.setCredential(stubCredential(11L));
+
+    AtomicReference<Pageable> requestedPageable = new AtomicReference<>();
+    ProvisioningJobRepository repository = stubPagedJobRepository(
+        List.of(firstJob, secondJob), requestedPageable);
+    ProvisioningJobService service = new ProvisioningJobService(
+        repository, null, null, null, null, null, new ObjectMapper(), null);
+
+    ProvisioningJobPageDto result = service.findJobsPage(2, 15);
+
+    assertThat(requestedPageable.get()).isNotNull();
+    assertThat(requestedPageable.get().getPageNumber()).isEqualTo(2);
+    assertThat(requestedPageable.get().getPageSize()).isEqualTo(15);
+    assertThat(result.getPage()).isEqualTo(2);
+    assertThat(result.getSize()).isEqualTo(15);
+    assertThat(result.getTotalElements()).isEqualTo(32);
+    assertThat(result.getTotalPages()).isEqualTo(3);
+    assertThat(result.getContent()).hasSize(2);
+    assertThat(result.getContent().getFirst().getCredentialId()).isEqualTo(10L);
+    assertThat(result.getContent().get(1).getCredentialId()).isEqualTo(11L);
+  }
+
+  private ProvisioningJobRepository stubPagedJobRepository(List<ProvisioningJob> jobs,
+      AtomicReference<Pageable> requestedPageable) {
+    return (ProvisioningJobRepository) Proxy.newProxyInstance(
+        ProvisioningJobRepository.class.getClassLoader(),
+        new Class[] {ProvisioningJobRepository.class},
+        (proxy, method, args) -> switch (method.getName()) {
+          case "findAll" -> {
+            Pageable pageable = (Pageable) args[0];
+            requestedPageable.set(pageable);
+            yield new PageImpl<>(jobs, pageable, 42);
+          }
+          case "findById" -> Optional.empty();
+          case "toString" -> "ProvisioningJobRepositoryStub";
+          case "hashCode" -> System.identityHashCode(proxy);
+          case "equals" -> proxy == args[0];
+          default -> throw new UnsupportedOperationException(
+              "Unexpected repository method: " + method.getName());
+        });
+  }
+
+  private com.lazydev.provisioning.model.ProvisioningCredential stubCredential(Long id) {
+    com.lazydev.provisioning.model.ProvisioningCredential credential =
+        new com.lazydev.provisioning.model.ProvisioningCredential();
+    ReflectionTestUtils.setField(credential, "id", id);
+    return credential;
   }
 }

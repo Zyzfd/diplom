@@ -1,5 +1,7 @@
 package com.lazydev.command.controller;
 
+import com.lazydev.auth.filter.AdminApiAuthFilter;
+import com.lazydev.auth.model.AuthenticatedUser;
 import com.lazydev.command.model.PCCommandBatchDto;
 import com.lazydev.command.model.PCCustomCommandBatchDto;
 import com.lazydev.command.service.CommandService;
@@ -10,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -39,19 +42,23 @@ public class CommandController {
 
   @GetMapping(value = "/custom", produces = "application/json")
   public String getCustomCommand(@RequestParam String command,
-      @RequestParam Long pcId, @RequestParam Long userId) {
+      @RequestParam Long pcId,
+      @RequestAttribute(AdminApiAuthFilter.AUTHENTICATED_USER_ATTRIBUTE)
+      AuthenticatedUser authenticatedUser) {
     log.debug("Operate custom command {} to PC: {}", command, pcId);
-    return commandService.operateCustomCommand(command, pcId, userId);
+    return commandService.operateCustomCommand(command, pcId, authenticatedUser.id());
   }
 
   @PostMapping(value = "/batch/custom", produces = "application/json")
   public void getCustomCommandForManyPcs(
-      @RequestBody @Valid PCCustomCommandBatchDto pcCustomCommandBatchDto) {
+      @RequestBody @Valid PCCustomCommandBatchDto pcCustomCommandBatchDto,
+      @RequestAttribute(AdminApiAuthFilter.AUTHENTICATED_USER_ATTRIBUTE)
+      AuthenticatedUser authenticatedUser) {
     for (Long pcId : pcCustomCommandBatchDto.getPcIds()) {
       log.debug("Operate custom command {} to PC: {}",
           pcCustomCommandBatchDto.getCommand(), pcId);
       commandService.operateCustomCommand(pcCustomCommandBatchDto.getCommand(),
-          pcId, pcCustomCommandBatchDto.getUserId());
+          pcId, authenticatedUser.id());
     }
   }
 }

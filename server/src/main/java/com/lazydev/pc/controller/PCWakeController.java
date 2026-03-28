@@ -1,21 +1,24 @@
 package com.lazydev.pc.controller;
 
 import com.lazydev.pc.model.PC;
+import com.lazydev.pc.model.PCWolAutoSetupJobDto;
 import com.lazydev.pc.model.PCUpdateDto;
-import com.lazydev.pc.model.PCWolAutoSetupResultDto;
 import com.lazydev.pc.model.PCWolDto;
 import com.lazydev.pc.service.PCService;
-import com.lazydev.pc.service.WakeOnLanAutoSetupService;
+import com.lazydev.pc.service.WakeOnLanAutoSetupJobService;
 import com.lazydev.pc.service.WakeOnLanService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RequestMapping("/pc")
@@ -25,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PCWakeController {
   private final PCService pcService;
   private final WakeOnLanService wakeOnLanService;
-  private final WakeOnLanAutoSetupService wakeOnLanAutoSetupService;
+  private final WakeOnLanAutoSetupJobService wakeOnLanAutoSetupJobService;
 
   @PostMapping("/{pcId}/wake")
   public void wake(@PathVariable Long pcId) {
@@ -42,10 +45,18 @@ public class PCWakeController {
   }
 
   @PostMapping("/{pcId}/wol/auto-setup")
-  public PCWolAutoSetupResultDto autoSetupWol(@PathVariable Long pcId,
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public PCWolAutoSetupJobDto autoSetupWol(@PathVariable Long pcId,
       @RequestBody @Valid PCWolDto dto) {
     log.debug("Automatic WOL setup requested for PC: {}", pcId);
-    return wakeOnLanAutoSetupService.autoConfigure(pcId, dto);
+    return wakeOnLanAutoSetupJobService.start(pcId, dto);
+  }
+
+  @GetMapping("/{pcId}/wol/auto-setup/{jobId}")
+  public PCWolAutoSetupJobDto getAutoSetupWol(@PathVariable Long pcId,
+      @PathVariable String jobId) {
+    log.debug("Get Wake-on-LAN auto setup job for PC: {}, jobId={}", pcId, jobId);
+    return wakeOnLanAutoSetupJobService.get(pcId, jobId);
   }
 
   @PutMapping("/{pcId}")

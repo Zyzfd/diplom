@@ -68,7 +68,8 @@
     </div>
 
     <div class="card">
-      <table class="table report-table">
+      <div class="report-table-wrap">
+        <table class="table report-table">
         <colgroup>
           <col class="col-name" />
           <col class="col-total" />
@@ -120,7 +121,8 @@
             <td colspan="6" class="empty">В выбранной группе нет компьютеров</td>
           </tr>
         </tbody>
-      </table>
+        </table>
+      </div>
     </div>
   </template>
 
@@ -276,6 +278,10 @@ onMounted(loadGroups);
 .report-table {
   table-layout: fixed;
 }
+.report-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
 
 .report-table th,
 .report-table td {
@@ -357,6 +363,25 @@ onMounted(loadGroups);
   .report-table {
     display: block;
     overflow-x: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .stats {
+    grid-template-columns: 1fr;
+  }
+  .group-select,
+  .datetime-field {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  .actions {
+    width: 100%;
+    display: grid;
+    gap: 10px;
+  }
+  .actions .btn {
+    width: 100%;
   }
 }
 </style>

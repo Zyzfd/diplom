@@ -199,8 +199,6 @@ class RestApi(AbstractBackConnection):
         return web.json_response(result)
 
     async def register(self):
-
-        # Сбор данных о пк
         try:
             data = self.machine_data.getData()
             logging.info(
@@ -213,23 +211,17 @@ class RestApi(AbstractBackConnection):
             )
             ssl_context = _create_ssl_context()
             logging.info("Using certifi CA bundle for registration: cafile=%s", certifi.where())
-            # Создание сессии
             async with ClientSession(connector=TCPConnector(ssl=ssl_context)) as session:
-                # headers={'User-Agent': 'MyApp/1.0', 'Accept': 'application/json'}
-                # передаем url или ip и данные о машине
-                # + добавляем порт, но это потом
                 async with await session.post(
                     self.address_connection + "/registration/",
                     data=json.dumps(data),
                     headers={"content-type": "application/json"},
                 ) as response:
-                    # тут был await
                     content = (
                         f"response: {await response.text()} status: {response.status}"
                     )
-                    # логируем
-                    logging.info(f"register: {content}")
-        except Exception as e:
+                    logging.info("register: %s", content)
+        except Exception:
             logging.exception("Error registration on server")
 
     async def start(self):

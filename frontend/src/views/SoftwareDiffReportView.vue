@@ -82,7 +82,8 @@
     </div>
 
     <div class="card">
-      <table class="table report-table">
+      <div class="report-table-wrap">
+        <table class="table report-table">
         <colgroup>
           <col class="col-name" />
           <col class="col-source" />
@@ -147,7 +148,8 @@
             <td colspan="5" class="empty">Нет данных по текущему фильтру</td>
           </tr>
         </tbody>
-      </table>
+        </table>
+      </div>
     </div>
   </template>
 
@@ -326,6 +328,10 @@ onMounted(loadGroups);
   border-radius: 999px;
   padding: 8px 12px;
   cursor: pointer;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.3;
+  max-width: 100%;
 }
 .chip-btn.active {
   border-color: rgba(92, 240, 199, 0.6);
@@ -337,6 +343,10 @@ onMounted(loadGroups);
 .report-table {
   table-layout: fixed;
   width: 100%;
+}
+.report-table-wrap {
+  width: 100%;
+  overflow-x: auto;
 }
 .report-table th,
 .report-table td {
@@ -443,6 +453,31 @@ onMounted(loadGroups);
   }
   .actions .btn {
     flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 1200px) {
+  .report-table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .stats {
+    grid-template-columns: 1fr;
+  }
+  .group-select {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  .actions {
+    width: 100%;
+  }
+
+  .actions .btn {
+    width: 100%;
   }
 }
 </style>

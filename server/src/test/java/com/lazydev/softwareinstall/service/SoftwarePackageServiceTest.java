@@ -12,6 +12,7 @@ import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -64,6 +65,29 @@ class SoftwarePackageServiceTest {
         .hasMessageContaining("At least one Linux package list");
   }
 
+  @Test
+  void findAllReturnsLightweightArchiveSummaryWithoutScanningContents() throws Exception {
+    SoftwarePackageRepository repository = stubRepository();
+    SoftwarePackageService service = new SoftwarePackageService(repository, new ObjectMapper());
+    ReflectionTestUtils.setField(service, "storagePath", tempDir.toString());
+    service.initStorage();
+
+    MockMultipartFile archive = new MockMultipartFile(
+        "archive",
+        "1c-client.zip",
+        "application/zip",
+        buildArchive());
+
+    service.createWindowsArchive("1C Client", archive);
+
+    List<SoftwarePackageDto> packages = service.findAll();
+
+    assertThat(packages).hasSize(1);
+    assertThat(packages.getFirst().getAvailableMsiPaths()).isEmpty();
+    assertThat(packages.getFirst().getAvailableMstPaths()).isEmpty();
+    assertThat(packages.getFirst().getArchiveOriginalFileName()).isEqualTo("1c-client.zip");
+  }
+
   private byte[] buildArchive() throws Exception {
     ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
     try (ZipOutputStream zip = new ZipOutputStream(outputStream, StandardCharsets.UTF_8)) {
@@ -84,6 +108,7 @@ class SoftwarePackageServiceTest {
 
   private SoftwarePackageRepository stubRepository() {
     AtomicLong ids = new AtomicLong(1L);
+    List<SoftwarePackage> stored = new ArrayList<>();
     return (SoftwarePackageRepository) Proxy.newProxyInstance(
         SoftwarePackageRepository.class.getClassLoader(),
         new Class[] {SoftwarePackageRepository.class},
@@ -94,10 +119,14 @@ class SoftwarePackageServiceTest {
             if (softwarePackage.getId() == null) {
               softwarePackage.setId(ids.getAndIncrement());
             }
+            stored.removeIf(item -> item.getId().equals(softwarePackage.getId()));
+            stored.add(softwarePackage);
             yield softwarePackage;
           }
-          case "findById" -> Optional.empty();
-          case "findAllByOrderByCreatedAtDesc" -> List.of();
+          case "findById" -> stored.stream()
+              .filter(item -> item.getId().equals(args[0]))
+              .findFirst();
+          case "findAllByOrderByCreatedAtDesc" -> List.copyOf(stored);
           case "toString" -> "SoftwarePackageRepositoryStub";
           case "hashCode" -> System.identityHashCode(proxy);
           case "equals" -> proxy == args[0];

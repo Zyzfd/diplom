@@ -13,6 +13,10 @@ import com.lazydev.pc.repository.PCGroupRepository;
 import com.lazydev.pc.repository.PCRegistrationRepository;
 import com.lazydev.pc.repository.PCRepository;
 import com.lazydev.program.repository.ProgramRepository;
+import com.lazydev.auth.service.AuthTokenService;
+import com.lazydev.user.model.User;
+import com.lazydev.user.repository.UserRepository;
+import com.lazydev.user.service.UserService;
 import java.util.List;
 import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
@@ -52,6 +56,15 @@ class PCRegistrationControllerTest {
   @Autowired
   private PCGroupRepository pcGroupRepository;
 
+  @Autowired
+  private UserRepository userRepository;
+
+  @Autowired
+  private UserService userService;
+
+  @Autowired
+  private AuthTokenService authTokenService;
+
   @MockBean
   private CommandService commandService;
 
@@ -67,6 +80,14 @@ class PCRegistrationControllerTest {
     registry.add("spring.datasource.username", postgres::getUsername);
     registry.add("spring.datasource.password", postgres::getPassword);
     registry.add("spring.jpa.generate-ddl", () -> true);
+    registry.add("auth.token.secret", () -> "test-auth-token-secret");
+  }
+
+  private String authorizationHeader() {
+    User user = userRepository.findOneByLoginIgnoreCase("admin")
+        .orElseGet(() -> userService.createUser("admin", "password",
+            "admin@example.com", "password"));
+    return "Bearer " + authTokenService.issueToken(user);
   }
 
   String pcJson = "{\"name\": \"name\", \"ip\": \"192.168.0.1\", \"mac\": \"00:00:00:00:00:00\", \"os\":"
@@ -145,7 +166,8 @@ class PCRegistrationControllerTest {
     PC pc = pcRepository.findOneByMacIgnoreCase("00:00:00:00:00:00")
         .orElseThrow(() -> new MacNotFoundException("00:00:00:00:00:00"));
 
-    mvc.perform(delete("http://localhost:8080/pc/" + pc.getId()))
+    mvc.perform(delete("http://localhost:8080/pc/" + pc.getId())
+        .header("Authorization", authorizationHeader()))
         .andExpect(status().is2xxSuccessful());
 
     assertThat(pcRepository.findAll()).isEmpty();
@@ -161,7 +183,8 @@ class PCRegistrationControllerTest {
 
     Long groupId = pcGroupRepository.findAll().getFirst().getId();
 
-    mvc.perform(delete("http://localhost:8080/pc/groups/" + groupId))
+    mvc.perform(delete("http://localhost:8080/pc/groups/" + groupId)
+        .header("Authorization", authorizationHeader()))
         .andExpect(status().is2xxSuccessful());
 
     assertThat(pcRepository.findAll()).isEmpty();
