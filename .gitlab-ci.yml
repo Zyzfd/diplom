@@ -406,7 +406,10 @@ buildImageClientMachine:
       when: never
     - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
       allow_failure: false
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+      when: never
     - when: always
+      allow_failure: false
 
 buildImageServer:
   stage: buildImages
@@ -441,6 +444,7 @@ buildImageServer:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
     - when: always
+      allow_failure: false
 
 buildImageWolRelay:
   stage: buildImages
@@ -475,6 +479,7 @@ buildImageWolRelay:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
       when: never
     - when: always
+      allow_failure: false
 
 buildImageFrontend:
   stage: buildImages
