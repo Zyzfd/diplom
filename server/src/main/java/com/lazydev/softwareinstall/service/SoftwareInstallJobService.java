@@ -10,6 +10,7 @@ import com.lazydev.pc.service.PCService;
 import com.lazydev.softwareinstall.model.SoftwareInstallJob;
 import com.lazydev.softwareinstall.model.SoftwareInstallJobCreateDto;
 import com.lazydev.softwareinstall.model.SoftwareInstallJobDto;
+import com.lazydev.softwareinstall.model.SoftwareInstallJobPageDto;
 import com.lazydev.softwareinstall.model.SoftwareInstallStatus;
 import com.lazydev.softwareinstall.model.SoftwareInstallTargetJob;
 import com.lazydev.softwareinstall.model.SoftwareInstallTargetJobDto;
@@ -37,6 +38,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -117,12 +121,24 @@ public class SoftwareInstallJobService {
   }
 
   @Transactional(readOnly = true)
-  public List<SoftwareInstallJobDto> findLastJobs() {
-    List<SoftwareInstallJob> jobs = softwareInstallJobRepository.findTop50ByOrderByCreatedAtDesc();
+  public SoftwareInstallJobPageDto findJobsPage(int page, int size) {
+    int normalizedPage = Math.max(page, 0);
+    int normalizedSize = Math.max(1, Math.min(size, 100));
+    Page<SoftwareInstallJob> jobsPage = softwareInstallJobRepository.findAll(
+        PageRequest.of(normalizedPage, normalizedSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+    List<SoftwareInstallJob> jobs = jobsPage.getContent();
     Map<Long, Map<SoftwareInstallStatus, Long>> statusCounts = loadStatusCounts(jobs);
-    return jobs.stream()
+    List<SoftwareInstallJobDto> content = jobs.stream()
         .map(job -> toDto(job, false, statusCounts.getOrDefault(job.getId(), Collections.emptyMap())))
         .toList();
+    return new SoftwareInstallJobPageDto(
+        content,
+        jobsPage.getNumber(),
+        jobsPage.getSize(),
+        jobsPage.getTotalElements(),
+        jobsPage.getTotalPages(),
+        jobsPage.isFirst(),
+        jobsPage.isLast());
   }
 
   @Transactional(readOnly = true)

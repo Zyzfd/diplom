@@ -1,11 +1,13 @@
 import logging
 import re
-import subprocess
 
 from AbstractPc import AbstractPc
 
 
 class CalculatePc(AbstractPc):
+
+    def __read_os_name(self):
+        return self._read_lsb_release_description()
 
     def run_command(self, cmd, context="/etc/", going=False):
         if going:
@@ -16,16 +18,7 @@ class CalculatePc(AbstractPc):
             going,
             cmd,
         )
-        result = subprocess.run(
-            cmd,
-            shell=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=context,
-            text=True,
-            encoding=self._codec,
-        )
-        return result.stderr + result.stdout
+        return self._run_text_shell_command(cmd, context)
 
     def __init__(self, conf):
         super().__init__()
@@ -38,9 +31,7 @@ class CalculatePc(AbstractPc):
         self.__Name_Pc = conf.ParseName()
         self.__client_port = conf.ParsePort()
         adapter = conf.ParseAdapter()
-        cidr = self.run_command(
-            "ip -o -4 addr show %s | awk '{print $4}' | head -n1" % adapter
-        ).rstrip()
+        cidr = self._read_adapter_cidr(adapter)
 
         self.__ip = cidr.split("/")[0] if cidr else ""
         self.__broadcast_ip = self.calculate_broadcast_from_cidr(cidr)
@@ -52,11 +43,9 @@ class CalculatePc(AbstractPc):
             logging.error("Invalid or missing Calculate network adapter: adapter=%s", adapter)
             raise SystemExit(1)
 
-        self.__mac_Address = self.run_command(
-            "ip a show %s | grep ether | awk '{print $2}'" % adapter
-        ).rstrip()
+        self.__mac_Address = self._read_mac_address(adapter)
 
-        self.__os = self.run_command("lsb_release -d | awk '{print $2,$4}'").rstrip()
+        self.__os = self.__read_os_name()
 
         self.__group = conf.ParseGroup()
         logging.info(

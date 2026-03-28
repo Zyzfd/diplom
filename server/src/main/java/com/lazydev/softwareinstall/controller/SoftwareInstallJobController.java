@@ -2,9 +2,9 @@ package com.lazydev.softwareinstall.controller;
 
 import com.lazydev.softwareinstall.model.SoftwareInstallJobCreateDto;
 import com.lazydev.softwareinstall.model.SoftwareInstallJobDto;
+import com.lazydev.softwareinstall.model.SoftwareInstallJobPageDto;
 import com.lazydev.softwareinstall.service.SoftwareInstallJobService;
 import jakarta.validation.Valid;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -41,8 +41,10 @@ public class SoftwareInstallJobController {
   }
 
   @GetMapping
-  public List<SoftwareInstallJobDto> findLastJobs() {
-    return softwareInstallJobService.findLastJobs();
+  public SoftwareInstallJobPageDto findJobs(
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "10") int size) {
+    return softwareInstallJobService.findJobsPage(page, size);
   }
 
   @GetMapping("/{jobId}")

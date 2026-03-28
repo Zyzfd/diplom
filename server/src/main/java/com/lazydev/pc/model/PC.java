@@ -196,6 +196,12 @@ public class PC {
   @Column(nullable = true)
   @Getter
   @Setter
+  private Long remoteDesktopVncCredentialId;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
   private Boolean remoteDesktopVncReadOnly;
 
   @JsonIgnore
@@ -242,6 +248,12 @@ public class PC {
   @Column(nullable = true)
   @Getter
   @Setter
+  private Long remoteDesktopRdpCredentialId;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
   private Boolean remoteDesktopSshEnabled;
 
   @JsonIgnore
@@ -270,6 +282,12 @@ public class PC {
   @Getter
   @Setter
   private String remoteDesktopSshEncryptedPassword;
+
+  @JsonIgnore
+  @Column(nullable = true)
+  @Getter
+  @Setter
+  private Long remoteDesktopSshCredentialId;
 
   @NotNull
   @Getter

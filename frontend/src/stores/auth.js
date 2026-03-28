@@ -1,31 +1,35 @@
 import { defineStore } from 'pinia';
 import { login as loginApi, register as registerApi } from '@/api/auth';
-
-const STORAGE_KEY = 'admin-console-user';
+import {
+  clearAuthSession,
+  isSessionValid,
+  loadAuthSession,
+  saveAuthSession
+} from '@/utils/authStorage';
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    user: JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')
+    session: loadAuthSession()
   }),
   getters: {
-    isAuthenticated: (state) => Boolean(state.user?.id)
+    isAuthenticated: (state) => isSessionValid(state.session),
+    user: (state) => (isSessionValid(state.session) ? state.session.user : null),
+    token: (state) => (isSessionValid(state.session) ? state.session.token : null)
   },
   actions: {
     async login(credentials) {
-      const user = await loginApi(credentials);
-      this.user = user;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
-      return user;
+      const session = await loginApi(credentials);
+      this.session = session;
+      saveAuthSession(session);
+      return session;
     },
     async register(payload) {
-      const user = await registerApi(payload);
-      this.user = user;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
-      return user;
+      await registerApi(payload);
+      return this.login({ login: payload.login, password: payload.password });
     },
     logout() {
-      this.user = null;
-      localStorage.removeItem(STORAGE_KEY);
+      this.session = null;
+      clearAuthSession();
     }
   }
 });

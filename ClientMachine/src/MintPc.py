@@ -1,26 +1,21 @@
 import logging
 import re
-import subprocess
 
 from AbstractPc import AbstractPc
 
 
 class MintPc(AbstractPc):
 
+    def __read_os_name(self):
+        output = " ".join(self._run_text_args(["inxi", "-S"]).split())
+        match = re.search(r"Distro:\s*(.+?)(?:\s+Desktop:.*)?$", output)
+        return match.group(1).strip() if match else output
+
     def run_command(self, cmd, context="/etc/", going=False):
         if going:
             cmd += f" ; {self._placeCommand}"
         logging.debug("Mint run_command: context=%s, going=%s, command=%s", context, going, cmd)
-        result = subprocess.run(
-            cmd,
-            shell=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=context,
-            text=True,
-            encoding=self._codec,
-        )
-        return result.stderr + result.stdout
+        return self._run_text_shell_command(cmd, context)
 
     def __init__(self, conf):
         super().__init__()
@@ -33,9 +28,7 @@ class MintPc(AbstractPc):
         self.__Name_Pc = conf.ParseName()
         self.__client_port = conf.ParsePort()
         adapter = conf.ParseAdapter()
-        cidr = self.run_command(
-            "ip -o -4 addr show %s | awk '{print $4}' | head -n1" % adapter
-        ).rstrip()
+        cidr = self._read_adapter_cidr(adapter)
 
         self.__ip = cidr.split("/")[0] if cidr else ""
         self.__broadcast_ip = self.calculate_broadcast_from_cidr(cidr)
@@ -47,16 +40,9 @@ class MintPc(AbstractPc):
             logging.error("Invalid or missing Mint network adapter: adapter=%s", adapter)
             raise SystemExit(1)
 
-        self.__mac_Address = self.run_command(
-            "ip a show %s | grep ether | awk '{print $2}'" % adapter
-        ).rstrip()
+        self.__mac_Address = self._read_mac_address(adapter)
 
-        self.__os = (
-            self.run_command("inxi -S | gawk '/Distro/ {print }'")
-            .replace("Distro: ", "")
-            .replace("Desktop: ", "")
-            .rstrip()
-        )
+        self.__os = self.__read_os_name()
 
         self.__group = conf.ParseGroup()
         logging.info(

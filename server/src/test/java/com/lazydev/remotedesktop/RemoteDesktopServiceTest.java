@@ -1,12 +1,17 @@
 package com.lazydev.remotedesktop;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCGroup;
 import com.lazydev.pc.repository.PCRepository;
 import com.lazydev.pc.service.PCClientRequestService;
 import com.lazydev.pc.service.PCService;
+import com.lazydev.provisioning.model.ProvisioningCredential;
+import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
+import com.lazydev.provisioning.repository.ProvisioningCredentialRepository;
+import com.lazydev.provisioning.service.ProvisioningCredentialService;
 import com.lazydev.provisioning.service.SecretCryptoService;
 import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupRequestDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupResultDto;
@@ -18,11 +23,22 @@ import com.lazydev.remotedesktop.service.RemoteDesktopService;
 import com.lazydev.util.validation.ValidatorUtil;
 import java.util.Date;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class RemoteDesktopServiceTest {
+  @Test
+  void springAutowiredConstructorIncludesProvisioningCredentialService() {
+    var constructors = Arrays.asList(RemoteDesktopService.class.getDeclaredConstructors());
+
+    assertThat(constructors)
+        .anyMatch(constructor -> constructor.isAnnotationPresent(Autowired.class)
+            && Arrays.asList(constructor.getParameterTypes()).contains(ProvisioningCredentialService.class));
+  }
+
   @Test
   void getSettingsDefaultsToVncForLinuxPc() {
     SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
@@ -246,7 +262,9 @@ class RemoteDesktopServiceTest {
         new ValidatorUtil(),
         cryptoService,
         new ObjectMapper(),
-        clientRequestServiceReturning("{\"result\":\"RDP enabled\"}", commandRef));
+        clientRequestServiceReturning(
+            "{\"result\":\"Starting automatic RDP setup\\nAutomatic RDP setup finished\"}",
+            commandRef));
 
     RemoteDesktopAutoSetupRequestDto request = new RemoteDesktopAutoSetupRequestDto();
     request.setUsername("Administrator");
@@ -285,7 +303,9 @@ class RemoteDesktopServiceTest {
         new ValidatorUtil(),
         cryptoService,
         new ObjectMapper(),
-        clientRequestServiceReturning("{\"result\":\"x11vnc configured\"}", commandRef));
+        clientRequestServiceReturning(
+            "{\"result\":\"Starting x11vnc setup\\nAutomatic x11vnc setup finished on port 5900\"}",
+            commandRef));
 
     RemoteDesktopAutoSetupRequestDto request = new RemoteDesktopAutoSetupRequestDto();
     request.setReadOnly(true);
@@ -299,6 +319,151 @@ class RemoteDesktopServiceTest {
     assertThat(result.getSettings().getReadOnly()).isTrue();
     assertThat(result.getMessage()).contains("новым паролем");
     assertThat(commandRef.get()).contains("x11vnc").contains("systemctl enable --now x11vnc.service");
+  }
+
+  @Test
+  void autoConfigureLinuxVncResetsStaleSshPortToDefaultVncPort() {
+    SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
+    cryptoService.init();
+
+    PC pc = new PC();
+    ReflectionTestUtils.setField(pc, "id", 17L);
+    pc.setName("CalculateHost");
+    pc.setIp("10.0.0.77");
+    pc.setMac("AA:BB:CC:DD:EE:33");
+    pc.setOs("Calculate Linux");
+    pc.setAlive(true);
+    pc.setRegistrationDate(new Date());
+    pc.setIsUpdate(false);
+    pc.setPcGroup(new PCGroup("lab"));
+    pc.setRemoteDesktopProtocol(RemoteDesktopProtocol.SSH);
+    pc.setRemoteDesktopPort(22);
+    pc.setRemoteDesktopUsername("student");
+    pc.setRemoteDesktopEncryptedPassword(cryptoService.encrypt("ssh-password"));
+    pc.setRemoteDesktopVncEnabled(true);
+    pc.setRemoteDesktopVncHost("10.0.0.77");
+    pc.setRemoteDesktopVncPort(22);
+    pc.setRemoteDesktopVncEncryptedPassword(cryptoService.encrypt("old-vnc-password"));
+
+    AtomicReference<String> commandRef = new AtomicReference<>();
+    RemoteDesktopService service = new RemoteDesktopService(
+        pcServiceReturning(pc),
+        savingPcRepository(),
+        new ValidatorUtil(),
+        cryptoService,
+        new ObjectMapper(),
+        clientRequestServiceReturning(
+            "{\"result\":\"Starting x11vnc setup\\nAutomatic x11vnc setup finished on port 5900\"}",
+            commandRef));
+
+    RemoteDesktopAutoSetupRequestDto request = new RemoteDesktopAutoSetupRequestDto();
+    request.setPort(22);
+
+    RemoteDesktopAutoSetupResultDto result = service.autoConfigure(17L, request);
+
+    assertThat(result.getProtocol()).isEqualTo(RemoteDesktopProtocol.VNC);
+    assertThat(result.getSettings().getPort()).isEqualTo(5900);
+    assertThat(result.getSettings().getVnc().getPort()).isEqualTo(5900);
+    assertThat(pc.getRemoteDesktopVncPort()).isEqualTo(5900);
+    assertThat(commandRef.get()).contains("x11vnc");
+  }
+
+  @Test
+  void autoConfigureLinuxVncFailsWhenSuccessMarkerIsMissing() {
+    SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
+    cryptoService.init();
+
+    PC pc = new PC();
+    ReflectionTestUtils.setField(pc, "id", 18L);
+    pc.setName("BrokenCalculate");
+    pc.setIp("10.0.0.88");
+    pc.setMac("AA:BB:CC:DD:EE:44");
+    pc.setOs("Calculate Linux");
+    pc.setAlive(true);
+    pc.setRegistrationDate(new Date());
+    pc.setIsUpdate(false);
+    pc.setPcGroup(new PCGroup("lab"));
+
+    RemoteDesktopService service = new RemoteDesktopService(
+        pcServiceReturning(pc),
+        savingPcRepository(),
+        new ValidatorUtil(),
+        cryptoService,
+        new ObjectMapper(),
+        clientRequestServiceReturning(
+            "{\"result\":\"Failed to install net-misc/x11vnc on Calculate Linux\"}",
+            new AtomicReference<>()));
+
+    assertThatThrownBy(() -> service.autoConfigure(18L, new RemoteDesktopAutoSetupRequestDto()))
+        .isInstanceOf(RuntimeException.class)
+        .hasMessageContaining("Failed to install net-misc/x11vnc");
+
+    assertThat(pc.getRemoteDesktopVncEnabled()).isNull();
+    assertThat(pc.getRemoteDesktopVncPort()).isNull();
+  }
+
+  @Test
+  void createLaunchUsesSharedProvisioningCredentialForSsh() {
+    SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
+    cryptoService.init();
+
+    ProvisioningCredential credential = new ProvisioningCredential();
+    ReflectionTestUtils.setField(credential, "id", 77L);
+    credential.setName("Shared SSH");
+    credential.setUsername("student");
+    credential.setAuthType(ProvisioningCredentialAuthType.SSH_PASSWORD);
+    credential.setEncryptedSecret(cryptoService.encrypt("shared-password"));
+    credential.setEnabled(true);
+    credential.setCreatedAt(new Date());
+    credential.setUpdatedAt(new Date());
+    ProvisioningCredentialService credentialService =
+        provisioningCredentialServiceReturning(credential, cryptoService);
+
+    PC pc = new PC();
+    ReflectionTestUtils.setField(pc, "id", 19L);
+    pc.setName("SharedHost");
+    pc.setIp("10.0.0.90");
+    pc.setMac("AA:BB:CC:DD:EE:55");
+    pc.setOs("Debian Linux");
+    pc.setAlive(true);
+    pc.setRegistrationDate(new Date());
+    pc.setIsUpdate(false);
+    pc.setPcGroup(new PCGroup("lab"));
+
+    RemoteDesktopService service = new RemoteDesktopService(
+        pcServiceReturning(pc),
+        savingPcRepository(),
+        new ValidatorUtil(),
+        credentialService,
+        cryptoService,
+        new ObjectMapper(),
+        noopClientRequestService());
+
+    RemoteDesktopSettingsUpdateDto request = new RemoteDesktopSettingsUpdateDto();
+    request.setEnabled(true);
+    request.setProtocol(RemoteDesktopProtocol.SSH);
+    request.setHost("10.0.0.90");
+    request.setPort(22);
+    request.setCredentialId(77L);
+    request.setClearPassword(false);
+
+    RemoteDesktopSettingsDto settings = service.updateSettings(19L, request);
+
+    assertThat(settings.getSsh().getCredentialId()).isEqualTo(77L);
+    assertThat(settings.getSsh().getCredentialName()).isEqualTo("Shared SSH");
+    assertThat(settings.getSsh().getUsername()).isEqualTo("student");
+    assertThat(settings.getSsh().getHasPassword()).isTrue();
+    assertThat(pc.getRemoteDesktopSshCredentialId()).isEqualTo(77L);
+    assertThat(pc.getRemoteDesktopSshEncryptedPassword()).isNull();
+
+    ReflectionTestUtils.setField(service, "enabled", true);
+    ReflectionTestUtils.setField(service, "jsonSecretKey", "00112233445566778899aabbccddeeff");
+    ReflectionTestUtils.setField(service, "sessionTtlSec", 180L);
+
+    RemoteDesktopLaunchDto launch = service.createLaunch(19L);
+
+    assertThat(launch.getProtocol()).isEqualTo(RemoteDesktopProtocol.SSH);
+    assertThat(launch.getAuthData()).isNotBlank();
   }
 
   private PCService pcServiceReturning(PC pc) {
@@ -336,6 +501,40 @@ class RemoteDesktopServiceTest {
 
   private PCClientRequestService noopClientRequestService() {
     return clientRequestServiceReturning("{\"result\":\"ok\"}", new AtomicReference<>());
+  }
+
+  private ProvisioningCredentialService provisioningCredentialServiceReturning(
+      ProvisioningCredential credential,
+      SecretCryptoService cryptoService) {
+    ProvisioningCredentialRepository repository =
+        (ProvisioningCredentialRepository) Proxy.newProxyInstance(
+            ProvisioningCredentialRepository.class.getClassLoader(),
+            new Class<?>[] {ProvisioningCredentialRepository.class},
+            (proxy, method, args) -> {
+              if ("findById".equals(method.getName())) {
+                return java.util.Objects.equals(credential.getId(), args[0])
+                    ? java.util.Optional.of(credential)
+                    : java.util.Optional.empty();
+              }
+              if ("toString".equals(method.getName())) {
+                return "ProvisioningCredentialRepositoryStub";
+              }
+              if ("hashCode".equals(method.getName())) {
+                return System.identityHashCode(proxy);
+              }
+              if ("equals".equals(method.getName()) && args != null && args.length == 1) {
+                return proxy == args[0];
+              }
+              throw new UnsupportedOperationException(method.getName());
+            });
+
+    return new ProvisioningCredentialService(
+        repository,
+        null,
+        null,
+        cryptoService,
+        null,
+        new ValidatorUtil());
   }
 
   private PCClientRequestService clientRequestServiceReturning(String response,

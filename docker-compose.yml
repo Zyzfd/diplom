@@ -24,17 +24,25 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/diplom
       DB_USER: postgres
       DB_PASSWORD: postgres
-      DEBUG: 'false'
+      DEBUG: "false"
       WOL_RELAY_BASE_URL: http://wol-relay:8081
       PROVISIONING_CLIENT_LATEST_RELEASE_API_URL: https://gitlab.zyzf.space/api/v4/projects/94/releases/permalink/latest
-      HEALTHCHECK_FIXED_RATE_MS: '900000'
+      HEALTHCHECK_FIXED_RATE_MS: "900000"
+      HEALTHCHECK_ASYNC_POOL_SIZE: "8"
+      PC_CLIENT_COMMAND_CONNECT_TIMEOUT_MS: "5000"
+      PC_CLIENT_COMMAND_READ_TIMEOUT_MS: "1800000"
+      PC_CLIENT_HEALTH_CONNECT_TIMEOUT_MS: "3000"
+      PC_CLIENT_HEALTH_READ_TIMEOUT_MS: "5000"
+      AUTH_TOKEN_SECRET: change-this-local-auth-token-secret
+      AUTH_TOKEN_TTL_HOURS: "12"
+      AUTH_USER_PASSWORD_LEGACY_SECRET: Uw9xxtLxgpDtFqDH
       SOFTWARE_INSTALL_STORAGE_PATH: /data/software-install-storage
       SOFTWARE_INSTALL_MAX_UPLOAD_SIZE: 2047MB
       SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: 2047MB
       SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: 2047MB
       SERVER_TOMCAT_MAX_HTTP_FORM_POST_SIZE: 2047MB
       SERVER_TOMCAT_MAX_SWALLOW_SIZE: 2047MB
-      REMOTE_DESKTOP_ENABLED: 'true'
+      REMOTE_DESKTOP_ENABLED: "true"
       REMOTE_DESKTOP_JSON_SECRET_KEY: 00112233445566778899aabbccddeeff
     volumes:
       - ./server.log:/tmp/application.log
@@ -53,10 +61,10 @@ services:
       context: wol-relay
     image: registry.zyzf.space/main/diplom:wol-relay-latest
     environment:
-      DEBUG: 'false'
-      WOL_RELAY_SERVER_PORT: '8081'
+      DEBUG: "false"
+      WOL_RELAY_SERVER_PORT: "8081"
     ports:
-      - '8082:8081'
+      - "8082:8081"
     networks:
       - default
     restart: always
@@ -87,6 +95,20 @@ services:
     environment:
       VITE_API_URL: http://localhost:8080
       GUACAMOLE_PROXY_URL: http://guacamole:8080/guacamole/
+    ports:
+      - "3000:80"
+    depends_on:
+      - server
+      - guacamole
+    networks:
+      - default
+    restart: always
+  machineapp:
+    build:
+      context: ClientMachine
+    image: registry.zyzf.space/main/diplom:machine-latest
+    environment:
+      CONFIG: conf.json
     ports:
       - '3000:80'
     depends_on:

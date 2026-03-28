@@ -19,6 +19,7 @@ from client_version import CLIENT_VERSION
 
 class AbstractPc:
     _ansi_escape_re = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
+    _control_chars_re = re.compile(r"[\x00-\x08\x0B-\x1F\x7F]")
     _codec = ""
     _goingCommand = ""
     _start_path = ""
@@ -52,6 +53,22 @@ class AbstractPc:
 
     def run_command(self, cmd):
         pass
+
+    def _build_subprocess_env(self, extra_env=None):
+        env = os.environ.copy()
+        if os.name != "nt":
+            if env.get("LD_LIBRARY_PATH_ORIG"):
+                env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
+            else:
+                env.pop("LD_LIBRARY_PATH", None)
+            env.pop("PYTHONHOME", None)
+            env.pop("PYTHONPATH", None)
+            for key in list(env.keys()):
+                if key.startswith("_PYI"):
+                    env.pop(key, None)
+        if extra_env:
+            env.update(extra_env)
+        return env
 
     def calculate_broadcast_from_cidr(self, cidr):
         if not cidr:
@@ -121,6 +138,49 @@ class AbstractPc:
     def _create_ssl_context(self):
         return ssl.create_default_context(cafile=certifi.where())
 
+    def _run_text_args(self, args, context=None):
+        result = subprocess.run(
+            args,
+            shell=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=context or self._start_path,
+            text=True,
+            encoding=self._codec,
+            env=self._build_subprocess_env(),
+        )
+        return self._normalize_shell_output(result.stderr + result.stdout)
+
+    def _run_text_shell_command(self, cmd, context=None):
+        result = subprocess.run(
+            cmd,
+            shell=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=context or self._start_path,
+            text=True,
+            encoding=self._codec,
+            env=self._build_subprocess_env(),
+        )
+        return self._normalize_shell_output(result.stderr + result.stdout)
+
+    def _read_adapter_cidr(self, adapter):
+        output = self._run_text_args(["ip", "-o", "-4", "addr", "show", adapter])
+        for line in output.splitlines():
+            parts = line.split()
+            if len(parts) >= 4:
+                return parts[3].strip()
+        return ""
+
+    def _read_mac_address(self, adapter):
+        output = self._run_text_args(["ip", "link", "show", adapter])
+        match = re.search(r"link/ether\s+([0-9a-f:]{17})", output, re.IGNORECASE)
+        return match.group(1).lower() if match else ""
+
+    def _read_lsb_release_description(self):
+        output = self._run_text_args(["lsb_release", "-d"]).strip()
+        return output.split(":", 1)[1].strip() if ":" in output else output
+
     def install_winget_package(
         self, package_id, version=None, source=None, override_args=None
     ):
@@ -136,26 +196,149 @@ class AbstractPc:
             source,
             bool(override_args),
         )
+        try:
+            result = self._run_winget_install_attempts(
+                winget_executable, package_id, version, source, override_args
+            )
+        except RuntimeError as e:
+            if self._is_anaconda_package(package_id):
+                logging.warning(
+                    "All generic winget attempts failed for %s, falling back to direct installer execution",
+                    package_id,
+                )
+                result = self._install_anaconda_direct_fallback(
+                    winget_executable, package_id, version, source
+                )
+            else:
+                raise e
+        logging.info("Winget install completed: packageId=%s", package_id)
+        return result
+
+    def _run_winget_install_attempts(
+        self, winget_executable, package_id, version=None, source=None, override_args=None
+    ):
+        attempt_errors = []
+        attempts = self._build_winget_install_attempts(
+            winget_executable, package_id, version, source, override_args
+        )
+        for attempt in attempts:
+            logging.info(
+                "Winget install attempt: packageId=%s, mode=%s",
+                package_id,
+                attempt["name"],
+            )
+            try:
+                result = self._run_process(
+                    attempt["command"], "winget install failed"
+                )
+                note = attempt.get("success_note")
+                if note:
+                    return result + "\n\n" + note
+                return result
+            except RuntimeError as e:
+                logging.warning(
+                    "Winget install attempt failed: packageId=%s, mode=%s, error=%s",
+                    package_id,
+                    attempt["name"],
+                    e,
+                )
+                attempt_errors.append((attempt["name"], str(e)))
+        raise RuntimeError(self._format_winget_attempt_errors(attempt_errors))
+
+    def _build_winget_install_attempts(
+        self, winget_executable, package_id, version=None, source=None, override_args=None
+    ):
+        attempts = []
+        override_variants = [
+            {
+                "value": override_args,
+                "suffix": (
+                    "с пользовательскими override args"
+                    if override_args
+                    else "без override args"
+                ),
+                "success_note": (
+                    "winget fallback applied: install succeeded with user-provided override args."
+                    if override_args
+                    else None
+                ),
+            }
+        ]
+        if not override_args:
+            fallback_override = self._default_winget_override_args(
+                package_id, override_args
+            )
+            if fallback_override:
+                override_variants.append(
+                    {
+                        "value": fallback_override,
+                        "suffix": "с package-specific override args",
+                        "success_note": "winget fallback applied: install succeeded with package-specific override args.",
+                    }
+                )
+
+        scope_variants = [
+            {"value": None, "label": "default scope"},
+            {"value": "machine", "label": "machine scope"},
+            {"value": "user", "label": "user scope"},
+        ]
+
+        for override_variant in override_variants:
+            for scope_variant in scope_variants:
+                attempts.append(
+                    {
+                        "name": f"{scope_variant['label']} / {override_variant['suffix']}",
+                        "command": self._build_winget_install_command(
+                            winget_executable,
+                            package_id,
+                            version,
+                            source,
+                            override_variant["value"],
+                            scope_variant["value"],
+                        ),
+                        "success_note": override_variant["success_note"],
+                    }
+                )
+
+        return attempts
+
+    def _build_winget_install_command(
+        self,
+        winget_executable,
+        package_id,
+        version=None,
+        source=None,
+        override_args=None,
+        scope=None,
+    ):
         command = [
             str(winget_executable),
             "install",
             "--id",
             package_id,
             "--exact",
-            "--silent",
             "--disable-interactivity",
             "--accept-source-agreements",
             "--accept-package-agreements",
+            "--silent",
         ]
         if source:
             command.extend(["--source", source])
         if version:
             command.extend(["--version", version])
+        if scope:
+            command.extend(["--scope", scope])
         if override_args:
             command.extend(["--override", override_args])
-        result = self._run_process(command, "winget install failed")
-        logging.info("Winget install completed: packageId=%s", package_id)
-        return result
+        return command
+
+    def _format_winget_attempt_errors(self, attempt_errors):
+        if not attempt_errors:
+            return "winget install failed"
+        sections = []
+        for name, message in attempt_errors[-6:]:
+            sections.append(f"--- {name} ---\n{message}")
+        return "All winget install attempts failed\n\n" + "\n\n".join(sections)
 
     def install_windows_archive_msi(
         self,
@@ -236,8 +419,7 @@ class AbstractPc:
         )
 
         if manager == "apt":
-            env = os.environ.copy()
-            env["DEBIAN_FRONTEND"] = "noninteractive"
+            env = {"DEBIAN_FRONTEND": "noninteractive"}
             update_output = self._run_process(
                 ["apt-get", "update"], "apt-get update failed", env=env
             )
@@ -258,8 +440,9 @@ class AbstractPc:
             return result
 
         if manager == "emerge":
+            command = self._resolve_emerge_command(packages)
             result = self._run_process(
-                ["emerge", "--ask=n", *packages],
+                command,
                 "emerge install failed",
             )
             logging.info("Linux package install completed: manager=%s, packages=%s", manager, packages)
@@ -275,6 +458,115 @@ class AbstractPc:
             raise RuntimeError(f"Archive file not found: {relative_path}")
         return resolved
 
+    def _resolve_emerge_command(self, packages):
+        for py in ("python3", "python3.13", "python3.12", "python3.11", "python3.10"):
+            try:
+                probe = subprocess.run(
+                    [py, "-c", "import portage, _emerge.main"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    env=self._build_subprocess_env(),
+                )
+            except OSError:
+                continue
+            if probe.returncode == 0:
+                return [py, "-m", "_emerge.main", "--ask=n", *packages]
+        return ["emerge", "--ask=n", *packages]
+
+    def _default_winget_override_args(self, package_id, override_args):
+        if override_args or not package_id:
+            return None
+        if self._is_anaconda_package(package_id):
+            return (
+                "/InstallationType=AllUsers /AddToPath=0 /RegisterPython=0 /S "
+                "/D=C:\\ProgramData\\Anaconda3"
+            )
+        return None
+
+    def _is_anaconda_package(self, package_id):
+        return bool(package_id) and package_id.strip().lower() == "anaconda.anaconda3"
+
+    def _install_anaconda_direct_fallback(
+        self, winget_executable, package_id, version=None, source=None
+    ):
+        with tempfile.TemporaryDirectory(prefix="clientmachine-anaconda-") as work_dir:
+            work_path = Path(work_dir)
+            download_command = [
+                str(winget_executable),
+                "download",
+                "--id",
+                package_id,
+                "--exact",
+                "--accept-source-agreements",
+                "--accept-package-agreements",
+                "--download-directory",
+                str(work_path),
+            ]
+            if source:
+                download_command.extend(["--source", source])
+            if version:
+                download_command.extend(["--version", version])
+
+            download_output = self._run_process(
+                download_command, "winget download failed"
+            )
+            installer_path = self._find_downloaded_installer(work_path)
+            if installer_path is None:
+                raise RuntimeError(
+                    "Anaconda direct install fallback failed: installer executable was "
+                    "not found after winget download"
+                )
+
+            machine_install_command = [
+                str(installer_path),
+                "/InstallationType=AllUsers",
+                "/AddToPath=0",
+                "/RegisterPython=0",
+                "/S",
+                "/D=C:\\ProgramData\\Anaconda3",
+            ]
+            try:
+                self._run_process(
+                    machine_install_command, "Anaconda direct installer failed"
+                )
+                install_mode = "AllUsers"
+            except RuntimeError as machine_error:
+                logging.warning(
+                    "Direct AllUsers Anaconda install failed, retrying JustMe mode: %s",
+                    machine_error,
+                )
+                user_install_command = [
+                    str(installer_path),
+                    "/InstallationType=JustMe",
+                    "/AddToPath=0",
+                    "/RegisterPython=0",
+                    "/S",
+                    "/D=C:\\Anaconda3",
+                ]
+                self._run_process(
+                    user_install_command, "Anaconda direct installer failed"
+                )
+                install_mode = "JustMe"
+
+            return (
+                (download_output + "\n\n") if download_output else ""
+            ) + (
+                "winget fallback applied: Anaconda installer was downloaded and executed "
+                f"directly in {install_mode} mode from {installer_path.name}."
+            )
+
+    def _find_downloaded_installer(self, work_path):
+        candidates = sorted(work_path.rglob("*.exe"))
+        if not candidates:
+            return None
+        for candidate in candidates:
+            if "anaconda" in candidate.name.lower():
+                return candidate
+        return candidates[0]
+
     def _run_process(self, command, error_prefix, env=None):
         try:
             logging.debug("Running process: command=%s", command)
@@ -285,7 +577,7 @@ class AbstractPc:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                env=env,
+                env=self._build_subprocess_env(env),
             )
         except OSError as e:
             raise RuntimeError(f"{error_prefix}: {e}") from e
@@ -307,8 +599,7 @@ class AbstractPc:
     def _normalize_process_output(self, output):
         if not output:
             return ""
-        normalized = output.replace("\r\n", "\n").replace("\r", "\n")
-        normalized = self._ansi_escape_re.sub("", normalized)
+        normalized = self._sanitize_terminal_output(output)
         cleaned_lines = []
         for raw_line in normalized.split("\n"):
             line = raw_line.strip()
@@ -327,6 +618,37 @@ class AbstractPc:
         if any(symbol in line for symbol in ("█", "▒", "▓", "░")):
             return True
         return False
+
+    def _normalize_shell_output(self, output):
+        if not output:
+            return ""
+        normalized = self._sanitize_terminal_output(output)
+        cleaned_lines = []
+        for raw_line in normalized.split("\n"):
+            line = raw_line.strip()
+            if not line or self._is_progress_noise(line):
+                continue
+            if cleaned_lines and cleaned_lines[-1] == line:
+                continue
+            cleaned_lines.append(line)
+        return "\n".join(cleaned_lines) if cleaned_lines else normalized.strip()
+
+    def _sanitize_terminal_output(self, output):
+        normalized = output.replace("\r\n", "\n").replace("\r", "\n")
+        normalized = self._ansi_escape_re.sub("", normalized)
+        normalized = self._apply_backspaces(normalized)
+        normalized = self._control_chars_re.sub("", normalized)
+        return normalized
+
+    def _apply_backspaces(self, output):
+        buffer = []
+        for char in output:
+            if char == "\b":
+                if buffer and buffer[-1] != "\n":
+                    buffer.pop()
+                continue
+            buffer.append(char)
+        return "".join(buffer)
 
     def _resolve_winget_executable(self):
         candidates = []

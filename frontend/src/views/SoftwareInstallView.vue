@@ -170,10 +170,19 @@
             </span>
           </div>
 
+          <p v-if="selectedArchivePackageLoading" class="hint">
+            Загружаю содержимое архива и доступные MSI/MST...
+          </p>
+
           <form class="form-grid" @submit.prevent="saveArchiveConfig">
             <div class="field full">
               <label for="selectedMsiPath">MSI для установки</label>
-              <select id="selectedMsiPath" v-model="archiveConfigForm.selectedMsiPath" required>
+              <select
+                id="selectedMsiPath"
+                v-model="archiveConfigForm.selectedMsiPath"
+                :disabled="selectedArchivePackageLoading"
+                required
+              >
                 <option value="">Выберите MSI</option>
                 <option
                   v-for="path in selectedArchivePackage.availableMsiPaths || []"
@@ -389,6 +398,7 @@
           </div>
           <div class="actions">
             <span class="chip">Автообновление: 5с</span>
+            <span class="chip">Всего: {{ jobsPagination.totalElements }}</span>
             <button class="btn secondary" :disabled="jobsLoading" @click="loadJobs">
               Обновить
             </button>
@@ -437,84 +447,117 @@
                 <span>{{ formatDate(job.startedAt) || '—' }} / {{ formatDate(job.finishedAt) || '—' }}</span>
               </div>
             </div>
+
+            <div v-if="selectedJobId === job.id" class="job-detail-panel">
+              <div class="job-detail-head">
+                <div class="overline">Детали job</div>
+                <button
+                  class="btn secondary compact"
+                  :disabled="jobDetailLoading"
+                  @click.stop="loadSelectedJob"
+                >
+                  {{ jobDetailLoading ? 'Обновляю...' : 'Обновить детали' }}
+                </button>
+              </div>
+
+              <template v-if="selectedJob">
+                <div class="job-detail-grid">
+                  <div class="detail-card">
+                    <div class="label">Пакет</div>
+                    <div>{{ selectedJob.packageName }}</div>
+                  </div>
+                  <div class="detail-card">
+                    <div class="label">Статус</div>
+                    <div>
+                      <span class="badge" :class="statusClass(selectedJob.status)">
+                        {{ selectedJob.status }}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="detail-card">
+                    <div class="label">Сообщение</div>
+                    <div>{{ selectedJob.statusMessage || '—' }}</div>
+                  </div>
+                  <div class="detail-card" v-if="selectedJob.serverUrl">
+                    <div class="label">Server URL</div>
+                    <div>{{ selectedJob.serverUrl }}</div>
+                  </div>
+                </div>
+
+                <div v-if="selectedJob.executionLog" class="log-block">
+                  <div class="label">Лог job</div>
+                  <code class="pre">{{ selectedJob.executionLog }}</code>
+                </div>
+
+                <div class="targets-block">
+                  <div class="label">Целевые ПК</div>
+                  <div v-if="selectedJob.targets?.length" class="target-list">
+                    <article v-for="target in selectedJob.targets" :key="target.id" class="target-item">
+                      <div class="target-head">
+                        <div>
+                          <h4>{{ target.pcName || `PC #${target.pcId}` }}</h4>
+                          <div class="package-subline">
+                            <span class="chip">{{ target.pcOs }}</span>
+                            <span class="meta muted">{{ target.pcIp || '—' }}</span>
+                          </div>
+                        </div>
+                        <span class="badge" :class="statusClass(target.status)">{{ target.status }}</span>
+                      </div>
+                      <div class="meta-row">
+                        <span class="label">Сообщение</span>
+                        <span>{{ target.statusMessage || '—' }}</span>
+                      </div>
+                      <div class="meta-row">
+                        <span class="label">Старт / финиш</span>
+                        <span>{{ formatDate(target.startedAt) || '—' }} / {{ formatDate(target.finishedAt) || '—' }}</span>
+                      </div>
+                      <code v-if="target.executionLog" class="pre target-log">{{ target.executionLog }}</code>
+                    </article>
+                  </div>
+                  <p v-else class="empty">По job пока нет target-деталей</p>
+                </div>
+              </template>
+            </div>
           </article>
+        </div>
+
+        <div v-if="jobsPagination.totalElements > 0" class="jobs-pagination">
+          <div class="pagination-meta">
+            <span>Страница {{ jobsPagination.page + 1 }} из {{ visibleJobsTotalPages }}</span>
+            <span>На странице: {{ jobsPagination.size }}</span>
+          </div>
+          <div class="pagination-actions">
+            <label class="page-size-field">
+              <span>Показывать</span>
+              <select
+                v-model.number="jobsPagination.size"
+                :disabled="jobsLoading"
+                @change="changeJobsPageSize"
+              >
+                <option v-for="size in JOBS_PAGE_SIZE_OPTIONS" :key="size" :value="size">
+                  {{ size }}
+                </option>
+              </select>
+            </label>
+            <button
+              class="btn secondary compact"
+              :disabled="jobsLoading || jobsPagination.first"
+              @click="changeJobsPage(jobsPagination.page - 1)"
+            >
+              Назад
+            </button>
+            <button
+              class="btn secondary compact"
+              :disabled="jobsLoading || jobsPagination.last"
+              @click="changeJobsPage(jobsPagination.page + 1)"
+            >
+              Вперед
+            </button>
+          </div>
         </div>
 
         <p v-else class="empty">Install job пока нет</p>
         <p v-if="jobsError" class="error">{{ jobsError }}</p>
-      </div>
-
-      <div v-if="selectedJob" class="card">
-        <div class="section-head">
-          <div>
-            <div class="overline">Детали</div>
-            <h3>Job #{{ selectedJob.id }}</h3>
-          </div>
-          <div class="actions">
-            <button class="btn secondary" :disabled="jobDetailLoading" @click="loadSelectedJob">
-              Обновить детали
-            </button>
-            <button
-              class="btn secondary danger-outline"
-              :disabled="deletingJobId === selectedJob.id"
-              @click="deleteJob(selectedJob)"
-            >
-              {{ deletingJobId === selectedJob.id ? 'Удаляю...' : 'Удалить job' }}
-            </button>
-          </div>
-        </div>
-
-        <div class="job-detail-grid">
-          <div class="detail-card">
-            <div class="label">Пакет</div>
-            <div>{{ selectedJob.packageName }}</div>
-          </div>
-          <div class="detail-card">
-            <div class="label">Статус</div>
-            <div><span class="badge" :class="statusClass(selectedJob.status)">{{ selectedJob.status }}</span></div>
-          </div>
-          <div class="detail-card">
-            <div class="label">Сообщение</div>
-            <div>{{ selectedJob.statusMessage || '—' }}</div>
-          </div>
-          <div class="detail-card" v-if="selectedJob.serverUrl">
-            <div class="label">Server URL</div>
-            <div>{{ selectedJob.serverUrl }}</div>
-          </div>
-        </div>
-
-        <div v-if="selectedJob.executionLog" class="log-block">
-          <div class="label">Лог job</div>
-          <code class="pre">{{ selectedJob.executionLog }}</code>
-        </div>
-
-        <div class="targets-block">
-          <div class="label">Целевые ПК</div>
-          <div v-if="selectedJob.targets?.length" class="target-list">
-            <article v-for="target in selectedJob.targets" :key="target.id" class="target-item">
-              <div class="target-head">
-                <div>
-                  <h4>{{ target.pcName || `PC #${target.pcId}` }}</h4>
-                  <div class="package-subline">
-                    <span class="chip">{{ target.pcOs }}</span>
-                    <span class="meta muted">{{ target.pcIp || '—' }}</span>
-                  </div>
-                </div>
-                <span class="badge" :class="statusClass(target.status)">{{ target.status }}</span>
-              </div>
-              <div class="meta-row">
-                <span class="label">Сообщение</span>
-                <span>{{ target.statusMessage || '—' }}</span>
-              </div>
-              <div class="meta-row">
-                <span class="label">Старт / финиш</span>
-                <span>{{ formatDate(target.startedAt) || '—' }} / {{ formatDate(target.finishedAt) || '—' }}</span>
-              </div>
-              <code v-if="target.executionLog" class="pre target-log">{{ target.executionLog }}</code>
-            </article>
-          </div>
-          <p v-else class="empty">По job пока нет target-деталей</p>
-        </div>
       </div>
     </div>
   </div>
@@ -532,23 +575,35 @@ import {
   deleteSoftwareInstallJob,
   fetchSoftwareInstallJob,
   fetchSoftwareInstallJobs,
+  fetchSoftwarePackage,
   fetchSoftwarePackages,
   startSoftwareInstallJob
 } from '@/api/softwareInstall';
 
 const defaultServerUrl = import.meta.env.VITE_API_URL || window.location.origin;
 const AUTO_REFRESH_MS = 5000;
+const JOBS_PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 
 const groups = ref([]);
 const packages = ref([]);
 const jobs = ref([]);
+const jobsPagination = ref({
+  page: 0,
+  size: 5,
+  totalElements: 0,
+  totalPages: 0,
+  first: true,
+  last: true
+});
 const selectedIds = ref([]);
 const selectedJobId = ref(null);
 const selectedJob = ref(null);
 const archiveConfigPackageId = ref(null);
 const archiveInput = ref(null);
+const archivePackageDetails = ref({});
 
 const packagesLoading = ref(false);
+const selectedArchivePackageLoading = ref(false);
 const groupsLoading = ref(false);
 const jobsLoading = ref(false);
 const jobDetailLoading = ref(false);
@@ -606,9 +661,13 @@ const wingetPackages = computed(() =>
 const linuxPackages = computed(() =>
   packages.value.filter((pkg) => pkg.type === 'LINUX_REPOSITORY')
 );
-const selectedArchivePackage = computed(() =>
-  archivePackages.value.find((pkg) => pkg.id === archiveConfigPackageId.value) || null
-);
+const selectedArchivePackage = computed(() => {
+  const summary = archivePackages.value.find((pkg) => pkg.id === archiveConfigPackageId.value) || null;
+  if (!summary) {
+    return null;
+  }
+  return archivePackageDetails.value[summary.id] || summary;
+});
 const selectedInstallPackage = computed(() =>
   packages.value.find((pkg) => pkg.id === installForm.value.packageId) || null
 );
@@ -630,6 +689,7 @@ const canStartInstall = computed(() => {
   }
   return true;
 });
+const visibleJobsTotalPages = computed(() => Math.max(jobsPagination.value.totalPages, 1));
 
 let jobsTimer = null;
 
@@ -736,6 +796,16 @@ const replacePackage = (updatedPackage) => {
   packages.value = next;
 };
 
+const setArchivePackageDetails = (pkg) => {
+  if (!pkg?.id) {
+    return;
+  }
+  archivePackageDetails.value = {
+    ...archivePackageDetails.value,
+    [pkg.id]: pkg
+  };
+};
+
 const populateArchiveConfig = (pkg) => {
   archiveConfigForm.value = {
     selectedMsiPath: pkg?.selectedMsiPath || '',
@@ -749,6 +819,41 @@ const populateArchiveConfig = (pkg) => {
 
 watch(selectedArchivePackage, (pkg) => {
   populateArchiveConfig(pkg);
+}, { immediate: true });
+
+const ensureArchivePackageDetails = async (packageId) => {
+  if (!packageId) {
+    return;
+  }
+  const summary = archivePackages.value.find((pkg) => pkg.id === packageId);
+  if (!summary) {
+    return;
+  }
+  if (Object.prototype.hasOwnProperty.call(archivePackageDetails.value, packageId) || !summary.archiveOriginalFileName) {
+    return;
+  }
+  selectedArchivePackageLoading.value = true;
+  packagesError.value = '';
+  try {
+    const details = await fetchSoftwarePackage(packageId);
+    setArchivePackageDetails(details);
+    replacePackage({
+      ...summary,
+      selectedMsiPath: details.selectedMsiPath,
+      selectedMstPaths: details.selectedMstPaths,
+      installProperties: details.installProperties,
+      additionalArgs: details.additionalArgs,
+      configured: details.configured
+    });
+  } catch (e) {
+    packagesError.value = e.message || 'Не удалось загрузить содержимое архива';
+  } finally {
+    selectedArchivePackageLoading.value = false;
+  }
+};
+
+watch(archiveConfigPackageId, (packageId) => {
+  ensureArchivePackageDetails(packageId);
 }, { immediate: true });
 
 const loadGroups = async () => {
@@ -768,11 +873,19 @@ const loadPackages = async () => {
   packagesError.value = '';
   try {
     packages.value = await fetchSoftwarePackages();
+    archivePackageDetails.value = Object.fromEntries(
+      Object.entries(archivePackageDetails.value).filter(([id]) =>
+        packages.value.some((pkg) => pkg.id === Number(id))
+      )
+    );
     if (archiveConfigPackageId.value && !packages.value.some((pkg) => pkg.id === archiveConfigPackageId.value)) {
       archiveConfigPackageId.value = null;
     }
     if (installForm.value.packageId && !packages.value.some((pkg) => pkg.id === installForm.value.packageId)) {
       installForm.value.packageId = null;
+    }
+    if (archiveConfigPackageId.value) {
+      await ensureArchivePackageDetails(archiveConfigPackageId.value);
     }
   } catch (e) {
     packagesError.value = e.message || 'Не удалось загрузить пакеты';
@@ -802,15 +915,39 @@ const loadSelectedJob = async () => {
   }
 };
 
-const loadJobs = async () => {
+const loadJobs = async (options = {}) => {
+  const { allowPageFallback = true } = options;
   jobsLoading.value = true;
   jobsError.value = '';
   try {
-    jobs.value = await fetchSoftwareInstallJobs();
-    if (!selectedJobId.value && jobs.value.length) {
-      selectedJobId.value = jobs.value[0].id;
+    const response = await fetchSoftwareInstallJobs({
+      page: jobsPagination.value.page,
+      size: jobsPagination.value.size
+    });
+    jobs.value = response.content || [];
+    jobsPagination.value = {
+      page: response.page ?? 0,
+      size: response.size ?? jobsPagination.value.size,
+      totalElements: response.totalElements ?? 0,
+      totalPages: response.totalPages ?? 0,
+      first: response.first ?? true,
+      last: response.last ?? true
+    };
+    if (
+      !jobs.value.length &&
+      jobsPagination.value.page > 0 &&
+      jobsPagination.value.totalElements > 0 &&
+      allowPageFallback
+    ) {
+      jobsPagination.value.page -= 1;
+      await loadJobs({ allowPageFallback: false });
+      return;
     }
-    if (selectedJobId.value) {
+    const selectedJobStillVisible = jobs.value.some((job) => job.id === selectedJobId.value);
+    if (!selectedJobStillVisible) {
+      selectedJobId.value = null;
+      selectedJob.value = null;
+    } else if (selectedJobId.value) {
       await loadSelectedJob();
     }
   } catch (e) {
@@ -818,6 +955,20 @@ const loadJobs = async () => {
   } finally {
     jobsLoading.value = false;
   }
+};
+
+const changeJobsPage = async (nextPage) => {
+  const safePage = Math.max(0, nextPage);
+  if (safePage === jobsPagination.value.page) {
+    return;
+  }
+  jobsPagination.value.page = safePage;
+  await loadJobs();
+};
+
+const changeJobsPageSize = async () => {
+  jobsPagination.value.page = 0;
+  await loadJobs();
 };
 
 const deleteJob = async (job, force = false) => {
@@ -896,6 +1047,7 @@ const uploadArchivePackage = async () => {
       archiveUploadForm.value.file
     );
     replacePackage(created);
+    setArchivePackageDetails(created);
     archiveConfigPackageId.value = created.id;
     prepareInstall(created);
     packageSuccess.value = `Архивный пакет "${created.name}" загружен`;
@@ -931,6 +1083,7 @@ const saveArchiveConfig = async () => {
       additionalArgs: archiveConfigForm.value.additionalArgs?.trim() || ''
     });
     replacePackage(updated);
+    setArchivePackageDetails(updated);
     prepareInstall(updated);
     packageSuccess.value = `Конфигурация архива "${updated.name}" сохранена`;
   } catch (e) {
@@ -1026,6 +1179,7 @@ const startInstall = async () => {
     installSuccess.value = `Install job #${created.id} запущена`;
     selectedJobId.value = created.id;
     selectedJob.value = created;
+    jobsPagination.value.page = 0;
     await loadJobs();
   } catch (e) {
     installError.value = e.message || 'Не удалось запустить install job';
@@ -1035,6 +1189,11 @@ const startInstall = async () => {
 };
 
 const selectJob = async (jobId) => {
+  if (selectedJobId.value === jobId) {
+    selectedJobId.value = null;
+    selectedJob.value = null;
+    return;
+  }
   selectedJobId.value = jobId;
   await loadSelectedJob();
 };
@@ -1078,9 +1237,20 @@ onBeforeUnmount(() => {
 .job-list,
 .target-list,
 .package-list,
-.property-list {
+.property-list,
+.jobs-pagination,
+.pagination-actions,
+.pagination-meta {
   display: grid;
   gap: 12px;
+}
+
+.column,
+.package-item,
+.job-item,
+.target-item,
+.detail-card {
+  min-width: 0;
 }
 
 .section-head {
@@ -1121,6 +1291,37 @@ onBeforeUnmount(() => {
 
 .job-actions {
   justify-content: flex-end;
+}
+
+.jobs-pagination {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pagination-meta {
+  grid-template-columns: repeat(2, max-content);
+  gap: 16px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.pagination-actions {
+  grid-template-columns: max-content max-content max-content;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.page-size-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.page-size-field select {
+  min-width: 84px;
 }
 
 .danger-outline {
@@ -1172,6 +1373,15 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   color: var(--text);
+  align-items: flex-start;
+}
+
+.meta-row span:last-child,
+.package-head h4,
+.job-head h4,
+.target-head h4 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .label,
@@ -1224,6 +1434,20 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
+.job-detail-panel {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.job-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
 .compact {
   padding: 9px 12px;
   font-size: 13px;
@@ -1264,13 +1488,13 @@ onBeforeUnmount(() => {
   margin-top: 10px;
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1500px) {
   .install-grid {
     grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .form-grid {
     grid-template-columns: 1fr;
   }
@@ -1282,10 +1506,36 @@ onBeforeUnmount(() => {
   .meta-row,
   .package-head,
   .job-head,
+  .job-detail-head,
   .target-head,
   .section-head {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .pagination-meta,
+  .pagination-actions {
+    grid-template-columns: 1fr;
+    justify-content: stretch;
+  }
+}
+
+@media (max-width: 640px) {
+  .inline-actions,
+  .job-actions,
+  .selection-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inline-actions .btn,
+  .job-actions .btn,
+  .selection-row .btn {
+    width: 100%;
+  }
+
+  .pc-tree-wrap {
+    max-height: 520px;
   }
 }
 </style>
