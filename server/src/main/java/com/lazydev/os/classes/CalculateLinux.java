@@ -6,7 +6,7 @@ public class CalculateLinux implements OS {
   private String name = "Calculate";
   private String poweroffCommand = "poweroff";
   private String rebootCommand = "reboot";
-  private String updateCommand = "cl-update -o OFF -y";
+  private String updateCommand = buildUpdateCommand();
   private String getApplicationsCommand = buildGetApplicationsCommand();
 
   @Override
@@ -48,6 +48,16 @@ public class CalculateLinux implements OS {
         "ethtool",
         "sys-apps/ethtool",
         "ethtool"));
+  }
+
+  private String buildUpdateCommand() {
+    return """
+        if command -v python3 >/dev/null 2>&1 && python3 -c "import calculate.core.core_main" >/dev/null 2>&1; then
+          python3 /usr/bin/cl-update -o OFF -y
+        else
+          cl-update -o OFF -y
+        fi
+        """;
   }
 
   private String buildGetApplicationsCommand() {

@@ -8,6 +8,19 @@ import org.junit.jupiter.api.Test;
 class CalculateLinuxOsTest {
 
   @Test
+  void updateCommandUsesPython3ForCalculateWrapperAndKeepsOffFlag() {
+    CalculateLinux calculateLinux = new CalculateLinux();
+
+    String command = calculateLinux.updateCommand();
+
+    assertThat(command)
+        .contains("command -v python3")
+        .contains("python3 -c \"import calculate.core.core_main\"")
+        .contains("python3 /usr/bin/cl-update -o OFF -y")
+        .contains("cl-update -o OFF -y");
+  }
+
+  @Test
   void getApplicationsCommandReadsPortageDatabaseDirectly() {
     CalculateLinux calculateLinux = new CalculateLinux();
 
