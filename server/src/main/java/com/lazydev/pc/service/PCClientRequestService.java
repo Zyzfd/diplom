@@ -7,12 +7,14 @@ import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.repository.ProvisioningJobRepository;
 import com.lazydev.provisioning.repository.ProvisioningJobSshUpdateInfo;
 import java.net.URI;
+import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.ResponseEntity;
@@ -23,7 +25,6 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 @Service
-@RequiredArgsConstructor
 @Log4j2
 public class PCClientRequestService {
   private static final int LEGACY_GET_COMMAND_URI_LIMIT = 7900;
@@ -31,14 +32,39 @@ public class PCClientRequestService {
   private final RestTemplateBuilder restTemplateBuilder;
   private final ProvisioningJobRepository provisioningJobRepository;
   private final PCService pcService;
+  private final Duration commandConnectTimeout;
+  private final Duration commandReadTimeout;
+  private final Duration healthConnectTimeout;
+  private final Duration healthReadTimeout;
+
+  @Autowired
+  public PCClientRequestService(RestTemplateBuilder restTemplateBuilder,
+      ProvisioningJobRepository provisioningJobRepository, PCService pcService,
+      @Value("${pc.client.command-connect-timeout-ms:5000}") long commandConnectTimeoutMs,
+      @Value("${pc.client.command-read-timeout-ms:1800000}") long commandReadTimeoutMs,
+      @Value("${pc.client.health-connect-timeout-ms:3000}") long healthConnectTimeoutMs,
+      @Value("${pc.client.health-read-timeout-ms:5000}") long healthReadTimeoutMs) {
+    this.restTemplateBuilder = restTemplateBuilder;
+    this.provisioningJobRepository = provisioningJobRepository;
+    this.pcService = pcService;
+    this.commandConnectTimeout = Duration.ofMillis(commandConnectTimeoutMs);
+    this.commandReadTimeout = Duration.ofMillis(commandReadTimeoutMs);
+    this.healthConnectTimeout = Duration.ofMillis(healthConnectTimeoutMs);
+    this.healthReadTimeout = Duration.ofMillis(healthReadTimeoutMs);
+  }
+
+  PCClientRequestService(RestTemplateBuilder restTemplateBuilder,
+      ProvisioningJobRepository provisioningJobRepository, PCService pcService) {
+    this(restTemplateBuilder, provisioningJobRepository, pcService, 5000, 1800000, 3000, 5000);
+  }
 
   public String executeCommand(PC pc, String command, Long userId) {
-    return executeWithFallback(pc,
+    return executeWithFallback(pc, this::createRestTemplate,
         port -> restTemplate -> executeCommand(restTemplate, pc, port, command, userId));
   }
 
   public ResponseEntity<PCRegisterDto> fetchHealth(PC pc) {
-    return executeWithFallback(pc,
+    return executeWithFallback(pc, this::createHealthRestTemplate,
         port -> restTemplate -> restTemplate.getForEntity(
             PCClientEndpointResolver.buildHealthUri(pc, port),
             PCRegisterDto.class));
@@ -58,7 +84,17 @@ public class PCClientRequestService {
   }
 
   protected RestTemplate createRestTemplate() {
-    return restTemplateBuilder.build();
+    return restTemplateBuilder
+        .setConnectTimeout(commandConnectTimeout)
+        .setReadTimeout(commandReadTimeout)
+        .build();
+  }
+
+  protected RestTemplate createHealthRestTemplate() {
+    return restTemplateBuilder
+        .setConnectTimeout(healthConnectTimeout)
+        .setReadTimeout(healthReadTimeout)
+        .build();
   }
 
   protected String executeCommand(RestTemplate restTemplate, PC pc, int port, String command,
@@ -84,8 +120,10 @@ public class PCClientRequestService {
     }
   }
 
-  private <T> T executeWithFallback(PC pc, Function<Integer, ClientCall<T>> callFactory) {
-    RestTemplate restTemplate = createRestTemplate();
+  private <T> T executeWithFallback(PC pc,
+      RestTemplateFactory restTemplateFactory,
+      Function<Integer, ClientCall<T>> callFactory) {
+    RestTemplate restTemplate = restTemplateFactory.create();
     ResourceAccessException lastConnectionError = null;
     for (Integer port : resolveCandidatePorts(pc)) {
       try {
@@ -156,5 +194,10 @@ public class PCClientRequestService {
   @FunctionalInterface
   interface ClientCall<T> {
     T execute(RestTemplate restTemplate);
+  }
+
+  @FunctionalInterface
+  interface RestTemplateFactory {
+    RestTemplate create();
   }
 }

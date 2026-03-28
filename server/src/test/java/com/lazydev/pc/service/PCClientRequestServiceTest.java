@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.lazydev.pc.model.PC;
 import com.lazydev.pc.model.PCGroup;
+import com.lazydev.pc.model.PCRegisterDto;
 import com.lazydev.provisioning.model.ProvisioningJobStatus;
 import com.lazydev.provisioning.model.ProvisioningTargetOs;
 import com.lazydev.provisioning.repository.ProvisioningJobRepository;
@@ -12,10 +13,12 @@ import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
@@ -140,6 +143,45 @@ class PCClientRequestServiceTest {
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("does not support POST /command")
         .hasMessageContaining("Update ClientMachine");
+  }
+
+  @Test
+  void fetchHealthUsesDedicatedHealthRestTemplate() {
+    PC pc = new PC(1L, "Arch", "192.168.0.100", "AA:BB:CC:DD:EE:FF",
+        "Arch", true, null, false, new PCGroup());
+    pc.setClientPort(9876);
+
+    AtomicBoolean commandTemplateUsed = new AtomicBoolean(false);
+    AtomicBoolean healthTemplateUsed = new AtomicBoolean(false);
+
+    PCClientRequestService service = new PCClientRequestService(
+        new RestTemplateBuilder(),
+        stubProvisioningJobRepository(Collections.emptyList(), Collections.emptyList()),
+        new PCService(null, null, null, null, null, null, null, null)) {
+          @Override
+          protected RestTemplate createRestTemplate() {
+            commandTemplateUsed.set(true);
+            throw new AssertionError("Command rest template should not be used for health");
+          }
+
+          @Override
+          protected RestTemplate createHealthRestTemplate() {
+            healthTemplateUsed.set(true);
+            return new RestTemplate() {
+              @Override
+              public <T> ResponseEntity<T> getForEntity(URI url, Class<T> responseType) {
+                assertThat(url.toString()).isEqualTo("http://192.168.0.100:9876/health");
+                return ResponseEntity.ok(null);
+              }
+            };
+          }
+        };
+
+    ResponseEntity<PCRegisterDto> response = service.fetchHealth(pc);
+
+    assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
+    assertThat(healthTemplateUsed.get()).isTrue();
+    assertThat(commandTemplateUsed.get()).isFalse();
   }
 
   private ProvisioningJobRepository stubProvisioningJobRepository(

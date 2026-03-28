@@ -58,6 +58,10 @@ server:
     debug: false
     healthcheckFixedRateMs: 900000
     healthcheckAsyncPoolSize: 8
+    pcClientCommandConnectTimeoutMs: 5000
+    pcClientCommandReadTimeoutMs: 1800000
+    pcClientHealthConnectTimeoutMs: 3000
+    pcClientHealthReadTimeoutMs: 5000
     authTokenTtlHours: 12
     provisioningSshConnectTimeoutSec: 15
     provisioningSshCommandTimeoutSec: 600

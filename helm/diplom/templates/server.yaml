@@ -84,6 +84,14 @@ spec:
               value: {{ .Values.server.env.healthcheckFixedRateMs | quote }}
             - name: HEALTHCHECK_ASYNC_POOL_SIZE
               value: {{ .Values.server.env.healthcheckAsyncPoolSize | quote }}
+            - name: PC_CLIENT_COMMAND_CONNECT_TIMEOUT_MS
+              value: {{ .Values.server.env.pcClientCommandConnectTimeoutMs | quote }}
+            - name: PC_CLIENT_COMMAND_READ_TIMEOUT_MS
+              value: {{ .Values.server.env.pcClientCommandReadTimeoutMs | quote }}
+            - name: PC_CLIENT_HEALTH_CONNECT_TIMEOUT_MS
+              value: {{ .Values.server.env.pcClientHealthConnectTimeoutMs | quote }}
+            - name: PC_CLIENT_HEALTH_READ_TIMEOUT_MS
+              value: {{ .Values.server.env.pcClientHealthReadTimeoutMs | quote }}
             - name: AUTH_TOKEN_TTL_HOURS
               value: {{ .Values.server.env.authTokenTtlHours | quote }}
             - name: SOFTWARE_INSTALL_STORAGE_PATH

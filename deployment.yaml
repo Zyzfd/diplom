@@ -99,6 +99,14 @@ spec:
               value: '900000'
             - name: HEALTHCHECK_ASYNC_POOL_SIZE
               value: '8'
+            - name: PC_CLIENT_COMMAND_CONNECT_TIMEOUT_MS
+              value: '5000'
+            - name: PC_CLIENT_COMMAND_READ_TIMEOUT_MS
+              value: '1800000'
+            - name: PC_CLIENT_HEALTH_CONNECT_TIMEOUT_MS
+              value: '3000'
+            - name: PC_CLIENT_HEALTH_READ_TIMEOUT_MS
+              value: '5000'
             - name: AUTH_TOKEN_TTL_HOURS
               value: '12'
             - name: AUTH_TOKEN_SECRET
