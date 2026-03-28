@@ -22,4 +22,9 @@ public interface PCRepository extends JpaRepository<PC, Long> {
       + " ORDER BY name", nativeQuery = true)
   public List<PC> findPCsByRegisterDate(@Param("dateFrom") Date dateFrom,
       @Param("dateTo") Date dateTo);
+
+  long countByRemoteDesktopVncCredentialIdOrRemoteDesktopRdpCredentialIdOrRemoteDesktopSshCredentialId(
+      Long remoteDesktopVncCredentialId,
+      Long remoteDesktopRdpCredentialId,
+      Long remoteDesktopSshCredentialId);
 }

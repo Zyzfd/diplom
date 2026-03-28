@@ -136,24 +136,48 @@ class AbstractPc:
             source,
             bool(override_args),
         )
-        command = [
+        base_command = [
             str(winget_executable),
             "install",
             "--id",
             package_id,
             "--exact",
-            "--silent",
             "--disable-interactivity",
             "--accept-source-agreements",
             "--accept-package-agreements",
         ]
+        command = [*base_command, "--silent"]
         if source:
             command.extend(["--source", source])
         if version:
             command.extend(["--version", version])
         if override_args:
             command.extend(["--override", override_args])
-        result = self._run_process(command, "winget install failed")
+        try:
+            result = self._run_process(command, "winget install failed")
+        except RuntimeError as e:
+            fallback_override = self._default_winget_override_args(
+                package_id, override_args
+            )
+            if not fallback_override:
+                raise
+            logging.warning(
+                "Winget install failed for %s, retrying with package-specific override args",
+                package_id,
+            )
+            retry_command = [*base_command]
+            if source:
+                retry_command.extend(["--source", source])
+            if version:
+                retry_command.extend(["--version", version])
+            retry_command.extend(["--override", fallback_override])
+            retry_result = self._run_process(
+                retry_command, "winget install failed"
+            )
+            result = (
+                retry_result
+                + "\n\nwinget fallback applied: package-specific override args were used."
+            )
         logging.info("Winget install completed: packageId=%s", package_id)
         return result
 
@@ -292,6 +316,17 @@ class AbstractPc:
             if probe.returncode == 0:
                 return [py, "-m", "_emerge.main", "--ask=n", *packages]
         return ["emerge", "--ask=n", *packages]
+
+    def _default_winget_override_args(self, package_id, override_args):
+        if override_args or not package_id:
+            return None
+        normalized_package_id = package_id.strip().lower()
+        if normalized_package_id == "anaconda.anaconda3":
+            return (
+                "/InstallationType=AllUsers /RegisterPython=0 /S "
+                "/D=C:\\ProgramData\\Anaconda3"
+            )
+        return None
 
     def _run_process(self, command, error_prefix, env=None):
         try:

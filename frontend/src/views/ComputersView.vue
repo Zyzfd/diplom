@@ -39,7 +39,7 @@
           <button class="btn secondary" :disabled="!hasSelection" @click="runBatchWake">
             Включить (WOL)
           </button>
-          <button class="btn destructive" :disabled="!hasSelection" @click="runBatch('poweroff')">
+          <button class="btn secondary danger-outline" :disabled="!hasSelection" @click="runBatch('poweroff')">
             Выключить
           </button>
         </div>
@@ -59,8 +59,11 @@
 
       <section class="action-card danger-card">
         <div class="section-label">Опасные действия</div>
+        <p class="danger-copy">
+          Используйте только для чистки инвентаря: выбранные ПК будут удалены из системы сразу.
+        </p>
         <div class="buttons">
-          <button class="btn destructive" :disabled="!hasSelection" @click="runBatchDelete">
+          <button class="btn secondary danger-outline" :disabled="!hasSelection" @click="runBatchDelete">
             Удалить выбранные ПК
           </button>
         </div>
@@ -242,7 +245,7 @@ const refresh = () => load();
 }
 .toolbar-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 12px;
 }
 .action-card {
@@ -258,7 +261,7 @@ const refresh = () => load();
 }
 .danger-card {
   border-color: rgba(255, 107, 107, 0.18);
-  background: rgba(255, 107, 107, 0.05);
+  background: rgba(255, 107, 107, 0.03);
 }
 .section-label {
   color: var(--muted);
@@ -266,13 +269,26 @@ const refresh = () => load();
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.danger-copy {
+  margin: -2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
 .buttons {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
 }
 .buttons .btn {
-  flex: 1 1 160px;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+.danger-outline {
+  border-color: rgba(255, 107, 107, 0.45);
+  color: #ff9f9f;
 }
 .error { color: var(--danger); }
 

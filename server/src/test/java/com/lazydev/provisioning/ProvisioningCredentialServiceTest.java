@@ -32,6 +32,7 @@ class ProvisioningCredentialServiceTest {
     ProvisioningCredentialService service = new ProvisioningCredentialService(
         credentialRepository,
         null,
+        null,
         secretCryptoService,
         null,
         new ValidatorUtil());

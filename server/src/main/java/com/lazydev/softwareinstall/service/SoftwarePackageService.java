@@ -57,13 +57,13 @@ public class SoftwarePackageService {
   @Transactional(readOnly = true)
   public List<SoftwarePackageDto> findAll() {
     return softwarePackageRepository.findAllByOrderByCreatedAtDesc().stream()
-        .map(this::toDto)
+        .map(softwarePackage -> toDto(softwarePackage, false))
         .toList();
   }
 
   @Transactional(readOnly = true)
   public SoftwarePackageDto findById(Long id) {
-    return toDto(findEntityById(id));
+    return toDto(findEntityById(id), true);
   }
 
   public SoftwarePackage findEntityById(Long id) {
@@ -106,7 +106,7 @@ public class SoftwarePackageService {
         softwarePackage.getName(),
         softwarePackage.getArchiveOriginalFileName(),
         archive.getSize());
-    return toDto(softwarePackage);
+    return toDto(softwarePackage, true);
   }
 
   @Transactional
@@ -142,7 +142,7 @@ public class SoftwarePackageService {
         selectedMstPaths.size(),
         request.getInstallProperties() == null ? 0 : request.getInstallProperties().size(),
         StringUtils.hasText(saved.getAdditionalArgs()));
-    return toDto(saved);
+    return toDto(saved, true);
   }
 
   @Transactional
@@ -164,7 +164,7 @@ public class SoftwarePackageService {
         saved.getWingetPackageId(),
         saved.getWingetVersion(),
         saved.getWingetSource());
-    return toDto(saved);
+    return toDto(saved, true);
   }
 
   @Transactional
@@ -193,7 +193,7 @@ public class SoftwarePackageService {
         debianPackages.size(),
         archPackages.size(),
         calculatePackages.size());
-    return toDto(saved);
+    return toDto(saved, true);
   }
 
   public Path resolveArchivePath(SoftwarePackage softwarePackage) {
@@ -215,9 +215,14 @@ public class SoftwarePackageService {
   }
 
   public SoftwarePackageDto toDto(SoftwarePackage softwarePackage) {
-    ArchiveContents contents = softwarePackage.getType() == SoftwarePackageType.WINDOWS_ARCHIVE_MSI
-        ? scanArchive(softwarePackage)
-        : ArchiveContents.EMPTY;
+    return toDto(softwarePackage, true);
+  }
+
+  private SoftwarePackageDto toDto(SoftwarePackage softwarePackage, boolean includeArchiveContents) {
+    ArchiveContents contents = includeArchiveContents
+        && softwarePackage.getType() == SoftwarePackageType.WINDOWS_ARCHIVE_MSI
+            ? scanArchive(softwarePackage)
+            : ArchiveContents.EMPTY;
     List<String> selectedMstPaths = readStringList(softwarePackage.getSelectedMstPathsJson());
     Map<String, String> installProperties = readStringMap(softwarePackage.getInstallPropertiesJson());
     List<String> debianPackages = readStringList(softwarePackage.getDebianPackagesJson());

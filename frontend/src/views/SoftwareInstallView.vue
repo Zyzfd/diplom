@@ -170,10 +170,19 @@
             </span>
           </div>
 
+          <p v-if="selectedArchivePackageLoading" class="hint">
+            Загружаю содержимое архива и доступные MSI/MST...
+          </p>
+
           <form class="form-grid" @submit.prevent="saveArchiveConfig">
             <div class="field full">
               <label for="selectedMsiPath">MSI для установки</label>
-              <select id="selectedMsiPath" v-model="archiveConfigForm.selectedMsiPath" required>
+              <select
+                id="selectedMsiPath"
+                v-model="archiveConfigForm.selectedMsiPath"
+                :disabled="selectedArchivePackageLoading"
+                required
+              >
                 <option value="">Выберите MSI</option>
                 <option
                   v-for="path in selectedArchivePackage.availableMsiPaths || []"
@@ -532,6 +541,7 @@ import {
   deleteSoftwareInstallJob,
   fetchSoftwareInstallJob,
   fetchSoftwareInstallJobs,
+  fetchSoftwarePackage,
   fetchSoftwarePackages,
   startSoftwareInstallJob
 } from '@/api/softwareInstall';
@@ -547,8 +557,10 @@ const selectedJobId = ref(null);
 const selectedJob = ref(null);
 const archiveConfigPackageId = ref(null);
 const archiveInput = ref(null);
+const archivePackageDetails = ref({});
 
 const packagesLoading = ref(false);
+const selectedArchivePackageLoading = ref(false);
 const groupsLoading = ref(false);
 const jobsLoading = ref(false);
 const jobDetailLoading = ref(false);
@@ -606,9 +618,13 @@ const wingetPackages = computed(() =>
 const linuxPackages = computed(() =>
   packages.value.filter((pkg) => pkg.type === 'LINUX_REPOSITORY')
 );
-const selectedArchivePackage = computed(() =>
-  archivePackages.value.find((pkg) => pkg.id === archiveConfigPackageId.value) || null
-);
+const selectedArchivePackage = computed(() => {
+  const summary = archivePackages.value.find((pkg) => pkg.id === archiveConfigPackageId.value) || null;
+  if (!summary) {
+    return null;
+  }
+  return archivePackageDetails.value[summary.id] || summary;
+});
 const selectedInstallPackage = computed(() =>
   packages.value.find((pkg) => pkg.id === installForm.value.packageId) || null
 );
@@ -736,6 +752,16 @@ const replacePackage = (updatedPackage) => {
   packages.value = next;
 };
 
+const setArchivePackageDetails = (pkg) => {
+  if (!pkg?.id) {
+    return;
+  }
+  archivePackageDetails.value = {
+    ...archivePackageDetails.value,
+    [pkg.id]: pkg
+  };
+};
+
 const populateArchiveConfig = (pkg) => {
   archiveConfigForm.value = {
     selectedMsiPath: pkg?.selectedMsiPath || '',
@@ -749,6 +775,41 @@ const populateArchiveConfig = (pkg) => {
 
 watch(selectedArchivePackage, (pkg) => {
   populateArchiveConfig(pkg);
+}, { immediate: true });
+
+const ensureArchivePackageDetails = async (packageId) => {
+  if (!packageId) {
+    return;
+  }
+  const summary = archivePackages.value.find((pkg) => pkg.id === packageId);
+  if (!summary) {
+    return;
+  }
+  if (Object.prototype.hasOwnProperty.call(archivePackageDetails.value, packageId) || !summary.archiveOriginalFileName) {
+    return;
+  }
+  selectedArchivePackageLoading.value = true;
+  packagesError.value = '';
+  try {
+    const details = await fetchSoftwarePackage(packageId);
+    setArchivePackageDetails(details);
+    replacePackage({
+      ...summary,
+      selectedMsiPath: details.selectedMsiPath,
+      selectedMstPaths: details.selectedMstPaths,
+      installProperties: details.installProperties,
+      additionalArgs: details.additionalArgs,
+      configured: details.configured
+    });
+  } catch (e) {
+    packagesError.value = e.message || 'Не удалось загрузить содержимое архива';
+  } finally {
+    selectedArchivePackageLoading.value = false;
+  }
+};
+
+watch(archiveConfigPackageId, (packageId) => {
+  ensureArchivePackageDetails(packageId);
 }, { immediate: true });
 
 const loadGroups = async () => {
@@ -768,11 +829,19 @@ const loadPackages = async () => {
   packagesError.value = '';
   try {
     packages.value = await fetchSoftwarePackages();
+    archivePackageDetails.value = Object.fromEntries(
+      Object.entries(archivePackageDetails.value).filter(([id]) =>
+        packages.value.some((pkg) => pkg.id === Number(id))
+      )
+    );
     if (archiveConfigPackageId.value && !packages.value.some((pkg) => pkg.id === archiveConfigPackageId.value)) {
       archiveConfigPackageId.value = null;
     }
     if (installForm.value.packageId && !packages.value.some((pkg) => pkg.id === installForm.value.packageId)) {
       installForm.value.packageId = null;
+    }
+    if (archiveConfigPackageId.value) {
+      await ensureArchivePackageDetails(archiveConfigPackageId.value);
     }
   } catch (e) {
     packagesError.value = e.message || 'Не удалось загрузить пакеты';
@@ -896,6 +965,7 @@ const uploadArchivePackage = async () => {
       archiveUploadForm.value.file
     );
     replacePackage(created);
+    setArchivePackageDetails(created);
     archiveConfigPackageId.value = created.id;
     prepareInstall(created);
     packageSuccess.value = `Архивный пакет "${created.name}" загружен`;
@@ -931,6 +1001,7 @@ const saveArchiveConfig = async () => {
       additionalArgs: archiveConfigForm.value.additionalArgs?.trim() || ''
     });
     replacePackage(updated);
+    setArchivePackageDetails(updated);
     prepareInstall(updated);
     packageSuccess.value = `Конфигурация архива "${updated.name}" сохранена`;
   } catch (e) {
@@ -1083,6 +1154,14 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
+.column,
+.package-item,
+.job-item,
+.target-item,
+.detail-card {
+  min-width: 0;
+}
+
 .section-head {
   display: flex;
   align-items: flex-start;
@@ -1172,6 +1251,15 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   color: var(--text);
+  align-items: flex-start;
+}
+
+.meta-row span:last-child,
+.package-head h4,
+.job-head h4,
+.target-head h4 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .label,
@@ -1264,7 +1352,7 @@ onBeforeUnmount(() => {
   margin-top: 10px;
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1500px) {
   .install-grid {
     grid-template-columns: 1fr;
   }

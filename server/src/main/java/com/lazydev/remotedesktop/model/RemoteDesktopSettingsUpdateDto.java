@@ -33,6 +33,8 @@ public class RemoteDesktopSettingsUpdateDto {
   @Size(max = 512)
   private String password;
 
+  private Long credentialId;
+
   private Boolean readOnly;
 
   private Boolean clearPassword;

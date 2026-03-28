@@ -194,12 +194,39 @@
         </select>
       </div>
 
+      <div class="field">
+        <label>Учетные данные</label>
+        <select v-model="remoteForm.credentialId" :disabled="remoteCredentialsLoading">
+          <option :value="null">Ввести вручную</option>
+          <option
+            v-for="credential in provisioningCredentials"
+            :key="credential.id"
+            :value="credential.id"
+          >
+            {{ credential.name }}{{ credential.username ? ` (${credential.username})` : '' }}
+          </option>
+        </select>
+        <small class="field-hint">
+          Можно использовать сохраненные учетные данные из раздела автоматического развертывания.
+        </small>
+      </div>
+
       <div v-if="requiresUsername" class="field">
         <label>Username</label>
         <input
+          v-if="!usesCredential"
           v-model.trim="remoteForm.username"
           :placeholder="isRdp ? 'Например: Administrator' : 'Например: root'"
         />
+        <input
+          v-else
+          :value="selectedCredentialUsername || 'Логин берется из выбранных учетных данных'"
+          disabled
+        />
+        <small v-if="usesCredential" class="field-hint">
+          Логин подставится из учетных данных
+          <strong>{{ selectedCredentialName || 'без названия' }}</strong>.
+        </small>
       </div>
 
       <div v-if="isRdp" class="field">
@@ -210,13 +237,27 @@
       <div class="field">
         <label>{{ isVnc ? 'Password' : 'Password / SSH password' }}</label>
         <input
+          v-if="!usesCredential"
           v-model="remoteForm.password"
           type="password"
           autocomplete="new-password"
           :placeholder="visibleHasSavedPassword ? 'Оставьте пустым, чтобы не менять' : 'Введите пароль'"
         />
+        <input
+          v-else
+          type="password"
+          autocomplete="off"
+          disabled
+          :placeholder="selectedCredentialName ? `Используется пароль из «${selectedCredentialName}»` : 'Пароль берется из учетных данных'"
+        />
         <small v-if="visibleHasSavedPassword" class="field-hint">
-          Сохраненный пароль не показывается повторно. Пустое поле не удаляет его и не заменяет.
+          {{ usesCredential
+            ? 'Пароль хранится в выбранных учетных данных и не показывается повторно.'
+            : 'Сохраненный пароль не показывается повторно. Пустое поле не удаляет его и не заменяет.' }}
+        </small>
+        <small v-else-if="usesCredential" class="field-hint">
+          Для этого протокола будет использован пароль из выбранных учетных данных.
+          <span v-if="isVnc">Логин VNC при подключении не используется.</span>
         </small>
       </div>
 
@@ -228,7 +269,7 @@
         </span>
       </label>
 
-      <label v-if="visibleHasSavedPassword" class="toggle-card">
+      <label v-if="visibleHasSavedPassword && !usesCredential" class="toggle-card">
         <input v-model="remoteForm.clearPassword" type="checkbox" />
         <span>
           <strong>Сбросить сохраненный пароль</strong>
@@ -238,6 +279,7 @@
 
       <div class="remote-meta full-span">
         <span>Хост подключения: <strong>{{ visibleRemoteHost }}</strong></span>
+        <span>Учетные данные: <strong>{{ selectedCredentialName || 'ручной ввод' }}</strong></span>
         <span>Пароль: <strong>{{ visibleHasSavedPassword ? 'сохранен' : 'не задан' }}</strong></span>
       </div>
 
@@ -322,6 +364,7 @@ import {
   updateRemoteDesktopSettings,
   wakePc
 } from '@/api/pcs';
+import { fetchProvisioningCredentials } from '@/api/provisioning';
 import { runCommand, runCustomCommand } from '@/api/commands';
 
 const route = useRoute();
@@ -329,6 +372,7 @@ const router = useRouter();
 
 const pc = ref(null);
 const groups = ref([]);
+const provisioningCredentials = ref([]);
 const programs = ref([]);
 const programsLoaded = ref(false);
 const programsLoading = ref(false);
@@ -338,6 +382,7 @@ const commandResult = ref('');
 const error = ref('');
 const deleteLoading = ref(false);
 const groupsLoading = ref(false);
+const remoteCredentialsLoading = ref(false);
 const metadataSaving = ref(false);
 const metadataEditing = ref(false);
 const remoteSettings = ref(null);
@@ -353,6 +398,7 @@ const remoteForm = reactive({
   protocol: 'VNC',
   host: '',
   port: 5900,
+  credentialId: null,
   username: '',
   domain: '',
   password: '',
@@ -405,6 +451,7 @@ const buildRemoteDraftValues = (protocol, settings = remoteSettings.value) => {
     protocol,
     host: profile?.host || pc.value?.ip || '',
     port: Number(profile?.port) || defaultRemotePort(protocol),
+    credentialId: profile?.credentialId ?? null,
     username: profile?.username || '',
     domain: profile?.domain || '',
     password: '',
@@ -524,10 +571,27 @@ const normalizeValue = (value) => {
 };
 
 const currentRemoteDraft = computed(() => remoteProtocolDrafts[selectedProtocol.value] || null);
+const currentRemoteProfile = computed(
+  () => resolveRemoteProfile(remoteSettings.value, selectedProtocol.value)
+);
 const savedRemoteProfile = computed(
   () => buildRemoteDraftValues(selectedProtocol.value, remoteSettings.value)
 );
 const visibleHasSavedPassword = computed(() => Boolean(currentRemoteDraft.value?.hasSavedPassword));
+const usesCredential = computed(() => currentRemoteDraft.value?.credentialId != null);
+const currentRemoteCredential = computed(() => {
+  const credentialId = currentRemoteDraft.value?.credentialId;
+  if (credentialId == null) {
+    return null;
+  }
+  return provisioningCredentials.value.find((credential) => credential.id === credentialId) || null;
+});
+const selectedCredentialName = computed(
+  () => currentRemoteCredential.value?.name || currentRemoteProfile.value?.credentialName || ''
+);
+const selectedCredentialUsername = computed(
+  () => currentRemoteCredential.value?.username || currentRemoteProfile.value?.username || ''
+);
 const visibleRemoteHost = computed(() => normalizeValue(remoteForm.host) || pc.value?.ip || '-');
 
 const remoteFormDirty = computed(() => {
@@ -545,13 +609,14 @@ const remoteFormDirty = computed(() => {
     || currentProtocol !== (settings.protocol || defaultSelectedRemoteProtocol())
     || normalizeValue(remoteForm.host) !== normalizeValue(savedProfile.host)
     || currentPort !== Number(savedProfile.port)
-    || normalizeValue(requiresUsername.value ? remoteForm.username : null)
-      !== normalizeValue(savedProfile.username)
+    || normalizeValue(requiresUsername.value && !usesCredential.value ? remoteForm.username : null)
+      !== normalizeValue(savedProfile.credentialId != null ? null : savedProfile.username)
     || normalizeValue(isRdp.value ? remoteForm.domain : null)
       !== normalizeValue(savedProfile.domain)
+    || (remoteForm.credentialId ?? null) !== (savedProfile.credentialId ?? null)
     || (isVnc.value ? Boolean(remoteForm.readOnly) : false) !== Boolean(savedProfile.readOnly)
-    || Boolean(remoteForm.password)
-    || Boolean(remoteForm.clearPassword)
+    || (!usesCredential.value && Boolean(remoteForm.password))
+    || (!usesCredential.value && Boolean(remoteForm.clearPassword))
   );
 });
 
@@ -585,6 +650,7 @@ const writeRemoteDraft = (protocol, values) => {
   draft.protocol = protocol;
   draft.host = values.host || '';
   draft.port = Number(values.port) || defaultRemotePort(protocol);
+  draft.credentialId = values.credentialId ?? null;
   draft.username = values.username || '';
   draft.domain = values.domain || '';
   draft.password = values.password || '';
@@ -633,6 +699,7 @@ const applyProtocolDraft = (protocol) => {
   remoteForm.protocol = protocol;
   remoteForm.host = draft.host || '';
   remoteForm.port = Number(draft.port) || defaultRemotePort(protocol);
+  remoteForm.credentialId = draft.credentialId ?? null;
   remoteForm.username = draft.username || '';
   remoteForm.domain = draft.domain || '';
   remoteForm.password = draft.password || '';
@@ -678,6 +745,17 @@ const loadGroups = async () => {
     error.value = e.message || 'Не удалось загрузить группы ПК';
   } finally {
     groupsLoading.value = false;
+  }
+};
+
+const loadProvisioningCredentials = async () => {
+  remoteCredentialsLoading.value = true;
+  try {
+    provisioningCredentials.value = await fetchProvisioningCredentials();
+  } catch (e) {
+    error.value = e.message || 'Не удалось загрузить список учетных данных';
+  } finally {
+    remoteCredentialsLoading.value = false;
   }
 };
 
@@ -808,9 +886,10 @@ const saveRemoteSettings = async () => {
       protocol: remoteForm.protocol,
       host: remoteForm.host || null,
       port: Number(remoteForm.port),
-      username: requiresUsername.value ? remoteForm.username || null : null,
+      credentialId: remoteForm.credentialId ?? null,
+      username: requiresUsername.value && !usesCredential.value ? remoteForm.username || null : null,
       domain: isRdp.value ? remoteForm.domain || null : null,
-      password: remoteForm.password || null,
+      password: usesCredential.value ? null : remoteForm.password || null,
       readOnly: isVnc.value ? Boolean(remoteForm.readOnly) : false,
       clearPassword: Boolean(remoteForm.clearPassword)
     });
@@ -832,9 +911,12 @@ const autoConfigureRemoteAccess = async () => {
     const job = await autoConfigureRemoteDesktop(pcId(), {
       host: remoteForm.host || null,
       port: Number(remoteForm.port) || null,
-      username: autoSetupProtocol.value === 'RDP' ? (remoteForm.username || null) : null,
+      credentialId: remoteForm.credentialId ?? null,
+      username: autoSetupProtocol.value === 'RDP' && !usesCredential.value
+        ? (remoteForm.username || null)
+        : null,
       domain: autoSetupProtocol.value === 'RDP' ? (remoteForm.domain || null) : null,
-      password: remoteForm.password || null,
+      password: usesCredential.value ? null : remoteForm.password || null,
       readOnly: autoSetupProtocol.value === 'VNC' ? Boolean(remoteForm.readOnly) : false,
       clearPassword: Boolean(remoteForm.clearPassword)
     });
@@ -1017,7 +1099,13 @@ const removePc = async () => {
 };
 
 onMounted(async () => {
-  await Promise.all([loadPc(), loadGroups(), loadRemoteSettings(), loadClientUpdateStatus()]);
+  await Promise.all([
+    loadPc(),
+    loadGroups(),
+    loadProvisioningCredentials(),
+    loadRemoteSettings(),
+    loadClientUpdateStatus()
+  ]);
 });
 
 watch(
@@ -1038,7 +1126,13 @@ watch(() => route.params.id, async () => {
   metadataEditing.value = false;
   clientUpdateStatus.value = null;
   clientUpdateMessage.value = '';
-  await Promise.all([loadPc(), loadGroups(), loadRemoteSettings(), loadClientUpdateStatus()]);
+  await Promise.all([
+    loadPc(),
+    loadGroups(),
+    loadProvisioningCredentials(),
+    loadRemoteSettings(),
+    loadClientUpdateStatus()
+  ]);
 });
 </script>
 

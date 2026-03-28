@@ -8,6 +8,10 @@ import com.lazydev.pc.model.PCGroup;
 import com.lazydev.pc.repository.PCRepository;
 import com.lazydev.pc.service.PCClientRequestService;
 import com.lazydev.pc.service.PCService;
+import com.lazydev.provisioning.model.ProvisioningCredential;
+import com.lazydev.provisioning.model.ProvisioningCredentialAuthType;
+import com.lazydev.provisioning.repository.ProvisioningCredentialRepository;
+import com.lazydev.provisioning.service.ProvisioningCredentialService;
 import com.lazydev.provisioning.service.SecretCryptoService;
 import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupRequestDto;
 import com.lazydev.remotedesktop.model.RemoteDesktopAutoSetupResultDto;
@@ -387,6 +391,70 @@ class RemoteDesktopServiceTest {
     assertThat(pc.getRemoteDesktopVncPort()).isNull();
   }
 
+  @Test
+  void createLaunchUsesSharedProvisioningCredentialForSsh() {
+    SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
+    cryptoService.init();
+
+    ProvisioningCredential credential = new ProvisioningCredential();
+    ReflectionTestUtils.setField(credential, "id", 77L);
+    credential.setName("Shared SSH");
+    credential.setUsername("student");
+    credential.setAuthType(ProvisioningCredentialAuthType.SSH_PASSWORD);
+    credential.setEncryptedSecret(cryptoService.encrypt("shared-password"));
+    credential.setEnabled(true);
+    credential.setCreatedAt(new Date());
+    credential.setUpdatedAt(new Date());
+    ProvisioningCredentialService credentialService =
+        provisioningCredentialServiceReturning(credential, cryptoService);
+
+    PC pc = new PC();
+    ReflectionTestUtils.setField(pc, "id", 19L);
+    pc.setName("SharedHost");
+    pc.setIp("10.0.0.90");
+    pc.setMac("AA:BB:CC:DD:EE:55");
+    pc.setOs("Debian Linux");
+    pc.setAlive(true);
+    pc.setRegistrationDate(new Date());
+    pc.setIsUpdate(false);
+    pc.setPcGroup(new PCGroup("lab"));
+
+    RemoteDesktopService service = new RemoteDesktopService(
+        pcServiceReturning(pc),
+        savingPcRepository(),
+        new ValidatorUtil(),
+        credentialService,
+        cryptoService,
+        new ObjectMapper(),
+        noopClientRequestService());
+
+    RemoteDesktopSettingsUpdateDto request = new RemoteDesktopSettingsUpdateDto();
+    request.setEnabled(true);
+    request.setProtocol(RemoteDesktopProtocol.SSH);
+    request.setHost("10.0.0.90");
+    request.setPort(22);
+    request.setCredentialId(77L);
+    request.setClearPassword(false);
+
+    RemoteDesktopSettingsDto settings = service.updateSettings(19L, request);
+
+    assertThat(settings.getSsh().getCredentialId()).isEqualTo(77L);
+    assertThat(settings.getSsh().getCredentialName()).isEqualTo("Shared SSH");
+    assertThat(settings.getSsh().getUsername()).isEqualTo("student");
+    assertThat(settings.getSsh().getHasPassword()).isTrue();
+    assertThat(pc.getRemoteDesktopSshCredentialId()).isEqualTo(77L);
+    assertThat(pc.getRemoteDesktopSshEncryptedPassword()).isNull();
+
+    ReflectionTestUtils.setField(service, "enabled", true);
+    ReflectionTestUtils.setField(service, "jsonSecretKey", "00112233445566778899aabbccddeeff");
+    ReflectionTestUtils.setField(service, "sessionTtlSec", 180L);
+
+    RemoteDesktopLaunchDto launch = service.createLaunch(19L);
+
+    assertThat(launch.getProtocol()).isEqualTo(RemoteDesktopProtocol.SSH);
+    assertThat(launch.getAuthData()).isNotBlank();
+  }
+
   private PCService pcServiceReturning(PC pc) {
     return new PCService(null, null, null, null, null, null, null, null) {
       @Override
@@ -422,6 +490,40 @@ class RemoteDesktopServiceTest {
 
   private PCClientRequestService noopClientRequestService() {
     return clientRequestServiceReturning("{\"result\":\"ok\"}", new AtomicReference<>());
+  }
+
+  private ProvisioningCredentialService provisioningCredentialServiceReturning(
+      ProvisioningCredential credential,
+      SecretCryptoService cryptoService) {
+    ProvisioningCredentialRepository repository =
+        (ProvisioningCredentialRepository) Proxy.newProxyInstance(
+            ProvisioningCredentialRepository.class.getClassLoader(),
+            new Class<?>[] {ProvisioningCredentialRepository.class},
+            (proxy, method, args) -> {
+              if ("findById".equals(method.getName())) {
+                return java.util.Objects.equals(credential.getId(), args[0])
+                    ? java.util.Optional.of(credential)
+                    : java.util.Optional.empty();
+              }
+              if ("toString".equals(method.getName())) {
+                return "ProvisioningCredentialRepositoryStub";
+              }
+              if ("hashCode".equals(method.getName())) {
+                return System.identityHashCode(proxy);
+              }
+              if ("equals".equals(method.getName()) && args != null && args.length == 1) {
+                return proxy == args[0];
+              }
+              throw new UnsupportedOperationException(method.getName());
+            });
+
+    return new ProvisioningCredentialService(
+        repository,
+        null,
+        null,
+        cryptoService,
+        null,
+        new ValidatorUtil());
   }
 
   private PCClientRequestService clientRequestServiceReturning(String response,
