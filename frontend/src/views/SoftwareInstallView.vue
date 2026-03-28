@@ -398,6 +398,7 @@
           </div>
           <div class="actions">
             <span class="chip">Автообновление: 5с</span>
+            <span class="chip">Всего: {{ jobsPagination.totalElements }}</span>
             <button class="btn secondary" :disabled="jobsLoading" @click="loadJobs">
               Обновить
             </button>
@@ -447,6 +448,41 @@
               </div>
             </div>
           </article>
+        </div>
+
+        <div v-if="jobsPagination.totalElements > 0" class="jobs-pagination">
+          <div class="pagination-meta">
+            <span>Страница {{ jobsPagination.page + 1 }} из {{ visibleJobsTotalPages }}</span>
+            <span>На странице: {{ jobsPagination.size }}</span>
+          </div>
+          <div class="pagination-actions">
+            <label class="page-size-field">
+              <span>Показывать</span>
+              <select
+                v-model.number="jobsPagination.size"
+                :disabled="jobsLoading"
+                @change="changeJobsPageSize"
+              >
+                <option v-for="size in JOBS_PAGE_SIZE_OPTIONS" :key="size" :value="size">
+                  {{ size }}
+                </option>
+              </select>
+            </label>
+            <button
+              class="btn secondary compact"
+              :disabled="jobsLoading || jobsPagination.first"
+              @click="changeJobsPage(jobsPagination.page - 1)"
+            >
+              Назад
+            </button>
+            <button
+              class="btn secondary compact"
+              :disabled="jobsLoading || jobsPagination.last"
+              @click="changeJobsPage(jobsPagination.page + 1)"
+            >
+              Вперед
+            </button>
+          </div>
         </div>
 
         <p v-else class="empty">Install job пока нет</p>
@@ -548,10 +584,19 @@ import {
 
 const defaultServerUrl = import.meta.env.VITE_API_URL || window.location.origin;
 const AUTO_REFRESH_MS = 5000;
+const JOBS_PAGE_SIZE_OPTIONS = [10, 20, 50];
 
 const groups = ref([]);
 const packages = ref([]);
 const jobs = ref([]);
+const jobsPagination = ref({
+  page: 0,
+  size: 10,
+  totalElements: 0,
+  totalPages: 0,
+  first: true,
+  last: true
+});
 const selectedIds = ref([]);
 const selectedJobId = ref(null);
 const selectedJob = ref(null);
@@ -646,6 +691,7 @@ const canStartInstall = computed(() => {
   }
   return true;
 });
+const visibleJobsTotalPages = computed(() => Math.max(jobsPagination.value.totalPages, 1));
 
 let jobsTimer = null;
 
@@ -871,11 +917,34 @@ const loadSelectedJob = async () => {
   }
 };
 
-const loadJobs = async () => {
+const loadJobs = async (options = {}) => {
+  const { allowPageFallback = true } = options;
   jobsLoading.value = true;
   jobsError.value = '';
   try {
-    jobs.value = await fetchSoftwareInstallJobs();
+    const response = await fetchSoftwareInstallJobs({
+      page: jobsPagination.value.page,
+      size: jobsPagination.value.size
+    });
+    jobs.value = response.content || [];
+    jobsPagination.value = {
+      page: response.page ?? 0,
+      size: response.size ?? jobsPagination.value.size,
+      totalElements: response.totalElements ?? 0,
+      totalPages: response.totalPages ?? 0,
+      first: response.first ?? true,
+      last: response.last ?? true
+    };
+    if (
+      !jobs.value.length &&
+      jobsPagination.value.page > 0 &&
+      jobsPagination.value.totalElements > 0 &&
+      allowPageFallback
+    ) {
+      jobsPagination.value.page -= 1;
+      await loadJobs({ allowPageFallback: false });
+      return;
+    }
     if (!selectedJobId.value && jobs.value.length) {
       selectedJobId.value = jobs.value[0].id;
     }
@@ -887,6 +956,20 @@ const loadJobs = async () => {
   } finally {
     jobsLoading.value = false;
   }
+};
+
+const changeJobsPage = async (nextPage) => {
+  const safePage = Math.max(0, nextPage);
+  if (safePage === jobsPagination.value.page) {
+    return;
+  }
+  jobsPagination.value.page = safePage;
+  await loadJobs();
+};
+
+const changeJobsPageSize = async () => {
+  jobsPagination.value.page = 0;
+  await loadJobs();
 };
 
 const deleteJob = async (job, force = false) => {
@@ -1097,6 +1180,7 @@ const startInstall = async () => {
     installSuccess.value = `Install job #${created.id} запущена`;
     selectedJobId.value = created.id;
     selectedJob.value = created;
+    jobsPagination.value.page = 0;
     await loadJobs();
   } catch (e) {
     installError.value = e.message || 'Не удалось запустить install job';
@@ -1149,7 +1233,10 @@ onBeforeUnmount(() => {
 .job-list,
 .target-list,
 .package-list,
-.property-list {
+.property-list,
+.jobs-pagination,
+.pagination-actions,
+.pagination-meta {
   display: grid;
   gap: 12px;
 }
@@ -1200,6 +1287,37 @@ onBeforeUnmount(() => {
 
 .job-actions {
   justify-content: flex-end;
+}
+
+.jobs-pagination {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pagination-meta {
+  grid-template-columns: repeat(2, max-content);
+  gap: 16px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.pagination-actions {
+  grid-template-columns: max-content max-content max-content;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.page-size-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.page-size-field select {
+  min-width: 84px;
 }
 
 .danger-outline {
@@ -1374,6 +1492,12 @@ onBeforeUnmount(() => {
   .section-head {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .pagination-meta,
+  .pagination-actions {
+    grid-template-columns: 1fr;
+    justify-content: stretch;
   }
 }
 </style>

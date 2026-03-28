@@ -136,7 +136,122 @@ class AbstractPc:
             source,
             bool(override_args),
         )
-        base_command = [
+        try:
+            result = self._run_winget_install_attempts(
+                winget_executable, package_id, version, source, override_args
+            )
+        except RuntimeError as e:
+            if self._is_anaconda_package(package_id):
+                logging.warning(
+                    "All generic winget attempts failed for %s, falling back to direct installer execution",
+                    package_id,
+                )
+                result = self._install_anaconda_direct_fallback(
+                    winget_executable, package_id, version, source
+                )
+            else:
+                raise e
+        logging.info("Winget install completed: packageId=%s", package_id)
+        return result
+
+    def _run_winget_install_attempts(
+        self, winget_executable, package_id, version=None, source=None, override_args=None
+    ):
+        attempt_errors = []
+        attempts = self._build_winget_install_attempts(
+            winget_executable, package_id, version, source, override_args
+        )
+        for attempt in attempts:
+            logging.info(
+                "Winget install attempt: packageId=%s, mode=%s",
+                package_id,
+                attempt["name"],
+            )
+            try:
+                result = self._run_process(
+                    attempt["command"], "winget install failed"
+                )
+                note = attempt.get("success_note")
+                if note:
+                    return result + "\n\n" + note
+                return result
+            except RuntimeError as e:
+                logging.warning(
+                    "Winget install attempt failed: packageId=%s, mode=%s, error=%s",
+                    package_id,
+                    attempt["name"],
+                    e,
+                )
+                attempt_errors.append((attempt["name"], str(e)))
+        raise RuntimeError(self._format_winget_attempt_errors(attempt_errors))
+
+    def _build_winget_install_attempts(
+        self, winget_executable, package_id, version=None, source=None, override_args=None
+    ):
+        attempts = []
+        override_variants = [
+            {
+                "value": override_args,
+                "suffix": (
+                    "с пользовательскими override args"
+                    if override_args
+                    else "без override args"
+                ),
+                "success_note": (
+                    "winget fallback applied: install succeeded with user-provided override args."
+                    if override_args
+                    else None
+                ),
+            }
+        ]
+        if not override_args:
+            fallback_override = self._default_winget_override_args(
+                package_id, override_args
+            )
+            if fallback_override:
+                override_variants.append(
+                    {
+                        "value": fallback_override,
+                        "suffix": "с package-specific override args",
+                        "success_note": "winget fallback applied: install succeeded with package-specific override args.",
+                    }
+                )
+
+        scope_variants = [
+            {"value": None, "label": "default scope"},
+            {"value": "machine", "label": "machine scope"},
+            {"value": "user", "label": "user scope"},
+        ]
+
+        for override_variant in override_variants:
+            for scope_variant in scope_variants:
+                attempts.append(
+                    {
+                        "name": f"{scope_variant['label']} / {override_variant['suffix']}",
+                        "command": self._build_winget_install_command(
+                            winget_executable,
+                            package_id,
+                            version,
+                            source,
+                            override_variant["value"],
+                            scope_variant["value"],
+                        ),
+                        "success_note": override_variant["success_note"],
+                    }
+                )
+
+        return attempts
+
+    def _build_winget_install_command(
+        self,
+        winget_executable,
+        package_id,
+        version=None,
+        source=None,
+        override_args=None,
+        scope=None,
+    ):
+        command = [
             str(winget_executable),
             "install",
             "--id",
@@ -145,41 +260,25 @@ class AbstractPc:
             "--disable-interactivity",
             "--accept-source-agreements",
             "--accept-package-agreements",
+            "--silent",
         ]
-        command = [*base_command, "--silent"]
         if source:
             command.extend(["--source", source])
         if version:
             command.extend(["--version", version])
+        if scope:
+            command.extend(["--scope", scope])
         if override_args:
             command.extend(["--override", override_args])
-        try:
-            result = self._run_process(command, "winget install failed")
-        except RuntimeError as e:
-            fallback_override = self._default_winget_override_args(
-                package_id, override_args
-            )
-            if not fallback_override:
-                raise
-            logging.warning(
-                "Winget install failed for %s, retrying with package-specific override args",
-                package_id,
-            )
-            retry_command = [*base_command]
-            if source:
-                retry_command.extend(["--source", source])
-            if version:
-                retry_command.extend(["--version", version])
-            retry_command.extend(["--override", fallback_override])
-            retry_result = self._run_process(
-                retry_command, "winget install failed"
-            )
-            result = (
-                retry_result
-                + "\n\nwinget fallback applied: package-specific override args were used."
-            )
-        logging.info("Winget install completed: packageId=%s", package_id)
-        return result
+        return command
+
+    def _format_winget_attempt_errors(self, attempt_errors):
+        if not attempt_errors:
+            return "winget install failed"
+        sections = []
+        for name, message in attempt_errors[-6:]:
+            sections.append(f"--- {name} ---\n{message}")
+        return "All winget install attempts failed\n\n" + "\n\n".join(sections)
 
     def install_windows_archive_msi(
         self,
@@ -320,13 +419,93 @@ class AbstractPc:
     def _default_winget_override_args(self, package_id, override_args):
         if override_args or not package_id:
             return None
-        normalized_package_id = package_id.strip().lower()
-        if normalized_package_id == "anaconda.anaconda3":
+        if self._is_anaconda_package(package_id):
             return (
-                "/InstallationType=AllUsers /RegisterPython=0 /S "
+                "/InstallationType=AllUsers /AddToPath=0 /RegisterPython=0 /S "
                 "/D=C:\\ProgramData\\Anaconda3"
             )
         return None
+
+    def _is_anaconda_package(self, package_id):
+        return bool(package_id) and package_id.strip().lower() == "anaconda.anaconda3"
+
+    def _install_anaconda_direct_fallback(
+        self, winget_executable, package_id, version=None, source=None
+    ):
+        with tempfile.TemporaryDirectory(prefix="clientmachine-anaconda-") as work_dir:
+            work_path = Path(work_dir)
+            download_command = [
+                str(winget_executable),
+                "download",
+                "--id",
+                package_id,
+                "--exact",
+                "--accept-source-agreements",
+                "--accept-package-agreements",
+                "--download-directory",
+                str(work_path),
+            ]
+            if source:
+                download_command.extend(["--source", source])
+            if version:
+                download_command.extend(["--version", version])
+
+            download_output = self._run_process(
+                download_command, "winget download failed"
+            )
+            installer_path = self._find_downloaded_installer(work_path)
+            if installer_path is None:
+                raise RuntimeError(
+                    "Anaconda direct install fallback failed: installer executable was "
+                    "not found after winget download"
+                )
+
+            machine_install_command = [
+                str(installer_path),
+                "/InstallationType=AllUsers",
+                "/AddToPath=0",
+                "/RegisterPython=0",
+                "/S",
+                "/D=C:\\ProgramData\\Anaconda3",
+            ]
+            try:
+                self._run_process(
+                    machine_install_command, "Anaconda direct installer failed"
+                )
+                install_mode = "AllUsers"
+            except RuntimeError as machine_error:
+                logging.warning(
+                    "Direct AllUsers Anaconda install failed, retrying JustMe mode: %s",
+                    machine_error,
+                )
+                user_install_command = [
+                    str(installer_path),
+                    "/InstallationType=JustMe",
+                    "/AddToPath=0",
+                    "/RegisterPython=0",
+                    "/S",
+                    "/D=C:\\Anaconda3",
+                ]
+                self._run_process(
+                    user_install_command, "Anaconda direct installer failed"
+                )
+                install_mode = "JustMe"
+
+            return (
+                (download_output + "\n\n") if download_output else ""
+            ) + (
+                "winget fallback applied: Anaconda installer was downloaded and executed "
+                f"directly in {install_mode} mode from {installer_path.name}."
+            )
+
+    def _find_downloaded_installer(self, work_path):
+        candidates = sorted(work_path.rglob("*.exe"))
+        if not candidates:
+            return None
+        for candidate in candidates:
+            if "anaconda" in candidate.name.lower():
+                return candidate
+        return candidates[0]
 
     def _run_process(self, command, error_prefix, env=None):
         try:

@@ -77,7 +77,6 @@ public class RemoteDesktopService {
   private final ObjectMapper objectMapper;
   private final PCClientRequestService pcClientRequestService;
 
-  @Autowired
   public RemoteDesktopService(
       PCService pcService,
       PCRepository pcRepository,
@@ -95,6 +94,7 @@ public class RemoteDesktopService {
         pcClientRequestService);
   }
 
+  @Autowired
   public RemoteDesktopService(
       PCService pcService,
       PCRepository pcRepository,

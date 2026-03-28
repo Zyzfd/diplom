@@ -23,11 +23,22 @@ import com.lazydev.remotedesktop.service.RemoteDesktopService;
 import com.lazydev.util.validation.ValidatorUtil;
 import java.util.Date;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class RemoteDesktopServiceTest {
+  @Test
+  void springAutowiredConstructorIncludesProvisioningCredentialService() {
+    var constructors = Arrays.asList(RemoteDesktopService.class.getDeclaredConstructors());
+
+    assertThat(constructors)
+        .anyMatch(constructor -> constructor.isAnnotationPresent(Autowired.class)
+            && Arrays.asList(constructor.getParameterTypes()).contains(ProvisioningCredentialService.class));
+  }
+
   @Test
   void getSettingsDefaultsToVncForLinuxPc() {
     SecretCryptoService cryptoService = new SecretCryptoService("test-crypto-secret");
