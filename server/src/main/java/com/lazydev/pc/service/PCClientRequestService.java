@@ -53,7 +53,7 @@ public class PCClientRequestService {
     this.healthReadTimeout = Duration.ofMillis(healthReadTimeoutMs);
   }
 
-  PCClientRequestService(RestTemplateBuilder restTemplateBuilder,
+  public PCClientRequestService(RestTemplateBuilder restTemplateBuilder,
       ProvisioningJobRepository provisioningJobRepository, PCService pcService) {
     this(restTemplateBuilder, provisioningJobRepository, pcService, 5000, 1800000, 3000, 5000);
   }
