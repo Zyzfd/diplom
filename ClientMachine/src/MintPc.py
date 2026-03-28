@@ -16,6 +16,7 @@ class MintPc(AbstractPc):
             cwd=context or self._start_path,
             text=True,
             encoding=self._codec,
+            env=self._build_subprocess_env(),
         )
         return result.stderr + result.stdout
 
@@ -49,6 +50,7 @@ class MintPc(AbstractPc):
             cwd=context,
             text=True,
             encoding=self._codec,
+            env=self._build_subprocess_env(),
         )
         return result.stderr + result.stdout
 

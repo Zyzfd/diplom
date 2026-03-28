@@ -53,6 +53,22 @@ class AbstractPc:
     def run_command(self, cmd):
         pass
 
+    def _build_subprocess_env(self, extra_env=None):
+        env = os.environ.copy()
+        if os.name != "nt":
+            if env.get("LD_LIBRARY_PATH_ORIG"):
+                env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
+            else:
+                env.pop("LD_LIBRARY_PATH", None)
+            env.pop("PYTHONHOME", None)
+            env.pop("PYTHONPATH", None)
+            for key in list(env.keys()):
+                if key.startswith("_PYI"):
+                    env.pop(key, None)
+        if extra_env:
+            env.update(extra_env)
+        return env
+
     def calculate_broadcast_from_cidr(self, cidr):
         if not cidr:
             return None
@@ -359,8 +375,7 @@ class AbstractPc:
         )
 
         if manager == "apt":
-            env = os.environ.copy()
-            env["DEBIAN_FRONTEND"] = "noninteractive"
+            env = {"DEBIAN_FRONTEND": "noninteractive"}
             update_output = self._run_process(
                 ["apt-get", "update"], "apt-get update failed", env=env
             )
@@ -409,6 +424,7 @@ class AbstractPc:
                     text=True,
                     encoding="utf-8",
                     errors="replace",
+                    env=self._build_subprocess_env(),
                 )
             except OSError:
                 continue
@@ -517,7 +533,7 @@ class AbstractPc:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                env=env,
+                env=self._build_subprocess_env(env),
             )
         except OSError as e:
             raise RuntimeError(f"{error_prefix}: {e}") from e
