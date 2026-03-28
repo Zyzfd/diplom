@@ -1,5 +1,6 @@
 package com.lazydev.user.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -29,6 +30,7 @@ public class User {
   @Column(nullable = false, length = 64)
   @NotBlank
   @Size(min = 6, max = 64)
+  @JsonIgnore
   @Getter
   @Setter
   private String password;

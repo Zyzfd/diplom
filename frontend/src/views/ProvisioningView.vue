@@ -53,6 +53,25 @@
             </tbody>
           </table>
         </div>
+        <div class="credentials-cards">
+          <article v-for="credential in credentials" :key="`card-${credential.id}`" class="credential-card">
+            <div class="credential-card-head">
+              <div>
+                <strong>{{ credential.name }}</strong>
+                <div class="meta">{{ credential.username }}</div>
+              </div>
+              <span class="chip">Пароль</span>
+            </div>
+            <button
+              class="btn danger btn-small"
+              :disabled="deletingCredentialId === credential.id"
+              @click="removeCredential(credential)"
+            >
+              {{ deletingCredentialId === credential.id ? 'Удаление...' : 'Удалить' }}
+            </button>
+          </article>
+          <div v-if="!credentials.length" class="empty credentials-cards-empty">Учетных данных пока нет</div>
+        </div>
         <p v-if="credentialsError" class="error">{{ credentialsError }}</p>
       </div>
 
@@ -203,6 +222,7 @@
         <h3>Последние задания развертывания</h3>
       </div>
       <div class="actions">
+        <span class="chip">Всего: {{ jobsPagination.totalElements }}</span>
         <span class="chip">Автообновление: 5 с</span>
         <button class="btn secondary" :disabled="jobsLoading" @click="loadJobs">
           Обновить
@@ -227,38 +247,120 @@
           </tr>
         </thead>
         <tbody>
-          <tr
-            v-for="job in jobs"
-            :key="job.id"
-            :class="{ selected: selectedJobId === job.id }"
-            @click="selectJob(job.id)"
-          >
-            <td>#{{ job.id }}</td>
-            <td><span class="badge" :class="statusClass(job.status)">{{ job.status }}</span></td>
-            <td>{{ job.targetHost }}:{{ job.targetPort }}</td>
-            <td>{{ job.targetOs }}</td>
-            <td>{{ credentialName(job.credentialId) }}</td>
-            <td>
-              <div class="token-cell">
-                <span>{{ tokenIdLabel(job) }}</span>
-                <span class="badge" :class="tokenClass(job)">
-                  {{ tokenState(job) }}
-                </span>
-              </div>
-            </td>
-            <td>{{ formatDate(job.createdAt) }}</td>
-            <td>{{ formatDate(job.finishedAt) }}</td>
-            <td class="message">{{ job.statusMessage || '-' }}</td>
-            <td>
-              <button
-                class="btn danger btn-small"
-                :disabled="deletingJobId === job.id"
-                @click.stop="removeJob(job)"
-              >
-                {{ deletingJobId === job.id ? 'Удаление...' : 'Удалить' }}
-              </button>
-            </td>
-          </tr>
+          <template v-for="job in jobs" :key="job.id">
+            <tr
+              :class="{ selected: selectedJobId === job.id }"
+              @click="selectJob(job.id)"
+            >
+              <td>#{{ job.id }}</td>
+              <td><span class="badge" :class="statusClass(job.status)">{{ job.status }}</span></td>
+              <td>{{ job.targetHost }}:{{ job.targetPort }}</td>
+              <td>{{ job.targetOs }}</td>
+              <td>{{ credentialName(job.credentialId) }}</td>
+              <td>
+                <div class="token-cell">
+                  <span>{{ tokenIdLabel(job) }}</span>
+                  <span class="badge" :class="tokenClass(job)">
+                    {{ tokenState(job) }}
+                  </span>
+                </div>
+              </td>
+              <td>{{ formatDate(job.createdAt) }}</td>
+              <td>{{ formatDate(job.finishedAt) }}</td>
+              <td class="message">{{ job.statusMessage || '-' }}</td>
+              <td>
+                <button
+                  class="btn danger btn-small"
+                  :disabled="deletingJobId === job.id"
+                  @click.stop="removeJob(job)"
+                >
+                  {{ deletingJobId === job.id ? 'Удаление...' : 'Удалить' }}
+                </button>
+              </td>
+            </tr>
+            <tr v-if="selectedJobId === job.id" class="job-detail-row">
+              <td colspan="10">
+                <div class="job-detail-panel">
+                  <div class="job-detail-head">
+                    <div>
+                      <div class="overline">Задание #{{ job.id }}</div>
+                      <h4>Детали выполнения</h4>
+                    </div>
+                    <button
+                      class="btn secondary btn-small"
+                      :disabled="jobDetailLoading"
+                      @click.stop="loadJobDetail(job.id)"
+                    >
+                      {{ jobDetailLoading ? 'Обновление...' : 'Обновить детали' }}
+                    </button>
+                  </div>
+                  <div v-if="selectedJobDetail?.id === job.id" class="grid-2 meta-grid">
+                    <div class="meta-item">
+                      <span class="meta-label">Статус</span>
+                      <span class="badge" :class="statusClass(selectedJobDetail.status)">
+                        {{ selectedJobDetail.status }}
+                      </span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">Цель</span>
+                      <span>{{ selectedJobDetail.targetHost }}:{{ selectedJobDetail.targetPort }}</span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">Учетные данные</span>
+                      <span>{{ credentialName(selectedJobDetail.credentialId) }}</span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">OS</span>
+                      <span>{{ selectedJobDetail.targetOs }}</span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">Server URL</span>
+                      <span>{{ selectedJobDetail.serverUrl }}</span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">Группа</span>
+                      <span>{{ selectedJobDetail.pcGroup }}</span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">Служба</span>
+                      <span>{{ selectedJobDetail.serviceName }}</span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">Adapter</span>
+                      <span>{{ selectedJobDetail.adapter }}</span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">Порт агента</span>
+                      <span>{{ selectedJobDetail.machinePort }}</span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">URL загрузки агента</span>
+                      <span>{{ selectedJobDetail.clientDownloadUrl }}</span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">Использовать sudo</span>
+                      <span>{{ selectedJobDetail.useSudo ? 'true' : 'false' }}</span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">Токен регистрации</span>
+                      <span>{{ tokenIdLabel(selectedJobDetail) }}</span>
+                    </div>
+                    <div class="meta-item">
+                      <span class="meta-label">Срок действия токена</span>
+                      <span>{{ formatDate(selectedJobDetail.enrollmentTokenExpiresAt) }}</span>
+                    </div>
+                  </div>
+                  <p v-else class="empty">Загружаю детали задания...</p>
+                  <p v-if="selectedJobDetail?.id === job.id" class="status-message">
+                    {{ selectedJobDetail.statusMessage || '-' }}
+                  </p>
+                  <code v-if="selectedJobDetail?.id === job.id" class="pre log">
+                    {{ selectedJobDetail.executionLog || 'Лог пока пуст' }}
+                  </code>
+                </div>
+              </td>
+            </tr>
+          </template>
           <tr v-if="!jobs.length">
             <td colspan="10" class="empty">Заданий пока нет</td>
           </tr>
@@ -321,87 +423,111 @@
           <span class="meta-label">Сообщение</span>
           <span class="job-card-message">{{ job.statusMessage || '-' }}</span>
         </div>
+        <div v-if="selectedJobId === job.id" class="job-detail-panel">
+          <div class="job-detail-head">
+            <div>
+              <div class="overline">Задание #{{ job.id }}</div>
+              <h4>Детали выполнения</h4>
+            </div>
+            <button
+              class="btn secondary btn-small"
+              :disabled="jobDetailLoading"
+              @click.stop="loadJobDetail(job.id)"
+            >
+              {{ jobDetailLoading ? 'Обновление...' : 'Обновить детали' }}
+            </button>
+          </div>
+          <div v-if="selectedJobDetail?.id === job.id" class="grid-2 meta-grid">
+            <div class="meta-item">
+              <span class="meta-label">Статус</span>
+              <span class="badge" :class="statusClass(selectedJobDetail.status)">
+                {{ selectedJobDetail.status }}
+              </span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Server URL</span>
+              <span>{{ selectedJobDetail.serverUrl }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Группа</span>
+              <span>{{ selectedJobDetail.pcGroup }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Служба</span>
+              <span>{{ selectedJobDetail.serviceName }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Adapter</span>
+              <span>{{ selectedJobDetail.adapter }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Порт агента</span>
+              <span>{{ selectedJobDetail.machinePort }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">URL загрузки агента</span>
+              <span>{{ selectedJobDetail.clientDownloadUrl }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Использовать sudo</span>
+              <span>{{ selectedJobDetail.useSudo ? 'true' : 'false' }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Срок действия токена</span>
+              <span>{{ formatDate(selectedJobDetail.enrollmentTokenExpiresAt) }}</span>
+            </div>
+          </div>
+          <p v-else class="empty">Загружаю детали задания...</p>
+          <p v-if="selectedJobDetail?.id === job.id" class="status-message">
+            {{ selectedJobDetail.statusMessage || '-' }}
+          </p>
+          <code v-if="selectedJobDetail?.id === job.id" class="pre log">
+            {{ selectedJobDetail.executionLog || 'Лог пока пуст' }}
+          </code>
+        </div>
       </article>
       <div v-if="!jobs.length" class="empty jobs-cards-empty">Заданий пока нет</div>
     </div>
+    <div v-if="jobsPagination.totalElements > 0" class="jobs-pagination">
+      <div class="pagination-meta">
+        <span>Страница {{ jobsPagination.page + 1 }} из {{ visibleJobsTotalPages }}</span>
+        <span>На странице: {{ jobsPagination.size }}</span>
+      </div>
+      <div class="pagination-actions">
+        <label class="page-size-field">
+          <span>Показывать</span>
+          <select
+            v-model.number="jobsPagination.size"
+            :disabled="jobsLoading"
+            @change="changeJobsPageSize"
+          >
+            <option v-for="size in JOBS_PAGE_SIZE_OPTIONS" :key="size" :value="size">
+              {{ size }}
+            </option>
+          </select>
+        </label>
+        <button
+          class="btn secondary btn-small"
+          :disabled="jobsLoading || jobsPagination.first"
+          @click="changeJobsPage(jobsPagination.page - 1)"
+        >
+          Назад
+        </button>
+        <button
+          class="btn secondary btn-small"
+          :disabled="jobsLoading || jobsPagination.last"
+          @click="changeJobsPage(jobsPagination.page + 1)"
+        >
+          Вперед
+        </button>
+      </div>
+    </div>
     <p v-if="jobsError" class="error">{{ jobsError }}</p>
-  </div>
-
-  <div v-if="selectedJobDetail" class="card">
-    <div class="section-head">
-      <div>
-        <div class="overline">Задание #{{ selectedJobDetail.id }}</div>
-        <h3>Детали выполнения</h3>
-      </div>
-      <button class="btn secondary" :disabled="jobDetailLoading" @click="loadJobDetail(selectedJobDetail.id)">
-        Обновить детали
-      </button>
-    </div>
-
-    <div class="grid-2 meta-grid">
-      <div class="meta-item">
-        <span class="meta-label">Статус</span>
-        <span class="badge" :class="statusClass(selectedJobDetail.status)">
-          {{ selectedJobDetail.status }}
-        </span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Цель</span>
-        <span>{{ selectedJobDetail.targetHost }}:{{ selectedJobDetail.targetPort }}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Учетные данные</span>
-        <span>{{ credentialName(selectedJobDetail.credentialId) }}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">OS</span>
-        <span>{{ selectedJobDetail.targetOs }}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Server URL</span>
-        <span>{{ selectedJobDetail.serverUrl }}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Группа</span>
-        <span>{{ selectedJobDetail.pcGroup }}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Служба</span>
-        <span>{{ selectedJobDetail.serviceName }}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Adapter</span>
-        <span>{{ selectedJobDetail.adapter }}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Порт агента</span>
-        <span>{{ selectedJobDetail.machinePort }}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">URL загрузки агента</span>
-        <span>{{ selectedJobDetail.clientDownloadUrl }}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Использовать sudo</span>
-        <span>{{ selectedJobDetail.useSudo ? 'true' : 'false' }}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Токен регистрации</span>
-        <span>{{ tokenIdLabel(selectedJobDetail) }}</span>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">Срок действия токена</span>
-        <span>{{ formatDate(selectedJobDetail.enrollmentTokenExpiresAt) }}</span>
-      </div>
-    </div>
-
-    <p class="status-message">{{ selectedJobDetail.statusMessage || '-' }}</p>
-    <code class="pre log">{{ selectedJobDetail.executionLog || 'Лог пока пуст' }}</code>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { fetchGroups } from '@/api/pcs';
 import {
   createProvisioningCredential,
@@ -413,9 +539,18 @@ import {
   startProvisioningJob
 } from '@/api/provisioning';
 
+const JOBS_PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 const credentials = ref([]);
 const groups = ref([]);
 const jobs = ref([]);
+const jobsPagination = ref({
+  page: 0,
+  size: 5,
+  totalElements: 0,
+  totalPages: 0,
+  first: true,
+  last: true
+});
 const selectedJobId = ref(null);
 const selectedJobDetail = ref(null);
 
@@ -468,6 +603,7 @@ const credentialNames = computed(() => {
 });
 
 const credentialName = (id) => credentialNames.value[id] || `#${id}`;
+const visibleJobsTotalPages = computed(() => Math.max(jobsPagination.value.totalPages, 1));
 
 const formatDate = (value) => {
   if (!value) return '-';
@@ -624,11 +760,7 @@ const removeJob = async (job) => {
       }
       await deleteProvisioningJob(job.id, true);
     }
-    jobs.value = jobs.value.filter((item) => item.id !== job.id);
-    if (selectedJobId.value === job.id) {
-      selectedJobId.value = null;
-      selectedJobDetail.value = null;
-    }
+    await loadJobs();
   } catch (e) {
     jobsError.value = e.message || 'Не удалось удалить задание';
   } finally {
@@ -665,6 +797,7 @@ const startJob = async () => {
     });
     jobSuccess.value = `Задание #${job.id} запущено. Токен будет выпущен после перехода в RUNNING.`;
     jobForm.sudoPassword = '';
+    jobsPagination.value.page = 0;
     await loadJobs();
     await selectJob(job.id);
   } catch (e) {
@@ -674,11 +807,41 @@ const startJob = async () => {
   }
 };
 
-const loadJobs = async () => {
+const loadJobs = async (options = {}) => {
+  const { allowPageFallback = true } = options;
   jobsLoading.value = true;
   jobsError.value = '';
   try {
-    jobs.value = await fetchProvisioningJobs();
+    const response = await fetchProvisioningJobs({
+      page: jobsPagination.value.page,
+      size: jobsPagination.value.size
+    });
+    jobs.value = response.content || [];
+    jobsPagination.value = {
+      page: response.page ?? 0,
+      size: response.size ?? jobsPagination.value.size,
+      totalElements: response.totalElements ?? 0,
+      totalPages: response.totalPages ?? 0,
+      first: response.first ?? true,
+      last: response.last ?? true
+    };
+    if (
+      !jobs.value.length &&
+      jobsPagination.value.page > 0 &&
+      jobsPagination.value.totalElements > 0 &&
+      allowPageFallback
+    ) {
+      jobsPagination.value.page -= 1;
+      await loadJobs({ allowPageFallback: false });
+      return;
+    }
+    const selectedJobStillVisible = jobs.value.some((job) => job.id === selectedJobId.value);
+    if (!selectedJobStillVisible) {
+      selectedJobId.value = null;
+      selectedJobDetail.value = null;
+    } else if (selectedJobId.value) {
+      await loadJobDetail(selectedJobId.value);
+    }
   } catch (e) {
     jobsError.value = e.message || 'Не удалось загрузить список заданий';
   } finally {
@@ -700,6 +863,11 @@ const loadJobDetail = async (jobId) => {
 };
 
 const selectJob = async (jobId) => {
+  if (selectedJobId.value === jobId) {
+    selectedJobId.value = null;
+    selectedJobDetail.value = null;
+    return;
+  }
   selectedJobId.value = jobId;
   await loadJobDetail(jobId);
 };
@@ -715,10 +883,23 @@ const syncSelectedJob = async () => {
   await loadJobDetail(selectedJobId.value);
 };
 
+const changeJobsPage = async (nextPage) => {
+  const safePage = Math.max(0, nextPage);
+  if (safePage === jobsPagination.value.page) {
+    return;
+  }
+  jobsPagination.value.page = safePage;
+  await loadJobs();
+};
+
+const changeJobsPageSize = async () => {
+  jobsPagination.value.page = 0;
+  await loadJobs();
+};
+
 const startPolling = () => {
   pollTimer = setInterval(async () => {
     await loadJobs();
-    await syncSelectedJob();
   }, pollIntervalMs);
 };
 
@@ -762,6 +943,9 @@ onUnmounted(() => {
   margin-bottom: 12px;
 }
 .section-head h3 {
+  margin: 0;
+}
+.job-detail-head h4 {
   margin: 0;
 }
 .overline {
@@ -826,6 +1010,30 @@ onUnmounted(() => {
 .credentials-table {
   min-width: 560px;
 }
+.credentials-cards {
+  display: none;
+  gap: 12px;
+}
+.credential-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.credential-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.jobs-pagination,
+.pagination-actions,
+.pagination-meta {
+  display: grid;
+  gap: 12px;
+}
 .jobs-table tbody tr {
   cursor: pointer;
 }
@@ -840,6 +1048,39 @@ onUnmounted(() => {
 }
 .jobs-table tbody tr.selected td {
   background: rgba(92, 240, 199, 0.08);
+}
+.job-detail-row td {
+  padding: 0;
+  cursor: default;
+}
+.job-detail-row:hover td {
+  background: transparent;
+}
+.jobs-pagination {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.pagination-meta {
+  grid-template-columns: repeat(2, max-content);
+  gap: 16px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.pagination-actions {
+  grid-template-columns: max-content max-content max-content;
+  justify-content: space-between;
+  align-items: center;
+}
+.page-size-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.page-size-field select {
+  min-width: 84px;
 }
 .jobs-cards {
   display: none;
@@ -881,6 +1122,18 @@ onUnmounted(() => {
 }
 .jobs-cards-empty {
   padding: 12px 0 0;
+}
+.job-detail-panel {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.job-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 .meta-grid {
   margin-bottom: 10px;
@@ -945,10 +1198,27 @@ onUnmounted(() => {
 }
 
 @media (max-width: 720px) {
+  .table-wrap-credentials {
+    display: none;
+  }
+  .credentials-cards {
+    display: grid;
+  }
   .job-card-grid {
     grid-template-columns: 1fr;
   }
   .job-card-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .credential-card-head,
+  .pagination-meta,
+  .pagination-actions {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .job-detail-head {
     align-items: flex-start;
     flex-direction: column;
   }

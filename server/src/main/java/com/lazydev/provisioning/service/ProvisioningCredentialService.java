@@ -1,5 +1,6 @@
 package com.lazydev.provisioning.service;
 
+import com.lazydev.pc.repository.PCRepository;
 import com.lazydev.provisioning.model.ProvisioningCredential;
 import com.lazydev.provisioning.model.ProvisioningCredentialCreateDto;
 import com.lazydev.provisioning.model.ProvisioningCredentialDto;
@@ -23,6 +24,7 @@ import org.springframework.util.StringUtils;
 public class ProvisioningCredentialService {
   private final ProvisioningCredentialRepository credentialRepository;
   private final ProvisioningJobRepository provisioningJobRepository;
+  private final PCRepository pcRepository;
   private final SecretCryptoService secretCryptoService;
   private final EnrollmentTokenService enrollmentTokenService;
   private final ValidatorUtil validatorUtil;
@@ -68,10 +70,18 @@ public class ProvisioningCredentialService {
   public void delete(Long id, boolean deleteJobs) {
     ProvisioningCredential credential = findEntityById(id);
     long jobsCount = provisioningJobRepository.countByCredentialId(id);
+    long remoteDesktopUsageCount =
+        pcRepository.countByRemoteDesktopVncCredentialIdOrRemoteDesktopRdpCredentialIdOrRemoteDesktopSshCredentialId(
+            id, id, id);
     if (jobsCount > 0 && !deleteJobs) {
       throw new ProvisioningException(
           "Cannot delete provisioning credential because it is used by existing jobs: "
               + credential.getName() + ". Pass deleteJobs=true to delete related jobs.");
+    }
+    if (remoteDesktopUsageCount > 0) {
+      throw new ProvisioningException(
+          "Cannot delete provisioning credential because it is used in remote desktop profiles: "
+              + credential.getName());
     }
 
     if (jobsCount > 0) {

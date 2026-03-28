@@ -2,9 +2,9 @@ package com.lazydev.provisioning.controller;
 
 import com.lazydev.provisioning.model.ProvisioningJobCreateDto;
 import com.lazydev.provisioning.model.ProvisioningJobDto;
+import com.lazydev.provisioning.model.ProvisioningJobPageDto;
 import com.lazydev.provisioning.service.ProvisioningJobService;
 import jakarta.validation.Valid;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -24,8 +24,10 @@ public class ProvisioningJobController {
   private final ProvisioningJobService provisioningJobService;
 
   @GetMapping("/")
-  public List<ProvisioningJobDto> findLastJobs() {
-    return provisioningJobService.findLastJobs();
+  public ProvisioningJobPageDto findJobs(
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "5") int size) {
+    return provisioningJobService.findJobsPage(page, size);
   }
 
   @GetMapping("/{id}")

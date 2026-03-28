@@ -4,15 +4,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lazydev.softwareinstall.model.SoftwareInstallJobPageDto;
+import com.lazydev.softwareinstall.model.SoftwarePackage;
+import com.lazydev.softwareinstall.model.SoftwarePackageType;
 import com.lazydev.softwareinstall.model.SoftwareInstallJob;
 import com.lazydev.softwareinstall.model.SoftwareInstallStatus;
 import com.lazydev.softwareinstall.repository.SoftwareInstallJobRepository;
+import com.lazydev.softwareinstall.repository.SoftwareInstallTargetJobRepository;
+import com.lazydev.softwareinstall.repository.SoftwareInstallTargetStatusCount;
 import java.lang.reflect.Proxy;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -85,6 +94,53 @@ class SoftwareInstallJobServiceTest {
   }
 
   @Test
+  void findJobsPageReturnsRequestedPageWithCounts() {
+    SoftwarePackage softwarePackage = new SoftwarePackage();
+    softwarePackage.setId(7L);
+    softwarePackage.setName("Anaconda");
+    softwarePackage.setType(SoftwarePackageType.WINDOWS_WINGET);
+
+    SoftwareInstallJob firstJob = new SoftwareInstallJob();
+    firstJob.setId(101L);
+    firstJob.setSoftwarePackage(softwarePackage);
+    firstJob.setCreatedAt(new Date());
+    firstJob.setStatus(SoftwareInstallStatus.RUNNING);
+    firstJob.setStatusMessage("Running");
+
+    SoftwareInstallJob secondJob = new SoftwareInstallJob();
+    secondJob.setId(102L);
+    secondJob.setSoftwarePackage(softwarePackage);
+    secondJob.setCreatedAt(new Date());
+    secondJob.setStatus(SoftwareInstallStatus.FAILED);
+    secondJob.setStatusMessage("Failed");
+
+    AtomicReference<Pageable> requestedPageable = new AtomicReference<>();
+    SoftwareInstallJobRepository repository = stubPagedJobRepository(
+        List.of(firstJob, secondJob), requestedPageable);
+    SoftwareInstallTargetJobRepository targetRepository = stubTargetRepository(List.of(
+        statusCount(101L, SoftwareInstallStatus.RUNNING, 2),
+        statusCount(101L, SoftwareInstallStatus.SUCCEEDED, 1),
+        statusCount(102L, SoftwareInstallStatus.FAILED, 3)));
+    SoftwareInstallJobService service = new SoftwareInstallJobService(
+        repository, targetRepository, null, null, null, null, new ObjectMapper(), runnable -> {
+        });
+
+    SoftwareInstallJobPageDto result = service.findJobsPage(2, 15);
+
+    assertThat(requestedPageable.get()).isNotNull();
+    assertThat(requestedPageable.get().getPageNumber()).isEqualTo(2);
+    assertThat(requestedPageable.get().getPageSize()).isEqualTo(15);
+    assertThat(result.getPage()).isEqualTo(2);
+    assertThat(result.getSize()).isEqualTo(15);
+    assertThat(result.getTotalElements()).isEqualTo(32);
+    assertThat(result.getTotalPages()).isEqualTo(3);
+    assertThat(result.getContent()).hasSize(2);
+    assertThat(result.getContent().getFirst().getRunningCount()).isEqualTo(2);
+    assertThat(result.getContent().getFirst().getSucceededCount()).isEqualTo(1);
+    assertThat(result.getContent().get(1).getFailedCount()).isEqualTo(3);
+  }
+
+  @Test
   void extractResultTextReturnsInnerResultFromClientJson() {
     SoftwareInstallJobService service = new SoftwareInstallJobService(
         null, null, null, null, null, null, new ObjectMapper(), runnable -> {
@@ -143,12 +199,66 @@ class SoftwareInstallJobServiceTest {
             yield null;
           }
           case "existsById" -> !deleted.get();
-          case "findTop50ByOrderByCreatedAtDesc" -> List.of();
+          case "findAll" -> Page.empty();
           case "toString" -> "SoftwareInstallJobRepositoryStub";
           case "hashCode" -> System.identityHashCode(proxy);
           case "equals" -> proxy == args[0];
           default -> throw new UnsupportedOperationException(
               "Unexpected repository method: " + method.getName());
         });
+  }
+
+  private SoftwareInstallJobRepository stubPagedJobRepository(List<SoftwareInstallJob> jobs,
+      AtomicReference<Pageable> requestedPageable) {
+    return (SoftwareInstallJobRepository) Proxy.newProxyInstance(
+        SoftwareInstallJobRepository.class.getClassLoader(),
+        new Class[] {SoftwareInstallJobRepository.class},
+        (proxy, method, args) -> switch (method.getName()) {
+          case "findAll" -> {
+            Pageable pageable = (Pageable) args[0];
+            requestedPageable.set(pageable);
+            yield new PageImpl<>(jobs, pageable, 42);
+          }
+          case "toString" -> "SoftwareInstallJobRepositoryPagedStub";
+          case "hashCode" -> System.identityHashCode(proxy);
+          case "equals" -> proxy == args[0];
+          default -> throw new UnsupportedOperationException(
+              "Unexpected repository method: " + method.getName());
+        });
+  }
+
+  private SoftwareInstallTargetJobRepository stubTargetRepository(
+      List<SoftwareInstallTargetStatusCount> counts) {
+    return (SoftwareInstallTargetJobRepository) Proxy.newProxyInstance(
+        SoftwareInstallTargetJobRepository.class.getClassLoader(),
+        new Class[] {SoftwareInstallTargetJobRepository.class},
+        (proxy, method, args) -> switch (method.getName()) {
+          case "findStatusCountsByJobIds" -> counts;
+          case "toString" -> "SoftwareInstallTargetJobRepositoryStub";
+          case "hashCode" -> System.identityHashCode(proxy);
+          case "equals" -> proxy == args[0];
+          default -> throw new UnsupportedOperationException(
+              "Unexpected repository method: " + method.getName());
+        });
+  }
+
+  private SoftwareInstallTargetStatusCount statusCount(Long jobId,
+      SoftwareInstallStatus status, long total) {
+    return new SoftwareInstallTargetStatusCount() {
+      @Override
+      public Long getJobId() {
+        return jobId;
+      }
+
+      @Override
+      public SoftwareInstallStatus getStatus() {
+        return status;
+      }
+
+      @Override
+      public long getTotal() {
+        return total;
+      }
+    };
   }
 }

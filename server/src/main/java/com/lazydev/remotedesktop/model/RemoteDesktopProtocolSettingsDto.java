@@ -14,4 +14,6 @@ public class RemoteDesktopProtocolSettingsDto {
   private String domain;
   private Boolean readOnly;
   private Boolean hasPassword;
+  private Long credentialId;
+  private String credentialName;
 }

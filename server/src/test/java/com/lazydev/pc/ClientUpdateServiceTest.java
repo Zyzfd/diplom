@@ -213,7 +213,7 @@ class ClientUpdateServiceTest {
   private ProvisioningCredentialService stubCredentialService(
       ProvisioningCredential credential,
       String secret) {
-    return new ProvisioningCredentialService(null, null, null, null, null) {
+    return new ProvisioningCredentialService(null, null, null, null, null, null) {
       @Override
       public ProvisioningCredential findEntityById(Long id) {
         return credential;

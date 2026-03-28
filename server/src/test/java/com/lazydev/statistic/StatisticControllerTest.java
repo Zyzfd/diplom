@@ -9,6 +9,10 @@ import com.lazydev.pc.model.PCGroup;
 import com.lazydev.pc.repository.PCGroupRepository;
 import com.lazydev.pc.repository.PCRegistrationRepository;
 import com.lazydev.pc.repository.PCRepository;
+import com.lazydev.auth.service.AuthTokenService;
+import com.lazydev.user.model.User;
+import com.lazydev.user.repository.UserRepository;
+import com.lazydev.user.service.UserService;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -46,6 +50,15 @@ class StatisticControllerTest {
   @Autowired
   private PCGroupRepository pcGroupRepository;
 
+  @Autowired
+  private UserRepository userRepository;
+
+  @Autowired
+  private UserService userService;
+
+  @Autowired
+  private AuthTokenService authTokenService;
+
   @Container
   private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
       DockerImageName
@@ -65,11 +78,20 @@ class StatisticControllerTest {
     registry.add("spring.datasource.username", postgres::getUsername);
     registry.add("spring.datasource.password", postgres::getPassword);
     registry.add("spring.jpa.generate-ddl", () -> true);
+    registry.add("auth.token.secret", () -> "test-auth-token-secret");
+  }
+
+  private String authorizationHeader() {
+    User user = userRepository.findOneByLoginIgnoreCase("admin")
+        .orElseGet(() -> userService.createUser("admin", "password",
+            "admin@example.com", "password"));
+    return "Bearer " + authTokenService.issueToken(user);
   }
 
   @SneakyThrows
   MvcResult request(String url) {
-    return mvc.perform(get(url)).andExpect(status().is2xxSuccessful())
+    return mvc.perform(get(url).header("Authorization", authorizationHeader()))
+        .andExpect(status().is2xxSuccessful())
         .andReturn();
   }
 

@@ -6,9 +6,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lazydev.auth.service.AuthTokenService;
 import com.lazydev.user.model.User;
+import com.lazydev.user.model.UserResponseDto;
 import com.lazydev.user.repository.LoginNotFoundException;
 import com.lazydev.user.repository.UserRepository;
+import com.lazydev.user.service.UserService;
 import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,7 +27,6 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import org.testcontainers.utility.DockerImageName;
 
 @Testcontainers
@@ -36,6 +40,15 @@ class UserControllerTest {
   @Autowired
   private UserRepository userRepository;
 
+  @Autowired
+  private UserService userService;
+
+  @Autowired
+  private AuthTokenService authTokenService;
+
+  @Autowired
+  private ObjectMapper objectMapper;
+
   @Container
   private static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
       DockerImageName
@@ -48,6 +61,14 @@ class UserControllerTest {
     registry.add("spring.datasource.username", postgres::getUsername);
     registry.add("spring.datasource.password", postgres::getPassword);
     registry.add("spring.jpa.generate-ddl", () -> true);
+    registry.add("auth.token.secret", () -> "test-auth-token-secret");
+    registry.add("auth.user-password-legacy-secret", () -> "Uw9xxtLxgpDtFqDH");
+  }
+
+  private String bearerTokenFor(String login) {
+    User user = userRepository.findOneByLoginIgnoreCase(login)
+        .orElseGet(() -> userService.createUser(login, "password", "email@email.com", "password"));
+    return "Bearer " + authTokenService.issueToken(user);
   }
 
   @SneakyThrows
@@ -68,7 +89,8 @@ class UserControllerTest {
         .orElseThrow(() -> new LoginNotFoundException("login"));
 
     assertThat(result.getResponse().getContentAsString())
-        .isEqualTo(new ObjectMapper().writeValueAsString(user));
+        .isEqualTo(objectMapper.writeValueAsString(UserResponseDto.from(user)));
+    assertThat(result.getResponse().getContentAsString()).doesNotContain("password");
 
     userRepository.deleteAll();
   }
@@ -77,14 +99,17 @@ class UserControllerTest {
   @SneakyThrows
   void getAllUsers() {
     requestCreateUser();
-    var result = mvc.perform(get("http://localhost:8080/user/"))
+    var result = mvc.perform(get("http://localhost:8080/user/")
+        .header("Authorization", bearerTokenFor("login")))
         .andExpect(status().is2xxSuccessful()).andReturn();
 
     var users = userRepository.findAll();
 
     assertThat(users).isNotEmpty();
     assertThat(result.getResponse().getContentAsString())
-        .isEqualTo(new ObjectMapper().writeValueAsString(users));
+        .isEqualTo(objectMapper.writeValueAsString(
+            users.stream().map(UserResponseDto::from).toList()));
+    assertThat(result.getResponse().getContentAsString()).doesNotContain("password");
 
     userRepository.deleteAll();
   }
@@ -100,11 +125,13 @@ class UserControllerTest {
             .content("{\"login\": \"login\", \"password\": \"password\"}"))
         .andExpect(status().is2xxSuccessful()).andReturn();
 
-    User user = userRepository.findOneByLoginIgnoreCase("login")
-        .orElseThrow(() -> new LoginNotFoundException("login"));
+    JsonNode response = objectMapper.readTree(result.getResponse().getContentAsString());
 
-    assertThat(result.getResponse().getContentAsString())
-        .isEqualTo(new ObjectMapper().writeValueAsString(user));
+    assertThat(response.path("user").path("login").asText()).isEqualTo("login");
+    assertThat(response.path("user").path("email").asText()).isEqualTo("email@email.com");
+    assertThat(response.path("user").has("password")).isFalse();
+    assertThat(response.path("token").asText()).isNotBlank();
+    assertThat(response.path("expiresAt").asText()).isNotBlank();
 
     userRepository.deleteAll();
   }
@@ -114,6 +141,7 @@ class UserControllerTest {
   void updateUser() {
     requestCreateUser();
     var result = mvc.perform(put("http://localhost:8080/user/update")
+        .header("Authorization", bearerTokenFor("login"))
         .contentType(MediaType.APPLICATION_JSON)
         .accept(MediaType.APPLICATION_JSON).content(
             "{\"login\": \"login\", \"email\": \"email@email.com1\", \"password\":"
@@ -125,7 +153,19 @@ class UserControllerTest {
         .orElseThrow(() -> new LoginNotFoundException("login"));
 
     assertThat(result.getResponse().getContentAsString())
-        .isEqualTo(new ObjectMapper().writeValueAsString(user));
+        .isEqualTo(objectMapper.writeValueAsString(UserResponseDto.from(user)));
+    assertThat(user.getPassword()).startsWith("$2");
+    assertThat(result.getResponse().getContentAsString()).doesNotContain("password");
+
+    userRepository.deleteAll();
+  }
+
+  @Test
+  @SneakyThrows
+  void getUsersRequiresAuth() {
+    requestCreateUser();
+    mvc.perform(get("http://localhost:8080/user/"))
+        .andExpect(status().isUnauthorized());
 
     userRepository.deleteAll();
   }

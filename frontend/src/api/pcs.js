@@ -8,6 +8,8 @@ export const fetchPrograms = (pcId) => api.get(`/pc/${pcId}/programs`).then((r) 
 export const wakePc = (pcId) => api.post(`/pc/${pcId}/wake`).then((r) => r.data);
 export const autoConfigureWakeOnLan = (pcId, payload) =>
   api.post(`/pc/${pcId}/wol/auto-setup`, payload).then((r) => r.data);
+export const fetchWakeOnLanAutoSetupJob = (pcId, jobId) =>
+  api.get(`/pc/${pcId}/wol/auto-setup/${jobId}`).then((r) => r.data);
 export const updatePcMetadata = (pcId, payload) => api.put(`/pc/${pcId}`, payload).then((r) => r.data);
 export const fetchClientUpdateStatus = (pcId) =>
   api.get(`/pc/${pcId}/client-update`).then((r) => r.data);
@@ -23,6 +25,8 @@ export const createRemoteDesktopSession = (pcId) =>
   api.post(`/pc/${pcId}/remote-desktop/session`).then((r) => r.data);
 export const autoConfigureRemoteDesktop = (pcId, payload) =>
   api.post(`/pc/${pcId}/remote-desktop/auto-setup`, payload).then((r) => r.data);
+export const fetchRemoteDesktopAutoSetupJob = (pcId, jobId) =>
+  api.get(`/pc/${pcId}/remote-desktop/auto-setup/${jobId}`).then((r) => r.data);
 
 const parseGuacamoleError = async (response) => {
   const text = await response.text();
