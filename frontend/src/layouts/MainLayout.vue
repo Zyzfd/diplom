@@ -1,6 +1,14 @@
 <template>
   <div class="app-shell" :style="shellStyle">
-    <aside class="side" :class="{ collapsed }">
+    <button
+      class="side-backdrop"
+      :class="{ visible: mobileMenuOpen }"
+      type="button"
+      aria-label="Закрыть меню"
+      @click="closeMobileMenu"
+    ></button>
+
+    <aside class="side" :class="{ collapsed, 'mobile-open': mobileMenuOpen }">
       <div class="brand">
         <div class="dot"></div>
         <div>
@@ -15,6 +23,7 @@
           :to="item.to"
           class="nav-item"
           active-class="active"
+          @click="closeMobileMenu"
         >
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -34,9 +43,21 @@
 
     <main class="content">
       <header class="top">
-        <div>
-          <h1 class="page-title">{{ title }}</h1>
-          <p class="tagline">{{ subtitle }}</p>
+        <div class="header-main">
+          <button
+            class="menu-toggle"
+            type="button"
+            aria-label="Открыть меню"
+            @click="toggleMobileMenu"
+          >
+            <span></span>
+            <span></span>
+            <span></span>
+          </button>
+          <div>
+            <h1 class="page-title">{{ title }}</h1>
+            <p class="tagline">{{ subtitle }}</p>
+          </div>
         </div>
         <div class="user" v-if="auth.user">
           <div class="avatar">{{ initials }}</div>
@@ -56,7 +77,8 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 
 const props = defineProps({
@@ -123,7 +145,9 @@ const items = [
 ];
 
 const collapsed = ref(false);
+const mobileMenuOpen = ref(false);
 const auth = useAuthStore();
+const route = useRoute();
 const initials = computed(() =>
   auth.user?.login ? auth.user.login.slice(0, 2).toUpperCase() : '??'
 );
@@ -133,6 +157,51 @@ const subtitle = computed(() => props.subtitle || 'Управление парк
 const shellStyle = computed(() => ({
   '--sidebar-width': collapsed.value ? '88px' : '280px'
 }));
+
+const MOBILE_BREAKPOINT = 960;
+
+const isMobileViewport = () =>
+  typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT;
+
+const closeMobileMenu = () => {
+  mobileMenuOpen.value = false;
+};
+
+const toggleMobileMenu = () => {
+  mobileMenuOpen.value = !mobileMenuOpen.value;
+};
+
+const syncViewportState = () => {
+  if (!isMobileViewport()) {
+    mobileMenuOpen.value = false;
+  }
+};
+
+watch(
+  () => route.fullPath,
+  () => {
+    closeMobileMenu();
+  }
+);
+
+watch(mobileMenuOpen, (isOpen) => {
+  if (typeof document === 'undefined') return;
+  document.body.style.overflow = isOpen && isMobileViewport() ? 'hidden' : '';
+});
+
+onMounted(() => {
+  if (typeof window === 'undefined') return;
+  window.addEventListener('resize', syncViewportState);
+});
+
+onUnmounted(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', syncViewportState);
+  }
+  if (typeof document !== 'undefined') {
+    document.body.style.overflow = '';
+  }
+});
 </script>
 
 <style scoped>
@@ -142,6 +211,9 @@ const shellStyle = computed(() => ({
   margin: 0;
   display: block;
   min-height: 100vh;
+}
+.side-backdrop {
+  display: none;
 }
 .side {
   width: var(--sidebar-width, 280px);
@@ -246,8 +318,36 @@ nav {
   gap: 12px;
   margin-bottom: 16px;
 }
+.header-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
 .page-title { margin: 0; letter-spacing: 0.4px; }
 .user { display: flex; align-items: center; gap: 10px; }
+.menu-toggle {
+  display: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-direction: column;
+  flex: 0 0 44px;
+}
+.menu-toggle span {
+  display: block;
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+}
 .avatar {
   width: 40px;
   height: 40px;
@@ -263,52 +363,84 @@ nav {
 .page { display: grid; gap: 14px; min-width: 0; }
 
 @media (max-width: 960px) {
-  .app-shell {
+  .side-backdrop {
     display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 5, 8, 0.62);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease;
+    z-index: 19;
+  }
+  .side-backdrop.visible {
+    opacity: 1;
+    pointer-events: auto;
   }
   .side {
-    position: sticky;
-    left: auto;
+    position: fixed;
+    left: 0;
     top: 0;
-    bottom: auto;
-    z-index: 9;
-    width: 100%;
-    height: auto;
-    overflow: visible;
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: auto;
-    border-right: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    padding: 14px 0;
+    bottom: 0;
+    z-index: 20;
+    width: min(86vw, 320px);
+    max-width: 320px;
+    overflow-y: auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    min-height: 100vh;
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: none;
+    padding: 18px 14px 20px;
+    transform: translateX(calc(-100% - 16px));
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
   }
-  .side.collapsed { width: 100%; }
+  .side.mobile-open {
+    transform: translateX(0);
+  }
+  .side.collapsed {
+    width: min(86vw, 320px);
+    padding: 18px 14px 20px;
+  }
+  .side.collapsed .nav-item span:last-child {
+    display: inline;
+  }
+  .side.collapsed .brand .title,
+  .side.collapsed .brand .subtitle {
+    display: block;
+  }
   nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
     width: 100%;
-    flex: 1 1 auto;
   }
   .nav-item {
-    flex: 1 1 140px;
-    justify-content: center;
+    justify-content: flex-start;
+    width: 100%;
   }
-  .brand { flex: 1 1 100%; padding: 0 12px; }
+  .brand { padding: 0; }
   .ghost { display: none; }
   .content {
     margin-left: 0;
     width: auto;
-    min-height: auto;
     padding: 18px 14px 26px;
+  }
+  .menu-toggle {
+    display: inline-flex;
   }
 }
 
 @media (max-width: 640px) {
   .top { flex-direction: column; align-items: flex-start; gap: 8px; }
   .content { padding: 16px 12px 24px; }
-  .nav-item { padding: 10px; }
+  .user {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .header-main {
+    width: 100%;
+  }
+  .side {
+    width: min(92vw, 320px);
+  }
 }
 </style>

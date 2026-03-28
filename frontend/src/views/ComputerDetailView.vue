@@ -317,28 +317,30 @@
         {{ showPrograms ? 'Скрыть список' : 'Показать / обновить' }}
       </button>
     </div>
-    <table v-if="showPrograms" class="table">
-      <thead>
-        <tr>
-          <th>Название</th>
-          <th>Версия</th>
-          <th>Источник</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="program in programs" :key="program.id">
-          <td>{{ program.name }}</td>
-          <td>{{ program.version }}</td>
-          <td><span class="chip">{{ program.installSource }}</span></td>
-        </tr>
-        <tr v-if="!programsLoaded">
-          <td colspan="3" style="color: var(--muted);">Нажмите кнопку выше, чтобы загрузить список ПО.</td>
-        </tr>
-        <tr v-else-if="!programs.length">
-          <td colspan="3" style="color: var(--muted);">Нет данных. Запросите ПО.</td>
-        </tr>
-      </tbody>
-    </table>
+    <div v-if="showPrograms" class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Название</th>
+            <th>Версия</th>
+            <th>Источник</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="program in programs" :key="program.id">
+            <td>{{ program.name }}</td>
+            <td>{{ program.version }}</td>
+            <td><span class="chip">{{ program.installSource }}</span></td>
+          </tr>
+          <tr v-if="!programsLoaded">
+            <td colspan="3" style="color: var(--muted);">Нажмите кнопку выше, чтобы загрузить список ПО.</td>
+          </tr>
+          <tr v-else-if="!programs.length">
+            <td colspan="3" style="color: var(--muted);">Нет данных. Запросите ПО.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 
   <p v-if="error" class="error">{{ error }}</p>
@@ -1141,6 +1143,10 @@ watch(() => route.params.id, async () => {
 .overline { color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em; }
 .info-list { display: grid; gap: 10px; margin: 14px 0; }
 .info-list div { display: flex; justify-content: space-between; gap: 12px; }
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
 .label { color: var(--muted); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .metadata-actions {
@@ -1185,8 +1191,14 @@ watch(() => route.params.id, async () => {
   font-size: 13px;
   line-height: 1.45;
 }
+.action-cluster .actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  align-items: stretch;
+}
 .action-cluster .actions .btn {
-  flex: 1 1 180px;
+  width: 100%;
+  min-width: 0;
 }
 .result-label { margin-top: 12px; color: var(--muted); }
 .error { color: var(--danger); white-space: pre-wrap; }
@@ -1271,9 +1283,33 @@ watch(() => route.params.id, async () => {
   font-size: 13px;
 }
 
+@media (max-width: 900px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .info-list div,
+  .card-head,
+  .remote-head,
+  .remote-meta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .action-cluster .actions .btn,
+  .actions.metadata-actions .btn,
+  .remote-grid .actions .btn {
+    width: 100%;
+  }
+  .remote-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 640px) {
+  .action-cluster .actions {
+    grid-template-columns: 1fr;
+  }
   .action-cluster .actions .btn {
-    flex-basis: 100%;
+    width: 100%;
   }
 }
 </style>

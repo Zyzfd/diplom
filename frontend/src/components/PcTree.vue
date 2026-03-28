@@ -291,4 +291,21 @@ const isGroupIndeterminate = (group) => {
     justify-content: flex-start;
   }
 }
+
+@media (max-width: 640px) {
+  .title-line,
+  .head-actions,
+  .tree-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tree-action-btn {
+    width: 100%;
+  }
+
+  .select-label {
+    min-width: 0;
+  }
+}
 </style>

@@ -1494,7 +1494,7 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .form-grid {
     grid-template-columns: 1fr;
   }
@@ -1517,6 +1517,25 @@ onBeforeUnmount(() => {
   .pagination-actions {
     grid-template-columns: 1fr;
     justify-content: stretch;
+  }
+}
+
+@media (max-width: 640px) {
+  .inline-actions,
+  .job-actions,
+  .selection-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inline-actions .btn,
+  .job-actions .btn,
+  .selection-row .btn {
+    width: 100%;
+  }
+
+  .pc-tree-wrap {
+    max-height: 520px;
   }
 }
 </style>

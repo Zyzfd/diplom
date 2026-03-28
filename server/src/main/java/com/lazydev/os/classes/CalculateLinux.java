@@ -6,7 +6,7 @@ public class CalculateLinux implements OS {
   private String name = "Calculate";
   private String poweroffCommand = "poweroff";
   private String rebootCommand = "reboot";
-  private String updateCommand = "cl-update -y";
+  private String updateCommand = "cl-update -o OFF -y";
   private String getApplicationsCommand = buildGetApplicationsCommand();
 
   @Override
@@ -228,7 +228,8 @@ public class CalculateLinux implements OS {
           exit 1
         fi
         printf 'Automatic x11vnc setup finished on port 5900\\n'
-        """.formatted(installCommand, shellQuote(password));
+        """
+        .formatted(installCommand, shellQuote(password));
   }
 
   private String buildWakeOnLanSetupCommand(String installCommand) {
@@ -305,7 +306,8 @@ public class CalculateLinux implements OS {
         printf 'Automatic Wake-on-LAN setup finished on interface %%s\\n' "$IFACE"
         "$ETHTOOL_BIN" "$IFACE" | grep -i 'Wake-on' || true
         printf 'Wake from full power-off still depends on BIOS/UEFI and NIC support.\\n'
-        """.formatted(installCommand);
+        """
+        .formatted(installCommand);
   }
 
   private String buildEnsureBinaryInstalledCommand(
@@ -446,24 +448,25 @@ public class CalculateLinux implements OS {
           echo '%s is not available after installation attempt' >&2
           exit 1
         }
-        """.formatted(
-        packageAtom,
-        binaryName,
-        binaryName,
-        binaryName,
-        binaryName,
-        binaryName,
-        binaryName,
-        binaryName,
-        binaryName,
-        binaryName,
-        packageAtom,
-        packageAtom,
-        packageAtom,
-        binaryName,
-        displayName,
-        displayName,
-        displayName);
+        """
+        .formatted(
+            packageAtom,
+            binaryName,
+            binaryName,
+            binaryName,
+            binaryName,
+            binaryName,
+            binaryName,
+            binaryName,
+            binaryName,
+            binaryName,
+            packageAtom,
+            packageAtom,
+            packageAtom,
+            binaryName,
+            displayName,
+            displayName,
+            displayName);
   }
 
   private String shellQuote(String value) {

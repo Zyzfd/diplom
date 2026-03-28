@@ -53,6 +53,25 @@
             </tbody>
           </table>
         </div>
+        <div class="credentials-cards">
+          <article v-for="credential in credentials" :key="`card-${credential.id}`" class="credential-card">
+            <div class="credential-card-head">
+              <div>
+                <strong>{{ credential.name }}</strong>
+                <div class="meta">{{ credential.username }}</div>
+              </div>
+              <span class="chip">Пароль</span>
+            </div>
+            <button
+              class="btn danger btn-small"
+              :disabled="deletingCredentialId === credential.id"
+              @click="removeCredential(credential)"
+            >
+              {{ deletingCredentialId === credential.id ? 'Удаление...' : 'Удалить' }}
+            </button>
+          </article>
+          <div v-if="!credentials.length" class="empty credentials-cards-empty">Учетных данных пока нет</div>
+        </div>
         <p v-if="credentialsError" class="error">{{ credentialsError }}</p>
       </div>
 
@@ -991,6 +1010,24 @@ onUnmounted(() => {
 .credentials-table {
   min-width: 560px;
 }
+.credentials-cards {
+  display: none;
+  gap: 12px;
+}
+.credential-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.credential-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
 .jobs-pagination,
 .pagination-actions,
 .pagination-meta {
@@ -1161,6 +1198,12 @@ onUnmounted(() => {
 }
 
 @media (max-width: 720px) {
+  .table-wrap-credentials {
+    display: none;
+  }
+  .credentials-cards {
+    display: grid;
+  }
   .job-card-grid {
     grid-template-columns: 1fr;
   }
@@ -1168,9 +1211,12 @@ onUnmounted(() => {
     align-items: flex-start;
     flex-direction: column;
   }
+  .credential-card-head,
   .pagination-meta,
   .pagination-actions {
     grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: flex-start;
   }
   .job-detail-head {
     align-items: flex-start;
