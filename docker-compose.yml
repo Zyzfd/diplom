@@ -1,12 +1,12 @@
 services:
   postgres:
-    image: "postgres:17-alpine"
+    image: 'postgres:17-alpine'
     environment:
       POSTGRES_DB: diplom
       POSTGRES_PASSWORD: postgres
       POSTGRES_USER: postgres
     ports:
-      - "5432:5432"
+      - '5432:5432'
     volumes:
       - ./.postgres-data:/var/lib/postgresql/data
     networks:
@@ -69,18 +69,18 @@ services:
       - default
     restart: always
   guacd:
-    image: harbor.zyzf.space/dockerhub/guacamole/guacd:1.6.0
+    image: guacamole/guacd:1.6.0
     networks:
       - default
     restart: always
   guacamole:
-    image: harbor.zyzf.space/dockerhub/guacamole/guacamole:1.6.0
+    image: guacamole/guacamole:1.6.0
     environment:
       GUACD_HOSTNAME: guacd
-      JSON_ENABLED: "true"
+      JSON_ENABLED: 'true'
       JSON_SECRET_KEY: 00112233445566778899aabbccddeeff
     ports:
-      - "8081:8080"
+      - '8081:8080'
     depends_on:
       - guacd
     networks:
@@ -110,10 +110,24 @@ services:
     environment:
       CONFIG: conf.json
     ports:
-      - 9876:9876
+      - '3000:80'
+    depends_on:
+      - server
+      - guacamole
     networks:
       - default
     restart: always
+  # machineapp:
+  #   build:
+  #     context: ClientMachine
+  #   image: registry.zyzf.space/main/diplom:machine-latest
+  #   environment:
+  #     CONFIG: conf.json
+  #   ports:
+  #     - 9876:9876
+  #   networks:
+  #     - default
+  #   restart: always
 
 networks:
   default:

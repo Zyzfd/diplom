@@ -4,6 +4,9 @@ import { clearAuthSession, loadAuthSession } from '@/utils/authStorage';
 const runtimeApiUrl =
   typeof window !== 'undefined' ? window.__APP_CONFIG__?.VITE_API_URL : undefined;
 
+const runtimeApiUrl =
+  typeof window !== 'undefined' ? window.__APP_CONFIG__?.VITE_API_URL : undefined;
+
 const api = axios.create({
   baseURL: runtimeApiUrl || import.meta.env.VITE_API_URL || 'http://localhost:8080',
   headers: { 'Content-Type': 'application/json' }
