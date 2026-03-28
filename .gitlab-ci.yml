@@ -481,40 +481,6 @@ buildImageWolRelay:
     - when: always
       allow_failure: false
 
-buildImageWolRelay:
-  stage: buildImages
-  needs:
-    - job: runServerTests
-  image:
-    name: harbor.zyzf.space/dockerhub/moby/buildkit:rootless
-    entrypoint: ['']
-  variables:
-    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
-    CACHE_NS: 'wol-relay'
-    CACHE_IMAGE: '$CI_REGISTRY_IMAGE:cache-$CACHE_NS-$CI_COMMIT_REF_SLUG'
-  before_script:
-    - mkdir -p ~/.docker
-    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json
-  script:
-    - |
-      buildctl-daemonless.sh build \
-        --frontend dockerfile.v0 \
-        --local context=${CI_PROJECT_DIR}/wol-relay \
-        --local dockerfile=${CI_PROJECT_DIR}/wol-relay \
-        --export-cache type=registry,ref=$CACHE_IMAGE \
-        --import-cache type=registry,ref=$CACHE_IMAGE \
-        --opt filename=Dockerfile \
-        --opt build-arg:DEBUG=false \
-        --output type=image,name=$CI_REGISTRY_IMAGE:wol-relay-latest,push=true
-  rules:
-    - if: $CI_COMMIT_TAG
-      when: never
-    - if: $CI_COMMIT_MESSAGE =~ /^Deploy.*/
-      allow_failure: false
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-      when: never
-    - when: always
-
 buildImageFrontend:
   stage: buildImages
   needs:
