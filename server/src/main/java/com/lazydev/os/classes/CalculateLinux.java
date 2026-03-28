@@ -117,6 +117,69 @@ public class CalculateLinux implements OS {
           exit 1
         }
         install -d -m 700 /etc/remote-administration
+        cat >/etc/remote-administration/x11vnc-launcher.sh <<'EOF'
+        #!/bin/sh
+        set -eu
+
+        X11VNC_BIN="__X11VNC_BIN__"
+        PASSFILE="/etc/remote-administration/x11vnc.pass"
+
+        resolve_x11_session() {
+          for env_file in /proc/[0-9]*/environ; do
+            [ -r "$env_file" ] || continue
+            display="$(tr '\\0' '\\n' <"$env_file" | sed -n 's/^DISPLAY=//p' | head -n 1)"
+            case "$display" in
+              :[0-9]*)
+                ;;
+              *)
+                continue
+                ;;
+            esac
+            xauthority="$(tr '\\0' '\\n' <"$env_file" | sed -n 's/^XAUTHORITY=//p' | head -n 1)"
+            if [ -n "$xauthority" ] && [ -r "$xauthority" ]; then
+              printf '%%s|%%s\\n' "$display" "$xauthority"
+              return 0
+            fi
+            pid="${env_file#/proc/}"
+            pid="${pid%%/environ}"
+            user="$(ps -o user= -p "$pid" 2>/dev/null | awk 'NR == 1 {print $1}')"
+            if [ -n "$user" ]; then
+              home="$(getent passwd "$user" | cut -d: -f6 2>/dev/null || true)"
+              if [ -n "$home" ] && [ -r "$home/.Xauthority" ]; then
+                printf '%%s|%%s\\n' "$display" "$home/.Xauthority"
+                return 0
+              fi
+            fi
+          done
+
+          for user in $(who | awk '{print $1}' | sort -u); do
+            home="$(getent passwd "$user" | cut -d: -f6 2>/dev/null || true)"
+            if [ -n "$home" ] && [ -r "$home/.Xauthority" ]; then
+              printf ':0|%%s\\n' "$home/.Xauthority"
+              return 0
+            fi
+          done
+
+          return 1
+        }
+
+        while :; do
+          session="$(resolve_x11_session || true)"
+          if [ -n "$session" ]; then
+            display="${session%%|*}"
+            xauthority="${session#*|}"
+            exec "$X11VNC_BIN" \\
+              -display "$display" \\
+              -auth "$xauthority" \\
+              -forever -loop -noxdamage -noshm -repeat -shared \\
+              -rfbauth "$PASSFILE" -rfbport 5900
+          fi
+          sleep 5
+        done
+        EOF
+        escaped_x11vnc_bin="$(printf '%%s\\n' "$X11VNC_BIN" | sed 's/[&|]/\\\\&/g')"
+        sed -i "s|__X11VNC_BIN__|$escaped_x11vnc_bin|g" /etc/remote-administration/x11vnc-launcher.sh
+        chmod 755 /etc/remote-administration/x11vnc-launcher.sh
         "$X11VNC_BIN" -storepasswd %s /etc/remote-administration/x11vnc.pass >/dev/null
         chmod 600 /etc/remote-administration/x11vnc.pass
         if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
@@ -129,7 +192,7 @@ public class CalculateLinux implements OS {
 
         [Service]
         Type=simple
-        ExecStart=$X11VNC_BIN -display WAIT:0 -auth guess -forever -loop -noxdamage -repeat -shared -rfbauth /etc/remote-administration/x11vnc.pass -rfbport 5900
+        ExecStart=/etc/remote-administration/x11vnc-launcher.sh
         Restart=always
         RestartSec=3
 
@@ -143,8 +206,7 @@ public class CalculateLinux implements OS {
           cat >/etc/init.d/x11vnc <<EOF
         #!/sbin/openrc-run
         description="Auto-configured x11vnc server"
-        command="$X11VNC_BIN"
-        command_args="-display WAIT:0 -auth guess -forever -loop -noxdamage -repeat -shared -rfbauth /etc/remote-administration/x11vnc.pass -rfbport 5900"
+        command="/etc/remote-administration/x11vnc-launcher.sh"
         command_background=true
         pidfile="/run/x11vnc.pid"
 
